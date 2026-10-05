@@ -1,0 +1,19 @@
+export type Column = { name: string; dtype: 'number' | 'date' | 'text'; missing: number; unique: number; sample: string[] }
+export type Dataset = { id: string; name: string; sheet: string | null; rows: number; columns: Column[]; preview: Record<string, unknown>[] }
+export type ChartSpec = { title: string; chart_type: string; x: string; y: string | null; aggregation: string; transform: string; rate_filter: {column: string; op: string; value: string} | null; date_grain: string | null; top_n: number | null; filters: {column: string; op: string; value: string}[]; rationale: string }
+export type Plan = { goal: string; steps: string[]; charts: ChartSpec[]; clarification: string | null }
+export type Chart = { id: string; title: string; figure: { data: unknown[]; layout: object }; table: Record<string, unknown>[]; summary: Record<string, unknown> }
+export type Result = { answer: string; plan: Plan; charts: Chart[]; limitations: string[] }
+export type Run = { id: string; session_id: string; prompt: string; display_prompt: string; root_prompt: string; revisions: string[]; status: string; plan: Plan | null; result: Result | null; error: string | null }
+export type Session = { id: string; dataset_id: string; runs: Run[] }
+
+export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, options)
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.detail || `HTTP ${response.status}`)
+  }
+  return response.json() as Promise<T>
+}
+
+export const json = (value: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })

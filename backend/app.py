@@ -1,0 +1,264 @@
+import asyncio
+import html
+import io
+import json
+import threading
+from typing import Any
+
+import plotly.io as pio
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
+
+from backend.agent import graph, resume_run, start_run
+from backend.config import DATA_DIR, DEMO_MODE, LLM_CONFIGURED, MAX_FILE_BYTES
+from backend.metrics import summary as metric_summary
+from backend.models import ConfirmRequest, MessageRequest, ReviseRequest, TypeRequest
+from backend.storage import (
+    change_type,
+    create_run,
+    create_session,
+    dataset_run_ids,
+    delete_dataset,
+    get_dataset,
+    get_run,
+    get_session,
+    list_datasets,
+    parse_upload,
+    save_dataset,
+    update_run,
+)
+
+app = FastAPI(title="Insight Pilot", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+
+def _error(exc: Exception) -> HTTPException:
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail=str(exc.args[0]))
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=400, detail=str(exc))
+    return HTTPException(status_code=500, detail="伺服器處理失敗")
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"ok": True, "demo_mode": DEMO_MODE, "llm_configured": LLM_CONFIGURED}
+
+
+@app.get("/api/metrics")
+def metrics() -> list[dict[str, Any]]:
+    return metric_summary()
+
+
+@app.get("/api/datasets")
+def datasets() -> list[dict[str, Any]]:
+    return [p.model_dump() for p in list_datasets()]
+
+
+@app.post("/api/datasets/sheets")
+async def sheets(file: UploadFile = File(...)) -> dict[str, list[str]]:
+    import pandas as pd
+
+    if not file.filename or not file.filename.lower().endswith((".xls", ".xlsx")):
+        raise HTTPException(400, "請選擇 Excel 檔案")
+    data = await file.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(413, "檔案超過 50 MB")
+    try:
+        return {"sheets": pd.ExcelFile(io.BytesIO(data)).sheet_names}
+    except Exception as exc:
+        raise HTTPException(400, "Excel 檔案無法讀取") from exc
+
+
+@app.post("/api/datasets")
+async def upload_dataset(file: UploadFile = File(...), sheet: str | None = Form(default=None)) -> dict[str, Any]:
+    data = await file.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(413, "檔案超過 50 MB")
+    try:
+        frame, chosen_sheet = parse_upload(data, file.filename or "", sheet)
+        return save_dataset(frame, file.filename or "資料集", chosen_sheet).model_dump()
+    except (ValueError, KeyError) as exc:
+        raise _error(exc) from exc
+    except Exception as exc:
+        raise HTTPException(400, "檔案無法解析，請檢查格式與內容") from exc
+
+
+@app.get("/api/datasets/{dataset_id}")
+def dataset(dataset_id: str) -> dict[str, Any]:
+    try:
+        return get_dataset(dataset_id)[1].model_dump()
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.patch("/api/datasets/{dataset_id}/type")
+def set_type(dataset_id: str, payload: TypeRequest) -> dict[str, Any]:
+    try:
+        return change_type(dataset_id, payload.column, payload.dtype).model_dump()
+    except (KeyError, ValueError) as exc:
+        raise _error(exc) from exc
+
+
+@app.delete("/api/datasets/{dataset_id}")
+def remove_dataset(dataset_id: str) -> dict[str, bool]:
+    try:
+        run_ids = dataset_run_ids(dataset_id)
+        if any(get_run(run_id)["status"] in ("planning", "running") for run_id in run_ids):
+            raise HTTPException(409, "分析執行中，請完成後再刪除資料")
+        delete_dataset(dataset_id)
+        for run_id in run_ids:
+            graph.checkpointer.delete_thread(run_id)
+        return {"deleted": True}
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.post("/api/sessions")
+def new_session(dataset_id: str) -> dict[str, str]:
+    try:
+        return {"id": create_session(dataset_id), "dataset_id": dataset_id}
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.get("/api/sessions/{session_id}")
+def session(session_id: str) -> dict[str, Any]:
+    try:
+        return get_session(session_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+def _plan_worker(run_id: str, session_id: str, dataset_id: str, prompt: str) -> None:
+    try:
+        state = start_run(run_id, session_id, dataset_id, prompt)
+        update_run(run_id, status="awaiting_confirmation", plan=state["plan"])
+    except Exception as exc:
+        update_run(run_id, status="failed", error=str(exc))
+
+
+def _execute_worker(run_id: str) -> None:
+    try:
+        state = resume_run(run_id, True)
+        update_run(run_id, status="completed", result=state["result"])
+    except Exception as exc:
+        update_run(run_id, status="failed", error=str(exc))
+
+
+@app.post("/api/runs", status_code=202)
+def new_run(payload: MessageRequest) -> dict[str, Any]:
+    try:
+        session_info = get_session(payload.session_id)
+        if any(r["status"] in ("planning", "awaiting_confirmation", "running") for r in session_info["runs"]):
+            raise HTTPException(409, "請先完成或取消目前的分析計畫")
+        run_id = create_run(payload.session_id, payload.text)
+        threading.Thread(target=_plan_worker, args=(run_id, payload.session_id,
+                         session_info["dataset_id"], payload.text), daemon=True).start()
+        return get_run(run_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.get("/api/runs/{run_id}")
+def run(run_id: str) -> dict[str, Any]:
+    try:
+        return get_run(run_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.post("/api/runs/{run_id}/confirm", status_code=202)
+def confirm(run_id: str, payload: ConfirmRequest) -> dict[str, Any]:
+    try:
+        current = get_run(run_id)
+        if current["status"] != "awaiting_confirmation":
+            raise HTTPException(409, "計畫目前無法確認")
+        if not payload.approved:
+            resume_run(run_id, False)
+            update_run(run_id, status="cancelled")
+        else:
+            update_run(run_id, status="running")
+            threading.Thread(target=_execute_worker, args=(run_id,), daemon=True).start()
+        return get_run(run_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.post("/api/runs/{run_id}/revise", status_code=202)
+def revise(run_id: str, payload: ReviseRequest) -> dict[str, Any]:
+    try:
+        current = get_run(run_id)
+        if current["status"] != "awaiting_confirmation":
+            raise HTTPException(409, "計畫目前無法修改")
+        resume_run(run_id, False)
+        update_run(run_id, status="superseded")
+        session_info = get_session(current["session_id"])
+        root = current["root_prompt"]
+        revisions = [*current["revisions"], payload.instructions]
+        prompt = (f"原始需求：{root}\n修改紀錄（依時間順序，後面的要求優先）：\n"
+                  + "\n".join(f"{index}. {item}" for index, item in enumerate(revisions, 1)))
+        new_id = create_run(current["session_id"], prompt, root_prompt=root, revisions=revisions)
+        threading.Thread(target=_plan_worker, args=(new_id, current["session_id"],
+                         session_info["dataset_id"], prompt), daemon=True).start()
+        return get_run(new_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+
+@app.get("/api/runs/{run_id}/events")
+async def run_events(run_id: str) -> StreamingResponse:
+    try:
+        get_run(run_id)
+    except KeyError as exc:
+        raise _error(exc) from exc
+
+    async def stream():
+        previous = ""
+        while True:
+            current = get_run(run_id)
+            serialized = json.dumps(current, ensure_ascii=False, default=str)
+            if serialized != previous:
+                yield f"event: run\ndata: {serialized}\n\n"
+                previous = serialized
+            if current["status"] in ("completed", "failed", "cancelled", "superseded", "awaiting_confirmation"):
+                break
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+def _result_chart(run_id: str, chart_id: str) -> dict[str, Any]:
+    result = get_run(run_id)["result"]
+    if not result:
+        raise HTTPException(409, "分析尚未完成")
+    for chart in result["charts"]:
+        if chart["id"] == chart_id:
+            return chart
+    raise HTTPException(404, "找不到圖表")
+
+
+@app.get("/api/runs/{run_id}/charts/{chart_id}.csv")
+def chart_csv(run_id: str, chart_id: str) -> Response:
+    _result_chart(run_id, chart_id)
+    data = (DATA_DIR / f"chart-{chart_id}.csv").read_bytes()
+    return Response(data, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="chart-{chart_id}.csv"'})
+
+
+@app.get("/api/runs/{run_id}/report.html")
+def report_html(run_id: str) -> HTMLResponse:
+    result = get_run(run_id)["result"]
+    if not result:
+        raise HTTPException(409, "分析尚未完成")
+    parts = ["<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>Insight Pilot 報告</title>",
+             "<style>body{font:16px system-ui;max-width:1050px;margin:40px auto;color:#202c39}h1{color:#173758}</style>",
+             "<h1>分析報告</h1><p>", html.escape(result["answer"]).replace("\n", "<br>"), "</p>"]
+    for chart in result["charts"]:
+        figure = pio.from_json(json.dumps(chart["figure"]))
+        parts.append(figure.to_html(full_html=False, include_plotlyjs=True))
+    if result["limitations"]:
+        parts.append("<h2>資料限制</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in result["limitations"]) + "</ul>")
+    return HTMLResponse("".join(parts) + "</html>", headers={"Content-Disposition": 'attachment; filename="insight-report.html"'})

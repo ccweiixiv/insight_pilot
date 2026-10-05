@@ -1,0 +1,185 @@
+import json
+import uuid
+from collections import OrderedDict
+from typing import Any
+
+import pandas as pd
+import plotly.express as px
+
+from backend.config import DATA_DIR
+from backend.metrics import record, timer
+from backend.models import AnalysisPlan, ChartResult, ChartSpec, FilterSpec
+from backend.storage import records
+
+_chart_cache: OrderedDict[str, tuple[ChartResult, list[str]]] = OrderedDict()
+_CACHE_SIZE = 32
+
+
+def _filter(frame: pd.DataFrame, spec: FilterSpec) -> pd.DataFrame:
+    if spec.column not in frame:
+        raise ValueError(f"找不到篩選欄位：{spec.column}")
+    series = frame[spec.column]
+    if spec.op == "contains":
+        mask = series.astype("string").str.contains(spec.value, case=False, regex=False, na=False)
+    else:
+        value: Any = spec.value
+        if pd.api.types.is_numeric_dtype(series):
+            value = float(value)
+        elif pd.api.types.is_datetime64_any_dtype(series):
+            value = pd.Timestamp(value)
+        ops = {
+            "eq": lambda a, b: a == b,
+            "ne": lambda a, b: a != b,
+            "gt": lambda a, b: a > b,
+            "ge": lambda a, b: a >= b,
+            "lt": lambda a, b: a < b,
+            "le": lambda a, b: a <= b,
+        }
+        mask = ops[spec.op](series, value).fillna(False)
+    return frame.loc[mask]
+
+
+def _date_bucket(series: pd.Series, grain: str) -> pd.Series:
+    values = pd.to_datetime(series, errors="coerce")
+    periods = {"day": "D", "week": "W", "month": "M", "quarter": "Q", "year": "Y"}
+    return values.dt.to_period(periods[grain]).dt.start_time
+
+
+def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[str]]:
+    if spec.transform == "rate" and (
+        spec.aggregation != "count" or spec.y or not spec.rate_filter
+        or spec.chart_type not in ("bar", "line")
+    ):
+        raise ValueError("條件比例需使用 count、rate_filter 與長條或折線圖")
+    required = [spec.x] + ([spec.y] if spec.y else [])
+    for col in required:
+        if col not in frame:
+            raise ValueError(f"找不到欄位：{col}")
+    if spec.chart_type in ("scatter", "box") and not spec.y:
+        raise ValueError("此圖表需要 X 與 Y 欄位")
+    if spec.chart_type in ("line", "bar") and not spec.y and spec.aggregation != "count":
+        raise ValueError("折線圖或長條圖需提供 Y 欄位或使用筆數")
+    if spec.chart_type == "pie" and not spec.y and spec.aggregation != "count":
+        raise ValueError("圓餅圖需提供數值欄位或使用筆數")
+    if spec.chart_type == "pie" and spec.y and not pd.api.types.is_numeric_dtype(frame[spec.y]):
+        raise ValueError("圓餅圖的 Y 欄位必須是數值")
+    if spec.aggregation in ("sum", "mean", "median") and (
+        not spec.y or not pd.api.types.is_numeric_dtype(frame[spec.y])
+    ):
+        raise ValueError("加總、平均與中位數需要數值 Y 欄位")
+    working = frame.copy()
+    for filt in spec.filters:
+        working = _filter(working, filt)
+    limitations: list[str] = []
+    if spec.date_grain:
+        working[spec.x] = _date_bucket(working[spec.x], spec.date_grain)
+    before = len(working)
+    working = working.dropna(subset=required)
+    if before != len(working):
+        limitations.append(f"圖表排除 {before - len(working)} 筆必要欄位缺值資料")
+    if working.empty:
+        raise ValueError("篩選後沒有可分析的資料")
+    if spec.transform == "rate":
+        totals = working.groupby(spec.x, dropna=False).size().reset_index(name="total_count")
+        matches = _filter(working, spec.rate_filter)
+        matching_counts = matches.groupby(spec.x, dropna=False).size().reset_index(name="matching_count")
+        working = totals.merge(matching_counts, on=spec.x, how="left")
+        working["matching_count"] = working["matching_count"].fillna(0).astype(int)
+        working["rate_percent"] = working["matching_count"] / working["total_count"] * 100
+    elif spec.aggregation != "none":
+        if spec.aggregation == "count":
+            working = working.groupby(spec.x, dropna=False).size().reset_index(name="count")
+        else:
+            working = working.groupby(spec.x, dropna=False)[spec.y].agg(spec.aggregation).reset_index()
+    if spec.transform in ("share", "growth"):
+        metric = "count" if spec.aggregation == "count" else spec.y
+        if not metric or metric not in working or not pd.api.types.is_numeric_dtype(working[metric]):
+            raise ValueError("占比或成長率需要數值指標")
+        if spec.transform == "share":
+            total = working[metric].sum()
+            if total == 0:
+                raise ValueError("總和為零，無法計算占比")
+            working[metric] = working[metric] / total * 100
+        else:
+            working = working.sort_values(spec.x)
+            working[metric] = working[metric].pct_change(fill_method=None) * 100
+            working[metric] = working[metric].replace([float("inf"), float("-inf")], float("nan"))
+            working = working.dropna(subset=[metric])
+            limitations.append("成長率以排序後相鄰期間計算，首期與分母為零的期間不顯示")
+            if working.empty:
+                raise ValueError("無法從資料計算成長率")
+    if spec.top_n:
+        metric = "rate_percent" if spec.transform == "rate" else ("count" if spec.aggregation == "count" else spec.y)
+        if metric and metric in working:
+            working = working.nlargest(spec.top_n, metric)
+        else:
+            working = working.head(spec.top_n)
+    if spec.chart_type == "scatter" and len(working) > 5000:
+        working = working.sample(n=5000, random_state=42)
+        limitations.append("散點圖從有效資料固定抽樣 5,000 筆；圖表摘要依顯示資料計算")
+    return working, limitations
+
+
+def render_chart(frame: pd.DataFrame, spec: ChartSpec) -> tuple[ChartResult, list[str]]:
+    data, limitations = _prepare(frame, spec)
+    x = spec.x
+    y = "rate_percent" if spec.transform == "rate" else ("count" if spec.aggregation == "count" else spec.y)
+    common = {"title": spec.title}
+    if spec.chart_type == "line":
+        data = data.sort_values(x)
+        fig = px.line(data, x=x, y=y, markers=True, **common)
+    elif spec.chart_type == "bar":
+        fig = px.bar(data, x=x, y=y, **common)
+    elif spec.chart_type == "scatter":
+        fig = px.scatter(data, x=x, y=y, **common)
+    elif spec.chart_type == "histogram":
+        fig = px.histogram(data, x=x, **common)
+    elif spec.chart_type == "box":
+        fig = px.box(data, x=x, y=y, **common)
+    elif spec.chart_type == "pie":
+        fig = px.pie(data, names=x, values=y, **common)
+    else:
+        numeric = data.select_dtypes(include="number")
+        if numeric.shape[1] < 2:
+            raise ValueError("相關性熱圖至少需要兩個數值欄位")
+        matrix = numeric.corr(numeric_only=True)
+        fig = px.imshow(matrix, text_auto=".2f", zmin=-1, zmax=1, color_continuous_scale="RdBu", **common)
+    fig.update_layout(template="plotly_white", margin={"l": 30, "r": 20, "t": 60, "b": 35})
+    if spec.transform in ("share", "growth", "rate"):
+        fig.update_yaxes(ticksuffix="%")
+    summary: dict[str, Any] = {"rows": len(data), "source_rows": len(frame)}
+    if y and y in data and pd.api.types.is_numeric_dtype(data[y]):
+        if spec.transform == "none":
+            summary["total"] = float(data[y].sum())
+        summary.update(mean=float(data[y].mean()), min=float(data[y].min()),
+                       max=float(data[y].max()))
+        if spec.aggregation != "none" and len(data):
+            leader = data.loc[data[y].idxmax()]
+            summary["highest"] = {"category": str(leader[x]), "value": float(leader[y])}
+    figure = json.loads(fig.to_json())
+    chart_id = uuid.uuid4().hex
+    data.to_csv(DATA_DIR / f"chart-{chart_id}.csv", index=False, encoding="utf-8-sig")
+    return ChartResult(id=chart_id, title=spec.title, figure=figure,
+                       table=records(data, 200), summary=summary), limitations
+
+
+def execute_plan(frame: pd.DataFrame, plan: AnalysisPlan,
+                 dataset_id: str | None = None) -> tuple[list[ChartResult], list[str]]:
+    charts: list[ChartResult] = []
+    limitations: list[str] = []
+    for spec in plan.charts:
+        key = f"{dataset_id}:{plan.dataset_version}:{spec.model_dump_json()}" if dataset_id else None
+        if key is not None and key in _chart_cache:
+            result, notes = _chart_cache[key]
+            _chart_cache.move_to_end(key)
+            record("chart_cache_hit", 0)
+        else:
+            with timer("chart_render"):
+                result, notes = render_chart(frame, spec)
+            if key is not None:
+                _chart_cache[key] = (result, notes)
+                if len(_chart_cache) > _CACHE_SIZE:
+                    _chart_cache.popitem(last=False)
+        charts.append(result)
+        limitations.extend(notes)
+    return charts, sorted(set(limitations))
