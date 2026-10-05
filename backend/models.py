@@ -9,6 +9,7 @@ class ColumnProfile(BaseModel):
     missing: int
     unique: int
     sample: list[str]
+    role: Literal["measure", "category", "identifier"] | None = None
 
 
 class DatasetProfile(BaseModel):
@@ -29,9 +30,12 @@ class FilterSpec(BaseModel):
 
 class ChartSpec(BaseModel):
     title: str
-    chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie"]
-    x: str
+    chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie", "pivot"]
+    x: str | None = None
     y: str | None = None
+    series: str | None = None
+    columns: list[str] | None = None
+    bar_mode: Literal["group", "stack"] = "group"
     aggregation: Literal["sum", "mean", "count", "median", "none"] = "none"
     transform: Literal["none", "share", "growth", "rate"] = "none"
     rate_filter: FilterSpec | None = None
@@ -80,3 +84,8 @@ class ReviseRequest(BaseModel):
 class TypeRequest(BaseModel):
     column: str
     dtype: Literal["text", "number", "date"]
+
+
+class RoleRequest(BaseModel):
+    column: str
+    role: Literal["measure", "category", "identifier"]

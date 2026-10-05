@@ -4,6 +4,7 @@ import pytest
 from backend.analysis import execute_plan
 from backend.models import AnalysisPlan, ChartSpec, FilterSpec
 from backend.plan_compat import upgrade_legacy_survival_rate
+from backend.storage import profile_frame
 
 
 def test_grouped_bar_uses_all_matching_rows() -> None:
@@ -80,3 +81,95 @@ def test_legacy_titanic_plan_is_presented_and_executed_as_rate() -> None:
     assert upgraded.charts[0].rate_filter.value == "0"
     assert upgraded.charts[0].filters == []
     assert old.charts[0].transform == "none"
+
+
+def test_correlation_heatmap_uses_all_numeric_columns_and_exports_matrix() -> None:
+    frame = pd.DataFrame({"A": [1, 2, 3, 4], "B": [2, 4, 6, 8],
+                          "C": [8, 6, 4, 2], "group": ["x", "x", "y", "y"]})
+    plan = AnalysisPlan(goal="交叉比較欄位相關性", steps=[], charts=[ChartSpec(
+        title="相關矩陣", chart_type="heatmap")])
+    charts, limitations = execute_plan(frame, plan)
+    chart = charts[0]
+    assert chart.summary["numeric_columns"] == ["A", "B", "C"]
+    assert chart.summary["pair_count"] == 3
+    assert chart.summary["strongest_positive"]["value"] == pytest.approx(1)
+    assert chart.summary["strongest_negative"]["value"] == pytest.approx(-1)
+    assert {row["column"]: row["C"] for row in chart.table} == {"A": -1, "B": -1, "C": 1}
+    assert limitations == []
+
+
+def test_correlation_heatmap_skips_constant_column_and_uses_pairwise_valid_rows() -> None:
+    frame = pd.DataFrame({"A": [1, 2, 3, 4], "B": [2, 4, None, 8],
+                          "C": [4, 3, 2, 1], "constant": [1, 1, 1, 1]})
+    plan = AnalysisPlan(goal="欄位相關性", steps=[], charts=[ChartSpec(
+        title="相關矩陣", chart_type="heatmap")])
+    charts, limitations = execute_plan(frame, plan)
+    assert charts[0].summary["numeric_columns"] == ["A", "B", "C"]
+    assert charts[0].table[0]["B"] == pytest.approx(1)
+    assert len(limitations) == 2
+
+
+def test_correlation_heatmap_requires_two_varying_numeric_columns() -> None:
+    frame = pd.DataFrame({"A": [1, 2, 3], "constant": [4, 4, 4]})
+    plan = AnalysisPlan(goal="欄位相關性", steps=[], charts=[ChartSpec(
+        title="相關矩陣", chart_type="heatmap")])
+    with pytest.raises(ValueError, match="兩個有變化的數值欄位"):
+        execute_plan(frame, plan)
+
+
+def test_correlation_scope_filters_rows_and_selected_columns() -> None:
+    frame = pd.DataFrame({"Sex": ["female", "female", "female", "male", "male"],
+                          "Age": [20, 30, 40, 30, 40], "Fare": [10, 20, 30, 50, 20],
+                          "Extra": [9, 8, 7, 6, 5]})
+    profile = profile_frame(frame, "test", "test", None)
+    plan = AnalysisPlan(goal="只看女性的 Age、Fare 相關性", steps=[], charts=[ChartSpec(
+        title="相關矩陣", chart_type="heatmap", columns=["Age", "Fare"],
+        filters=[FilterSpec(column="Sex", op="eq", value="female")])])
+    charts, _ = execute_plan(frame, plan, profile=profile)
+    assert charts[0].summary["numeric_columns"] == ["Age", "Fare"]
+    assert charts[0].table[0]["Fare"] == pytest.approx(1)
+    assert charts[0].summary["source_rows"] == 5
+    assert charts[0].summary["filtered_rows"] == 3
+
+
+def test_correlation_default_excludes_identifiers_and_numeric_categories() -> None:
+    frame = pd.DataFrame({"PassengerId": [1, 2, 3, 4], "Pclass": [1, 2, 3, 1],
+                          "Survived": [1, 0, 1, 0], "Age": [20, 30, 40, 50],
+                          "Fare": [10, 20, 40, 80]})
+    profile = profile_frame(frame, "test", "test", None)
+    assert {c.name: c.role for c in profile.columns} == {
+        "PassengerId": "identifier", "Pclass": "category", "Survived": "category",
+        "Age": "measure", "Fare": "measure"}
+    plan = AnalysisPlan(goal="相關性", steps=[], charts=[ChartSpec(
+        title="相關矩陣", chart_type="heatmap")])
+    charts, notes = execute_plan(frame, plan, profile=profile)
+    assert charts[0].summary["numeric_columns"] == ["Age", "Fare"]
+    assert any("PassengerId" in note and "Pclass" in note for note in notes)
+
+
+def test_second_grouping_supports_stacked_bars_and_pivot_matrix() -> None:
+    frame = pd.DataFrame({"month": ["Jan", "Jan", "Feb", "Feb", "Feb"],
+                          "product": ["A", "B", "A", "A", "B"],
+                          "revenue": [10, 20, 15, 5, 30]})
+    bar = ChartSpec(title="營收", chart_type="bar", x="month", series="product",
+                    y="revenue", aggregation="sum", bar_mode="stack")
+    pivot = ChartSpec(title="營收交叉表", chart_type="pivot", x="month", series="product",
+                      y="revenue", aggregation="sum")
+    charts, _ = execute_plan(frame, AnalysisPlan(goal="各月各產品營收", steps=[], charts=[bar, pivot]))
+    assert len(charts[0].figure["data"]) == 2
+    assert charts[0].figure["layout"]["barmode"] == "stack"
+    assert {(row["month"], row["product"]): row["revenue"] for row in charts[0].table} == {
+        ("Jan", "A"): 10, ("Jan", "B"): 20, ("Feb", "A"): 20, ("Feb", "B"): 30}
+    assert {row["month"]: (row["A"], row["B"]) for row in charts[1].table} == {
+        "Feb": (20, 30), "Jan": (10, 20)}
+
+
+def test_second_grouping_supports_multiple_line_series() -> None:
+    frame = pd.DataFrame({"month": ["Jan", "Jan", "Feb", "Feb"],
+                          "product": ["A", "B", "A", "B"], "revenue": [10, 20, 30, 40]})
+    plan = AnalysisPlan(goal="各產品月趨勢", steps=[], charts=[ChartSpec(
+        title="趨勢", chart_type="line", x="month", series="product",
+        y="revenue", aggregation="sum")])
+    charts, _ = execute_plan(frame, plan)
+    assert len(charts[0].figure["data"]) == 2
+    assert len(charts[0].table) == 4

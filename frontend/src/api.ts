@@ -1,6 +1,6 @@
-export type Column = { name: string; dtype: 'number' | 'date' | 'text'; missing: number; unique: number; sample: string[] }
+export type Column = { name: string; dtype: 'number' | 'date' | 'text'; role: 'measure' | 'category' | 'identifier'; missing: number; unique: number; sample: string[] }
 export type Dataset = { id: string; name: string; sheet: string | null; rows: number; columns: Column[]; preview: Record<string, unknown>[] }
-export type ChartSpec = { title: string; chart_type: string; x: string; y: string | null; aggregation: string; transform: string; rate_filter: {column: string; op: string; value: string} | null; date_grain: string | null; top_n: number | null; filters: {column: string; op: string; value: string}[]; rationale: string }
+export type ChartSpec = { title: string; chart_type: string; x: string | null; y: string | null; series: string | null; columns: string[] | null; bar_mode: 'group' | 'stack'; aggregation: string; transform: string; rate_filter: {column: string; op: string; value: string} | null; date_grain: string | null; top_n: number | null; filters: {column: string; op: string; value: string}[]; rationale: string }
 export type Plan = { goal: string; steps: string[]; charts: ChartSpec[]; clarification: string | null }
 export type Chart = { id: string; title: string; figure: { data: unknown[]; layout: object }; table: Record<string, unknown>[]; summary: Record<string, unknown> }
 export type Result = { answer: string; plan: Plan; charts: Chart[]; limitations: string[] }

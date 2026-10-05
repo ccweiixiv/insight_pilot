@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sqlite3
 import uuid
 from pathlib import Path
@@ -63,8 +64,33 @@ def records(frame: pd.DataFrame, limit: int | None = None) -> list[dict[str, Any
     return [{str(k): _plain(v) for k, v in row.items()} for row in frame.to_dict("records")]
 
 
+def _infer_role(name: str, dtype: str, unique: int, rows: int) -> str:
+    lowered = name.lower()
+    tokens = set(re.findall(r"[a-z]+", lowered))
+    if (lowered == "id" or lowered.endswith("_id") or name.endswith(("Id", "ID"))
+            or lowered in {"customerid", "passengerid", "recordid", "userid", "orderid", "productid"}
+            or any(term in name for term in ("編號", "序號", "識別碼", "流水號"))):
+        return "identifier"
+    if dtype != "number":
+        return "category"
+    category_terms = {"class", "category", "type", "code", "flag", "status", "survived", "sex", "gender",
+                      "grade", "level", "pclass"}
+    if tokens & category_terms or lowered.endswith(("class", "code", "flag", "status")):
+        return "category"
+    if rows >= 20 and unique <= 12 and unique / rows <= 0.1:
+        return "category"
+    return "measure"
+
+
+def _with_roles(profile: DatasetProfile) -> DatasetProfile:
+    for column in profile.columns:
+        if column.role is None:
+            column.role = _infer_role(column.name, column.dtype, column.unique, profile.rows)
+    return profile
+
+
 def profile_frame(frame: pd.DataFrame, dataset_id: str, name: str, sheet: str | None,
-                  version: int = 1) -> DatasetProfile:
+                  version: int = 1, prior_roles: dict[str, str] | None = None) -> DatasetProfile:
     columns = []
     for col in frame.columns:
         series = frame[col]
@@ -75,8 +101,10 @@ def profile_frame(frame: pd.DataFrame, dataset_id: str, name: str, sheet: str | 
         else:
             dtype = "text"
         sample = [str(v)[:80] for v in series.dropna().drop_duplicates().head(3)]
+        unique = int(series.nunique(dropna=True))
+        role = (prior_roles or {}).get(col) or _infer_role(col, dtype, unique, len(frame))
         columns.append(ColumnProfile(name=col, dtype=dtype, missing=int(series.isna().sum()),
-                                     unique=int(series.nunique(dropna=True)), sample=sample))
+                                     unique=unique, sample=sample, role=role))
     return DatasetProfile(id=dataset_id, name=name, sheet=sheet, version=version, rows=len(frame),
                           columns=columns, preview=records(frame, 8))
 
@@ -143,13 +171,13 @@ def get_dataset(dataset_id: str) -> tuple[pd.DataFrame, DatasetProfile]:
         row = conn.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
     if not row:
         raise KeyError("找不到資料集")
-    return pd.read_parquet(row["path"]), DatasetProfile.model_validate_json(row["profile"])
+    return pd.read_parquet(row["path"]), _with_roles(DatasetProfile.model_validate_json(row["profile"]))
 
 
 def list_datasets() -> list[DatasetProfile]:
     with connect() as conn:
         rows = conn.execute("SELECT profile FROM datasets ORDER BY rowid DESC").fetchall()
-    return [DatasetProfile.model_validate_json(row["profile"]) for row in rows]
+    return [_with_roles(DatasetProfile.model_validate_json(row["profile"])) for row in rows]
 
 
 def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
@@ -165,13 +193,30 @@ def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
     if frame[column].notna().any() and not converted.notna().any():
         raise ValueError("此欄位無法轉成指定型別")
     frame[column] = converted
-    new_profile = profile_frame(frame, dataset_id, profile.name, profile.sheet, profile.version + 1)
+    prior_roles = {c.name: c.role for c in profile.columns if c.name != column}
+    new_profile = profile_frame(frame, dataset_id, profile.name, profile.sheet,
+                                profile.version + 1, prior_roles=prior_roles)
     with connect() as conn:
         row = conn.execute("SELECT path FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
         frame.to_parquet(row["path"], index=False)
         conn.execute("UPDATE datasets SET profile = ? WHERE id = ?",
                      (new_profile.model_dump_json(), dataset_id))
     return new_profile
+
+
+def change_role(dataset_id: str, column: str, role: str) -> DatasetProfile:
+    _, profile = get_dataset(dataset_id)
+    selected = next((item for item in profile.columns if item.name == column), None)
+    if selected is None:
+        raise ValueError("找不到欄位")
+    if role == "measure" and selected.dtype != "number":
+        raise ValueError("只有數值欄位可以設為數值指標")
+    selected.role = role
+    profile.version += 1
+    with connect() as conn:
+        conn.execute("UPDATE datasets SET profile = ? WHERE id = ?",
+                     (profile.model_dump_json(), dataset_id))
+    return profile
 
 
 def delete_dataset(dataset_id: str) -> None:

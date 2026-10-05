@@ -13,8 +13,9 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from backend.agent import graph, resume_run, start_run
 from backend.config import DATA_DIR, DEMO_MODE, LLM_CONFIGURED, MAX_FILE_BYTES
 from backend.metrics import summary as metric_summary
-from backend.models import ConfirmRequest, MessageRequest, ReviseRequest, TypeRequest
+from backend.models import ConfirmRequest, MessageRequest, ReviseRequest, RoleRequest, TypeRequest
 from backend.storage import (
+    change_role,
     change_type,
     create_run,
     create_session,
@@ -98,6 +99,14 @@ def dataset(dataset_id: str) -> dict[str, Any]:
 def set_type(dataset_id: str, payload: TypeRequest) -> dict[str, Any]:
     try:
         return change_type(dataset_id, payload.column, payload.dtype).model_dump()
+    except (KeyError, ValueError) as exc:
+        raise _error(exc) from exc
+
+
+@app.patch("/api/datasets/{dataset_id}/role")
+def set_role(dataset_id: str, payload: RoleRequest) -> dict[str, Any]:
+    try:
+        return change_role(dataset_id, payload.column, payload.role).model_dump()
     except (KeyError, ValueError) as exc:
         raise _error(exc) from exc
 

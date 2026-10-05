@@ -1,11 +1,14 @@
 import io
 import time
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from backend import agent
 from backend.app import app
-from backend.storage import update_run
+from backend.models import AnalysisPlan, ChartSpec, FilterSpec
+from backend.storage import profile_frame, update_run
 
 
 def wait_status(client: TestClient, run_id: str, expected: str) -> dict:
@@ -73,3 +76,176 @@ def test_revision_invalidates_old_plan(monkeypatch) -> None:
             assert wait_status(client, third["id"], "completed")["status"] == "completed"
         finally:
             client.delete(f"/api/datasets/{dataset_id}")
+
+
+def test_correlation_request_plans_one_full_matrix(monkeypatch) -> None:
+    monkeypatch.setattr(agent, "DEMO_MODE", True)
+    with TestClient(app) as client:
+        uploaded = client.post("/api/datasets", files={"file": (
+            "metrics.csv", b"A,B,C,label\n1,2,4,x\n2,4,3,y\n3,6,2,z\n4,8,1,w\n", "text/csv")})
+        dataset_id = uploaded.json()["id"]
+        try:
+            session_id = client.post(f"/api/sessions?dataset_id={dataset_id}").json()["id"]
+            run_id = client.post("/api/runs", json={"session_id": session_id,
+                             "text": "交叉比較出欄位之間的正/負相關性"}).json()["id"]
+            planned = wait_status(client, run_id, "awaiting_confirmation")
+            assert planned["status"] == "awaiting_confirmation", planned.get("error")
+            assert len(planned["plan"]["charts"]) == 1
+            assert planned["plan"]["charts"][0]["chart_type"] == "heatmap"
+            assert planned["plan"]["charts"][0]["x"] is None
+            client.post(f"/api/runs/{run_id}/confirm", json={"approved": True})
+            complete = wait_status(client, run_id, "completed")
+            assert complete["status"] == "completed", complete.get("error")
+            chart = complete["result"]["charts"][0]
+            assert chart["summary"]["numeric_columns"] == ["A", "B", "C"]
+            csv = client.get(f"/api/runs/{run_id}/charts/{chart['id']}.csv")
+            assert csv.status_code == 200
+            assert "column,A,B,C" in csv.text
+        finally:
+            client.delete(f"/api/datasets/{dataset_id}")
+
+
+def test_correlation_request_uses_latest_revision_without_repeating_history() -> None:
+    prompt = ("原始需求：比較資料\n修改紀錄（依時間順序，後面的要求優先）：\n"
+              "1. 看全部欄位\n2. 改成欄位相關矩陣")
+    assert agent._correlation_request(prompt)
+    assert agent._latest_request(prompt) == "改成欄位相關矩陣"
+    assert not agent._correlation_request(prompt + "\n3. 改成長條圖")
+    assert agent._needs_row_filter("只看2025年的 Age、Fare 相關性")
+
+
+def test_correlation_named_columns_and_editable_role(monkeypatch) -> None:
+    monkeypatch.setattr(agent, "DEMO_MODE", True)
+    with TestClient(app) as client:
+        uploaded = client.post("/api/datasets", files={"file": (
+            "metrics.csv", b"RecordId,Age,Fare,Extra\n1,20,10,4\n2,30,20,3\n3,40,30,2\n4,50,40,1\n",
+            "text/csv")})
+        dataset = uploaded.json()
+        try:
+            assert {c["name"]: c["role"] for c in dataset["columns"]}["RecordId"] == "identifier"
+            changed = client.patch(f"/api/datasets/{dataset['id']}/role", json={
+                "column": "Extra", "role": "category"})
+            assert changed.status_code == 200
+            assert {c["name"]: c["role"] for c in changed.json()["columns"]}["Extra"] == "category"
+            reloaded = client.get(f"/api/datasets/{dataset['id']}").json()
+            assert {c["name"]: c["role"] for c in reloaded["columns"]}["Extra"] == "category"
+            session_id = client.post(f"/api/sessions?dataset_id={dataset['id']}").json()["id"]
+            run_id = client.post("/api/runs", json={"session_id": session_id,
+                             "text": "比較 Age 與 Fare 的相關性"}).json()["id"]
+            plan = wait_status(client, run_id, "awaiting_confirmation")["plan"]
+            assert plan["charts"][0]["columns"] == ["Age", "Fare"]
+            client.post(f"/api/runs/{run_id}/confirm", json={"approved": True})
+            result = wait_status(client, run_id, "completed")
+            assert result["status"] == "completed", result.get("error")
+            assert result["result"]["charts"][0]["summary"]["numeric_columns"] == ["Age", "Fare"]
+        finally:
+            client.delete(f"/api/datasets/{dataset['id']}")
+
+
+def test_real_mode_correlation_scope_keeps_row_filter(monkeypatch) -> None:
+    frame = pd.DataFrame({"Sex": ["female", "male", "female"],
+                          "Age": [20, 30, 40], "Fare": [10, 20, 30]})
+    profile = profile_frame(frame, "test", "test", None)
+
+    class FakeModel:
+        def with_structured_output(self, *_args, **_kwargs):
+            return self
+
+        def invoke(self, *_args, **_kwargs):
+            return {"parsed": agent.CorrelationScope(
+                columns=["Age", "Fare"],
+                filters=[FilterSpec(column="Sex", op="eq", value="female")]),
+                "raw": type("Raw", (), {"usage_metadata": {}})(), "parsing_error": None}
+
+    monkeypatch.setattr(agent, "DEMO_MODE", False)
+    monkeypatch.setattr(agent, "_model", lambda: FakeModel())
+    plan = agent._correlation_plan("只看女性的 Age、Fare 相關性", profile)
+    assert plan.charts[0].columns == ["Age", "Fare"]
+    assert plan.charts[0].filters[0].value == "female"
+    with pytest.raises(ValueError, match="年份條件"):
+        agent._correlation_plan("只看女性且2025年的 Age、Fare 相關性", profile)
+
+
+def test_correlation_filter_cannot_be_silently_dropped(monkeypatch) -> None:
+    profile = profile_frame(pd.DataFrame({"Sex": ["female", "male"],
+                                          "Age": [20, 30], "Fare": [10, 20]}), "test", "test", None)
+
+    class FakeModel:
+        def with_structured_output(self, *_args, **_kwargs):
+            return self
+
+        def invoke(self, *_args, **_kwargs):
+            return {"parsed": agent.CorrelationScope(columns=["Age", "Fare"]),
+                    "raw": type("Raw", (), {"usage_metadata": {}})(), "parsing_error": None}
+
+    monkeypatch.setattr(agent, "DEMO_MODE", False)
+    monkeypatch.setattr(agent, "_model", lambda: FakeModel())
+    with pytest.raises(ValueError, match="未辨識資料篩選條件"):
+        agent._correlation_plan("只看女性的 Age、Fare 相關性", profile)
+
+
+def test_demo_plan_uses_both_named_grouping_columns() -> None:
+    profile = profile_frame(pd.DataFrame({"月份": ["一月", "一月", "二月"],
+                                          "產品": ["A", "B", "A"],
+                                          "營收": [10, 20, 30]}), "test", "test", None)
+    plan = agent._demo_plan("各月份、各產品的營收堆疊比較", profile)
+    spec = plan.charts[0]
+    assert (spec.x, spec.series, spec.y) == ("月份", "產品", "營收")
+    assert spec.chart_type == "bar"
+    assert spec.bar_mode == "stack"
+    pivot = agent._demo_plan("月份與產品的營收交叉表", profile)
+    assert pivot.charts[0].chart_type == "pivot"
+    average = agent._demo_plan("各月份、各產品的平均營收", profile)
+    assert average.charts[0].aggregation == "mean"
+
+
+def test_multi_dimension_plan_rejects_dropped_dimension_or_filter(monkeypatch) -> None:
+    frame = pd.DataFrame({"月份": ["一月", "二月"], "產品": ["A", "B"], "營收": [10, 20]})
+    profile = profile_frame(frame, "test", "test", None)
+    monkeypatch.setattr(agent, "DEMO_MODE", False)
+    monkeypatch.setattr(agent, "get_dataset", lambda _dataset_id: (frame, profile))
+    state = {"dataset_id": "test", "session_id": "test",
+             "prompt": "只看2025年，各月份、各產品的營收比較"}
+    missing_dimension = AnalysisPlan(goal="比較營收", steps=[], charts=[ChartSpec(
+        title="營收", chart_type="bar", x="月份", y="營收", aggregation="sum")])
+    monkeypatch.setattr(agent, "_llm_plan", lambda *_args: missing_dimension)
+    with pytest.raises(ValueError, match="兩個分組欄位"):
+        agent.plan_node(state)
+    missing_filter = AnalysisPlan(goal="比較營收", steps=[], charts=[ChartSpec(
+        title="營收", chart_type="bar", x="月份", series="產品", y="營收", aggregation="sum")])
+    monkeypatch.setattr(agent, "_llm_plan", lambda *_args: missing_filter)
+    with pytest.raises(ValueError, match="資料篩選條件"):
+        agent.plan_node(state)
+
+
+def test_demo_correlation_recognizes_explicit_sex_filter(monkeypatch) -> None:
+    monkeypatch.setattr(agent, "DEMO_MODE", True)
+    profile = profile_frame(pd.DataFrame({"Sex": ["female", "male", "female"],
+                                          "Age": [20, 30, 40], "Fare": [10, 20, 30]}),
+                            "test", "test", None)
+    plan = agent._correlation_plan("只看女性的 Age、Fare 相關性", profile)
+    assert plan.charts[0].columns == ["Age", "Fare"]
+    assert plan.charts[0].filters == [FilterSpec(column="Sex", op="eq", value="female")]
+    with pytest.raises(ValueError, match="年份條件"):
+        agent._correlation_plan("只看女性且2025年的 Age、Fare 相關性", profile)
+
+
+def test_explicit_all_numeric_columns_overrides_default_roles(monkeypatch) -> None:
+    monkeypatch.setattr(agent, "DEMO_MODE", True)
+    profile = profile_frame(pd.DataFrame({"RecordId": [1, 2, 3],
+                                          "Age": [20, 30, 40], "Fare": [10, 20, 30]}),
+                            "test", "test", None)
+    plan = agent._correlation_plan("全部數值欄位的相關性", profile)
+    assert plan.charts[0].columns == ["RecordId", "Age", "Fare"]
+
+
+def test_correlation_rejects_named_text_columns_instead_of_ignoring_them(monkeypatch) -> None:
+    monkeypatch.setattr(agent, "DEMO_MODE", True)
+    profile = profile_frame(pd.DataFrame({"Sex": ["female", "male", "female"],
+                                          "Embarked": ["S", "C", "Q"],
+                                          "Age": [20, 30, 40], "Fare": [10, 20, 30]}),
+                            "test", "test", None)
+    with pytest.raises(ValueError, match="只接受數值欄位"):
+        agent._correlation_plan("Sex 與 Embarked 的相關性", profile)
+    with pytest.raises(ValueError, match="不同性別"):
+        agent._correlation_plan("同時比較女性與男性的 Age、Fare 相關性", profile)

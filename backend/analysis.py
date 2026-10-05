@@ -1,6 +1,7 @@
 import json
 import uuid
 from collections import OrderedDict
+from itertools import combinations
 from typing import Any
 
 import pandas as pd
@@ -8,7 +9,7 @@ import plotly.express as px
 
 from backend.config import DATA_DIR
 from backend.metrics import record, timer
-from backend.models import AnalysisPlan, ChartResult, ChartSpec, FilterSpec
+from backend.models import AnalysisPlan, ChartResult, ChartSpec, DatasetProfile, FilterSpec
 from backend.storage import records
 
 _chart_cache: OrderedDict[str, tuple[ChartResult, list[str]]] = OrderedDict()
@@ -46,12 +47,24 @@ def _date_bucket(series: pd.Series, grain: str) -> pd.Series:
 
 
 def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[str]]:
+    if spec.chart_type == "heatmap":
+        raise ValueError("相關矩陣需使用專屬的繪圖流程")
+    if spec.series and spec.chart_type not in ("bar", "line", "pivot"):
+        raise ValueError("第二分組欄位只支援長條、折線或交叉表熱圖")
+    if spec.chart_type == "pivot" and not spec.series:
+        raise ValueError("交叉表熱圖需要第二分組欄位")
+    if spec.series and spec.series == spec.x:
+        raise ValueError("兩個分組欄位不能相同")
+    if spec.series and (spec.aggregation == "none" or spec.transform != "none"):
+        raise ValueError("雙維度比較需要彙總指標，暫不支援轉換比例")
     if spec.transform == "rate" and (
         spec.aggregation != "count" or spec.y or not spec.rate_filter
         or spec.chart_type not in ("bar", "line")
     ):
         raise ValueError("條件比例需使用 count、rate_filter 與長條或折線圖")
-    required = [spec.x] + ([spec.y] if spec.y else [])
+    if not spec.x:
+        raise ValueError("此圖表需要 X 欄位")
+    required = [spec.x] + ([spec.series] if spec.series else []) + ([spec.y] if spec.y else [])
     for col in required:
         if col not in frame:
             raise ValueError(f"找不到欄位：{col}")
@@ -79,6 +92,13 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
         limitations.append(f"圖表排除 {before - len(working)} 筆必要欄位缺值資料")
     if working.empty:
         raise ValueError("篩選後沒有可分析的資料")
+    top_categories = None
+    if spec.series and spec.top_n:
+        if spec.aggregation == "count":
+            ranking = working.groupby(spec.x, dropna=False).size()
+        else:
+            ranking = working.groupby(spec.x, dropna=False)[spec.y].agg(spec.aggregation)
+        top_categories = ranking.nlargest(spec.top_n).index
     if spec.transform == "rate":
         totals = working.groupby(spec.x, dropna=False).size().reset_index(name="total_count")
         matches = _filter(working, spec.rate_filter)
@@ -87,10 +107,11 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
         working["matching_count"] = working["matching_count"].fillna(0).astype(int)
         working["rate_percent"] = working["matching_count"] / working["total_count"] * 100
     elif spec.aggregation != "none":
+        groups = [spec.x] + ([spec.series] if spec.series else [])
         if spec.aggregation == "count":
-            working = working.groupby(spec.x, dropna=False).size().reset_index(name="count")
+            working = working.groupby(groups, dropna=False).size().reset_index(name="count")
         else:
-            working = working.groupby(spec.x, dropna=False)[spec.y].agg(spec.aggregation).reset_index()
+            working = working.groupby(groups, dropna=False)[spec.y].agg(spec.aggregation).reset_index()
     if spec.transform in ("share", "growth"):
         metric = "count" if spec.aggregation == "count" else spec.y
         if not metric or metric not in working or not pd.api.types.is_numeric_dtype(working[metric]):
@@ -108,7 +129,9 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
             limitations.append("成長率以排序後相鄰期間計算，首期與分母為零的期間不顯示")
             if working.empty:
                 raise ValueError("無法從資料計算成長率")
-    if spec.top_n:
+    if top_categories is not None:
+        working = working[working[spec.x].isin(top_categories)]
+    elif spec.top_n:
         metric = "rate_percent" if spec.transform == "rate" else ("count" if spec.aggregation == "count" else spec.y)
         if metric and metric in working:
             working = working.nlargest(spec.top_n, metric)
@@ -120,16 +143,101 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
     return working, limitations
 
 
-def render_chart(frame: pd.DataFrame, spec: ChartSpec) -> tuple[ChartResult, list[str]]:
+def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
+                              profile: DatasetProfile | None = None) -> tuple[ChartResult, list[str]]:
+    if spec.x or spec.y or spec.series:
+        raise ValueError("相關矩陣不使用 X/Y 或第二分組欄位；雙維度熱圖請使用 pivot")
+    if spec.aggregation != "none" or spec.transform != "none":
+        raise ValueError("相關矩陣不能先彙總或轉換欄位")
+    working = frame
+    for filt in spec.filters:
+        working = _filter(working, filt)
+    if working.empty:
+        raise ValueError("篩選後沒有可分析的資料")
+    selected = (spec.columns if spec.columns else
+                [column.name for column in profile.columns if column.role == "measure"] if profile else
+                list(working.select_dtypes(include="number").columns))
+    missing = [name for name in selected if name not in working]
+    if missing:
+        raise ValueError(f"找不到相關矩陣欄位：{', '.join(missing)}")
+    numeric = working[selected]
+    invalid = [name for name in numeric if not pd.api.types.is_numeric_dtype(numeric[name])]
+    if invalid:
+        raise ValueError(f"相關矩陣只接受數值欄位：{', '.join(invalid)}")
+    excluded = [name for name in numeric if numeric[name].nunique(dropna=True) < 2]
+    numeric = numeric.drop(columns=excluded)
+    if numeric.shape[1] < 2:
+        raise ValueError("相關矩陣至少需要兩個有變化的數值欄位")
+    matrix = numeric.corr(method="pearson")
+    pairs = [(left, right, float(matrix.loc[left, right]))
+             for left, right in combinations(matrix.columns, 2)
+             if pd.notna(matrix.loc[left, right])]
+    if not pairs:
+        raise ValueError("數值欄位之間沒有足夠的共同有效資料來計算相關性")
+    fig = px.imshow(matrix, text_auto=".2f", zmin=-1, zmax=1,
+                    color_continuous_scale="RdBu_r", title=spec.title)
+    fig.update_layout(template="plotly_white", margin={"l": 70, "r": 30, "t": 60, "b": 70})
+    table = matrix.reset_index().rename(columns={"index": "column"})
+    summary: dict[str, Any] = {"rows": len(matrix), "source_rows": len(frame),
+                               "filtered_rows": len(working),
+                               "numeric_columns": list(matrix.columns), "pair_count": len(pairs)}
+    positive = [pair for pair in pairs if pair[2] > 0]
+    negative = [pair for pair in pairs if pair[2] < 0]
+    if positive:
+        left, right, value = max(positive, key=lambda pair: pair[2])
+        summary["strongest_positive"] = {"columns": [left, right], "value": value}
+    if negative:
+        left, right, value = min(negative, key=lambda pair: pair[2])
+        summary["strongest_negative"] = {"columns": [left, right], "value": value}
+    limitations = []
+    if excluded:
+        limitations.append(f"未納入無法計算相關性的常數或全空欄位：{', '.join(excluded)}")
+    if not spec.columns and profile:
+        skipped = [column.name for column in profile.columns
+                   if column.dtype == "number" and column.role != "measure"]
+        if skipped:
+            limitations.append(f"依欄位角色排除識別碼或類別：{', '.join(skipped)}")
+    if numeric.isna().any().any():
+        limitations.append("有缺值時，各欄位配對使用兩者皆有值的資料計算相關係數")
+    if len(pairs) < len(matrix) * (len(matrix) - 1) // 2:
+        limitations.append("部分欄位配對的共同有效資料不足，熱圖空白格表示無法計算")
+    chart_id = uuid.uuid4().hex
+    table.to_csv(DATA_DIR / f"chart-{chart_id}.csv", index=False, encoding="utf-8-sig")
+    return ChartResult(id=chart_id, title=spec.title, figure=json.loads(fig.to_json()),
+                       table=records(table), summary=summary), limitations
+
+
+def render_chart(frame: pd.DataFrame, spec: ChartSpec,
+                 profile: DatasetProfile | None = None) -> tuple[ChartResult, list[str]]:
+    if spec.chart_type == "heatmap":
+        return _render_correlation_chart(frame, spec, profile)
     data, limitations = _prepare(frame, spec)
     x = spec.x
     y = "rate_percent" if spec.transform == "rate" else ("count" if spec.aggregation == "count" else spec.y)
     common = {"title": spec.title}
+    if spec.chart_type == "pivot":
+        matrix = data.pivot(index=x, columns=spec.series, values=y)
+        if spec.aggregation in ("count", "sum"):
+            matrix = matrix.fillna(0)
+        fig = px.imshow(matrix, text_auto=True, title=spec.title, color_continuous_scale="Viridis")
+        fig.update_layout(template="plotly_white", margin={"l": 70, "r": 30, "t": 60, "b": 70})
+        table = matrix.reset_index()
+        chart_id = uuid.uuid4().hex
+        table.to_csv(DATA_DIR / f"chart-{chart_id}.csv", index=False, encoding="utf-8-sig")
+        leader = data.loc[data[y].idxmax()]
+        summary = {"rows": len(table), "source_rows": len(frame), "series_count": len(matrix.columns),
+                   "highest": {"category": str(leader[x]), "series": str(leader[spec.series]),
+                               "value": float(leader[y])}}
+        if spec.aggregation in ("sum", "count"):
+            summary["total"] = float(data[y].sum())
+        return ChartResult(id=chart_id, title=spec.title, figure=json.loads(fig.to_json()),
+                           table=records(table), summary=summary), limitations
     if spec.chart_type == "line":
         data = data.sort_values(x)
-        fig = px.line(data, x=x, y=y, markers=True, **common)
+        fig = px.line(data, x=x, y=y, color=spec.series, markers=True, **common)
     elif spec.chart_type == "bar":
-        fig = px.bar(data, x=x, y=y, **common)
+        fig = px.bar(data, x=x, y=y, color=spec.series,
+                     barmode=spec.bar_mode if spec.series else "relative", **common)
     elif spec.chart_type == "scatter":
         fig = px.scatter(data, x=x, y=y, **common)
     elif spec.chart_type == "histogram":
@@ -139,23 +247,21 @@ def render_chart(frame: pd.DataFrame, spec: ChartSpec) -> tuple[ChartResult, lis
     elif spec.chart_type == "pie":
         fig = px.pie(data, names=x, values=y, **common)
     else:
-        numeric = data.select_dtypes(include="number")
-        if numeric.shape[1] < 2:
-            raise ValueError("相關性熱圖至少需要兩個數值欄位")
-        matrix = numeric.corr(numeric_only=True)
-        fig = px.imshow(matrix, text_auto=".2f", zmin=-1, zmax=1, color_continuous_scale="RdBu", **common)
+        raise ValueError(f"不支援的圖表類型：{spec.chart_type}")
     fig.update_layout(template="plotly_white", margin={"l": 30, "r": 20, "t": 60, "b": 35})
     if spec.transform in ("share", "growth", "rate"):
         fig.update_yaxes(ticksuffix="%")
     summary: dict[str, Any] = {"rows": len(data), "source_rows": len(frame)}
     if y and y in data and pd.api.types.is_numeric_dtype(data[y]):
-        if spec.transform == "none":
+        if spec.transform == "none" and spec.aggregation in ("sum", "count", "none"):
             summary["total"] = float(data[y].sum())
         summary.update(mean=float(data[y].mean()), min=float(data[y].min()),
                        max=float(data[y].max()))
         if spec.aggregation != "none" and len(data):
             leader = data.loc[data[y].idxmax()]
             summary["highest"] = {"category": str(leader[x]), "value": float(leader[y])}
+            if spec.series:
+                summary["highest"]["series"] = str(leader[spec.series])
     figure = json.loads(fig.to_json())
     chart_id = uuid.uuid4().hex
     data.to_csv(DATA_DIR / f"chart-{chart_id}.csv", index=False, encoding="utf-8-sig")
@@ -164,7 +270,8 @@ def render_chart(frame: pd.DataFrame, spec: ChartSpec) -> tuple[ChartResult, lis
 
 
 def execute_plan(frame: pd.DataFrame, plan: AnalysisPlan,
-                 dataset_id: str | None = None) -> tuple[list[ChartResult], list[str]]:
+                 dataset_id: str | None = None,
+                 profile: DatasetProfile | None = None) -> tuple[list[ChartResult], list[str]]:
     charts: list[ChartResult] = []
     limitations: list[str] = []
     for spec in plan.charts:
@@ -175,7 +282,7 @@ def execute_plan(frame: pd.DataFrame, plan: AnalysisPlan,
             record("chart_cache_hit", 0)
         else:
             with timer("chart_render"):
-                result, notes = render_chart(frame, spec)
+                result, notes = render_chart(frame, spec, profile)
             if key is not None:
                 _chart_cache[key] = (result, notes)
                 if len(_chart_cache) > _CACHE_SIZE:

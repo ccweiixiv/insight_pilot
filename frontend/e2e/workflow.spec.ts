@@ -41,3 +41,40 @@ test('upload, revise plan, confirm, render and export', async ({ page }) => {
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: /刪除資料/ }).click()
 })
+
+test('correlation request shows one full numeric heatmap', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /匯入第一份資料|匯入新資料/ }).first().click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'playwright-correlation.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('A,B,C,label\n1,2,4,x\n2,4,3,y\n3,6,2,z\n4,8,1,w\n'),
+  })
+  await page.getByRole('button', { name: '匯入資料' }).click()
+  await page.getByPlaceholder('描述你想從資料中了解什麼…').fill('交叉比較出欄位之間的正/負相關性')
+  await page.getByRole('button', { name: '送出問題' }).click()
+  await expect(page.getByText('1 張圖表')).toBeVisible()
+  await expect(page.getByText('A、B、C → Pearson 相關係數')).toBeVisible()
+  await page.getByRole('button', { name: /直接執行/ }).click()
+  await expect(page.getByText('3 個數值欄位')).toBeVisible()
+  await expect(page.locator('.js-plotly-plot')).toBeVisible()
+})
+
+test('two grouping columns produce a pivot heatmap', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /匯入第一份資料|匯入新資料/ }).first().click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'playwright-pivot.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('月份,產品,營收\n一月,A,10\n一月,B,20\n二月,A,30\n二月,B,40\n'),
+  })
+  await page.getByRole('button', { name: '匯入資料' }).click()
+  await page.getByRole('button', { name: /資料預覽/ }).click()
+  await expect(page.getByLabel('營收 分析角色')).toHaveValue('measure')
+  await page.getByRole('button', { name: /智慧分析/ }).click()
+  await page.getByPlaceholder('描述你想從資料中了解什麼…').fill('月份與產品的營收交叉表')
+  await page.getByRole('button', { name: '送出問題' }).click()
+  await expect(page.getByText('月份 × 產品 → 營收 · sum')).toBeVisible()
+  await page.getByRole('button', { name: /直接執行/ }).click()
+  await expect(page.locator('.js-plotly-plot')).toBeVisible()
+})
