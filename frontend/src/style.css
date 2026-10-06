@@ -3,3 +3,5 @@
 
 .plan-chart-list{display:grid;gap:8px;margin:18px}.plan-chart{background:#f5f9fa;border:1px solid #e8f0f1;border-radius:8px;padding:10px 12px}.plan-chart>div{display:flex;align-items:center;gap:7px;color:#2b8c86}.plan-chart strong{font-size:11px;color:#365666}.plan-chart>div span{margin-left:auto;font-size:10px;color:#7099a2}.plan-chart p{font-size:10px;color:#607985;margin:8px 0 0}.plan-chart small{display:block;font-size:10px;color:#8ca0a8;margin-top:5px}
 .column-role{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0;color:#708592;font-size:10px}.column-role select{max-width:none;min-width:76px}
+
+.error-card{white-space:pre-line;overflow-wrap:anywhere}.plan-context{margin:0 18px 12px;font-size:11px;color:#627685}.plan-context>div,.plan-context details{margin-bottom:12px}.plan-context p{margin:5px 0;line-height:1.7}.plan-context strong,.plan-presentation-label{font-size:11px;color:#354c5b}.plan-context summary{cursor:pointer;color:#1b8a79}

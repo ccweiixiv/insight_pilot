@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.express as px
 
 from backend.config import DATA_DIR
+from backend.correlation import correlation_scope_notes, default_correlation_columns
 from backend.metrics import record, timer
 from backend.models import AnalysisPlan, ChartResult, ChartSpec, DatasetProfile, FilterSpec
 from backend.storage import records
@@ -143,8 +144,8 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
     return working, limitations
 
 
-def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
-                              profile: DatasetProfile | None = None) -> tuple[ChartResult, list[str]]:
+def _correlation_data(frame: pd.DataFrame, spec: ChartSpec,
+                      profile: DatasetProfile | None = None) -> tuple:
     if spec.x or spec.y or spec.series:
         raise ValueError("相關矩陣不使用 X/Y 或第二分組欄位；雙維度熱圖請使用 pivot")
     if spec.aggregation != "none" or spec.transform != "none":
@@ -155,7 +156,7 @@ def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
     if working.empty:
         raise ValueError("篩選後沒有可分析的資料")
     selected = (spec.columns if spec.columns else
-                [column.name for column in profile.columns if column.role == "measure"] if profile else
+                default_correlation_columns(profile) if profile else
                 list(working.select_dtypes(include="number").columns))
     missing = [name for name in selected if name not in working]
     if missing:
@@ -174,6 +175,20 @@ def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
              if pd.notna(matrix.loc[left, right])]
     if not pairs:
         raise ValueError("數值欄位之間沒有足夠的共同有效資料來計算相關性")
+    return working, numeric, excluded, matrix, pairs
+
+
+def validate_chart_data(frame: pd.DataFrame, spec: ChartSpec, profile: DatasetProfile) -> None:
+    """Check actual data without rendering, exporting, or populating the chart cache."""
+    if spec.chart_type == "heatmap":
+        _correlation_data(frame, spec, profile)
+    else:
+        _prepare(frame, spec)
+
+
+def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
+                              profile: DatasetProfile | None = None) -> tuple[ChartResult, list[str]]:
+    working, numeric, excluded, matrix, pairs = _correlation_data(frame, spec, profile)
     fig = px.imshow(matrix, text_auto=".2f", zmin=-1, zmax=1,
                     color_continuous_scale="RdBu_r", title=spec.title)
     fig.update_layout(template="plotly_white", margin={"l": 70, "r": 30, "t": 60, "b": 70})
@@ -192,11 +207,8 @@ def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
     limitations = []
     if excluded:
         limitations.append(f"未納入無法計算相關性的常數或全空欄位：{', '.join(excluded)}")
-    if not spec.columns and profile:
-        skipped = [column.name for column in profile.columns
-                   if column.dtype == "number" and column.role != "measure"]
-        if skipped:
-            limitations.append(f"依欄位角色排除識別碼或類別：{', '.join(skipped)}")
+    if profile:
+        limitations.extend(correlation_scope_notes(profile, spec.columns or default_correlation_columns(profile)))
     if numeric.isna().any().any():
         limitations.append("有缺值時，各欄位配對使用兩者皆有值的資料計算相關係數")
     if len(pairs) < len(matrix) * (len(matrix) - 1) // 2:

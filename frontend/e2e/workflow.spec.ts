@@ -26,6 +26,9 @@ test('upload, revise plan, confirm, render and export', async ({ page }) => {
   await page.getByPlaceholder('描述你想從資料中了解什麼…').fill('每月營收趨勢')
   await page.getByRole('button', { name: '送出問題' }).click()
   await expect(page.getByText('分析計畫', { exact: true })).toBeVisible()
+  await expect(page.getByText('要回答的問題', { exact: true })).toBeVisible()
+  await expect(page.getByText('呈現方式', { exact: true })).toBeVisible()
+  await expect(page.locator('.js-plotly-plot')).toHaveCount(0)
   await page.getByRole('button', { name: '修改計畫' }).click()
   await page.getByPlaceholder('例如：改成平均值，只看前 10 名').fill('保留月度趨勢')
   await page.getByRole('button', { name: /送出修改/ }).click()
@@ -77,4 +80,45 @@ test('two grouping columns produce a pivot heatmap', async ({ page }) => {
   await expect(page.getByText('月份 × 產品 → 營收 · sum')).toBeVisible()
   await page.getByRole('button', { name: /直接執行/ }).click()
   await expect(page.locator('.js-plotly-plot')).toBeVisible()
+})
+
+test('missing analysis capability explains failure without offering execution', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /匯入第一份資料|匯入新資料/ }).first().click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'playwright-forecast.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('category,revenue\nA,10\nB,20\n'),
+  })
+  await page.getByRole('button', { name: '匯入資料' }).click()
+  await page.getByPlaceholder('描述你想從資料中了解什麼…').fill('預測營收')
+  await page.getByRole('button', { name: '送出問題' }).click()
+  await expect(page.locator('.error-card')).toContainText('工具能力不足')
+  await expect(page.locator('.error-card')).toContainText('forecast')
+  await expect(page.getByRole('button', { name: /直接執行/ })).toHaveCount(0)
+  await expect(page.locator('.js-plotly-plot')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.error-card')).toContainText('工具能力不足')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: /刪除資料/ }).click()
+})
+
+test('distribution overview selects three candidates and explains its coverage', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /匯入第一份資料|匯入新資料/ }).first().click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'playwright-distributions.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Survived,Pclass,Sex,Age,Fare,Cabin,Embarked\n0,3,male,20,10,,S\n1,1,female,30,30,C1,C\n1,2,female,40,20,,S\n0,3,male,50,100,,\n'),
+  })
+  await page.getByRole('button', { name: '匯入資料' }).click()
+  await page.getByPlaceholder('描述你想從資料中了解什麼…').fill('這份資料有哪些值得注意的分布？')
+  await page.getByRole('button', { name: '送出問題' }).click()
+  await expect(page.getByText('3 張圖表', { exact: true })).toBeVisible()
+  await expect(page.locator('.plan-context')).toContainText('尚未分析的候選問題')
+  await expect(page.locator('.error-card')).toHaveCount(0)
+  await expect(page.locator('.js-plotly-plot')).toHaveCount(0)
+  await page.getByRole('button', { name: /直接執行/ }).click()
+  await expect(page.locator('.js-plotly-plot')).toHaveCount(3)
+  await expect(page.locator('.limitations')).toContainText('尚未分析的候選問題')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: /刪除資料/ }).click()
 })

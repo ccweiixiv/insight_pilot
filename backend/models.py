@@ -28,7 +28,46 @@ class FilterSpec(BaseModel):
     value: str
 
 
+class AnalysisRequirement(BaseModel):
+    """An analytical question, independent of plotting tools and their limits."""
+
+    id: str
+    question: str
+    kind: str = Field(description="分析目的，如 comparison/trend/distribution/relationship/correlation/forecast")
+    dimensions: list[str] = Field(default_factory=list)
+    measures: list[str] = Field(default_factory=list)
+    aggregation: str = Field(default="none", description="需要的統計方法；不受目前工具限制")
+    transform: str = Field(default="none", description="需要的計算，如 growth/share/rate，或其他方法")
+    filters: list[FilterSpec] = Field(default_factory=list)
+    rate_filter: FilterSpec | None = None
+    date_grain: str | None = None
+    top_n: int | None = Field(default=None, ge=1)
+    requested_presentation: str | None = Field(default=None, description="僅記錄使用者明確指定的呈現方式")
+
+
+class AnalysisIntent(BaseModel):
+    goal: str
+    selection_mode: Literal["all", "representative"] = Field(
+        default="all", description="all 表示每項都必須完成；representative 僅用於使用者授權自行挑選重點的開放探索，requirements 為候選問題")
+    requirements: list[AnalysisRequirement] = Field(min_length=1)
+    assumptions: list[str] = Field(default_factory=list)
+    data_limitations: list[str] = Field(default_factory=list)
+
+
+class PlanningIssue(BaseModel):
+    kind: Literal["missing_tool", "data", "invalid_plan", "intent_mismatch", "no_alternative"]
+    requirement_id: str | None = None
+    message: str
+
+
+class PlanningAttempt(BaseModel):
+    number: int
+    issues: list[PlanningIssue] = Field(default_factory=list)
+    presentation: list[str] = Field(default_factory=list)
+
+
 class ChartSpec(BaseModel):
+    requirement_id: str | None = None
     title: str
     chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie", "pivot"]
     x: str | None = None
@@ -51,6 +90,30 @@ class AnalysisPlan(BaseModel):
     steps: list[str]
     charts: list[ChartSpec] = Field(min_length=1, max_length=3)
     clarification: str | None = None
+    intent: AnalysisIntent | None = None
+    attempts: list[PlanningAttempt] = Field(default_factory=list)
+
+
+class ToolProposal(BaseModel):
+    charts: list[ChartSpec] = Field(default_factory=list, max_length=3)
+    explanation: str = ""
+
+
+class ChartChoice(BaseModel):
+    """Only presentation choices are model-writable after the intent is established."""
+
+    model_config = {"extra": "forbid"}
+    requirement_id: str
+    chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie", "pivot"]
+    title: str | None = None
+    bar_mode: Literal["group", "stack"] = "group"
+    rationale: str = ""
+
+
+class ToolSelection(BaseModel):
+    model_config = {"extra": "forbid"}
+    charts: list[ChartChoice] = Field(default_factory=list, max_length=3)
+    explanation: str = ""
 
 
 class ChartResult(BaseModel):

@@ -144,7 +144,11 @@ def session(session_id: str) -> dict[str, Any]:
 def _plan_worker(run_id: str, session_id: str, dataset_id: str, prompt: str) -> None:
     try:
         state = start_run(run_id, session_id, dataset_id, prompt)
-        update_run(run_id, status="awaiting_confirmation", plan=state["plan"])
+        report = {"intent": state.get("intent"), "attempts": state.get("attempts", [])}
+        if state.get("failure"):
+            update_run(run_id, status="failed", error=state["failure"], planning_report=report)
+        else:
+            update_run(run_id, status="awaiting_confirmation", plan=state["plan"], planning_report=report)
     except Exception as exc:
         update_run(run_id, status="failed", error=str(exc))
 

@@ -132,7 +132,7 @@ def test_correlation_scope_filters_rows_and_selected_columns() -> None:
     assert charts[0].summary["filtered_rows"] == 3
 
 
-def test_correlation_default_excludes_identifiers_and_numeric_categories() -> None:
+def test_correlation_default_excludes_identifiers_but_includes_numeric_categories() -> None:
     frame = pd.DataFrame({"PassengerId": [1, 2, 3, 4], "Pclass": [1, 2, 3, 1],
                           "Survived": [1, 0, 1, 0], "Age": [20, 30, 40, 50],
                           "Fare": [10, 20, 40, 80]})
@@ -143,8 +143,29 @@ def test_correlation_default_excludes_identifiers_and_numeric_categories() -> No
     plan = AnalysisPlan(goal="相關性", steps=[], charts=[ChartSpec(
         title="相關矩陣", chart_type="heatmap")])
     charts, notes = execute_plan(frame, plan, profile=profile)
-    assert charts[0].summary["numeric_columns"] == ["Age", "Fare"]
-    assert any("PassengerId" in note and "Pclass" in note for note in notes)
+    assert charts[0].summary["numeric_columns"] == ["Pclass", "Survived", "Age", "Fare"]
+    assert any("PassengerId" in note and "未納入識別碼" in note for note in notes)
+    assert any("Pclass" in note and "編碼" in note for note in notes)
+
+
+def test_low_cardinality_counts_are_included_and_explicit_scope_is_respected() -> None:
+    frame = pd.DataFrame({"PassengerId": range(1, 31), "SibSp": [0, 1, 2] * 10,
+                          "Parch": [0, 0, 1] * 10, "Age": range(20, 50),
+                          "Fare": range(10, 40), "Name": ["person"] * 30})
+    profile = profile_frame(frame, "test", "test", None)
+    assert {c.name: c.role for c in profile.columns}["SibSp"] == "category"
+    for selected in (None, ["SibSp", "Parch", "Age", "Fare"], ["Age", "Fare"], ["PassengerId", "Age"]):
+        plan = AnalysisPlan(goal="相關性", steps=[], charts=[ChartSpec(
+            title="相關矩陣", chart_type="heatmap", columns=selected)])
+        charts, notes = execute_plan(frame, plan, profile=profile)
+        assert charts[0].summary["numeric_columns"] == (selected or ["SibSp", "Parch", "Age", "Fare"])
+        assert any("非數值" in note and "Name" in note for note in notes)
+        if selected == ["Age", "Fare"]:
+            assert any("未列入本次分析範圍" in note and "SibSp" in note for note in notes)
+        elif selected == ["PassengerId", "Age"]:
+            assert any("本次包含識別碼" in note for note in notes)
+        else:
+            assert any("未納入識別碼" in note and "PassengerId" in note for note in notes)
 
 
 def test_second_grouping_supports_stacked_bars_and_pivot_matrix() -> None:
