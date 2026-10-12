@@ -194,3 +194,32 @@ def test_second_grouping_supports_multiple_line_series() -> None:
     charts, _ = execute_plan(frame, plan)
     assert len(charts[0].figure["data"]) == 2
     assert len(charts[0].table) == 4
+
+
+def test_binary_indicator_cross_distribution_unpivots_and_counts_events() -> None:
+    frame = pd.DataFrame({
+        "Type": ["L", "L", "M", "M", "M"],
+        "TWF": [1, 0, 1, 0, 1],
+        "HDF": [0, 1, 0, 1, 1],
+        "PWF": [0, 0, 1, 0, 0],
+    })
+    spec = ChartSpec(title="各產品型號的缺陷類型", chart_type="bar", x="Type",
+                     columns=["TWF", "HDF", "PWF"], reshape="binary_indicators",
+                     aggregation="sum")
+    charts, limitations = execute_plan(frame, AnalysisPlan(goal="交叉分布", steps=[], charts=[spec]))
+    values = {(row["Type"], row["indicator"]): row["count"] for row in charts[0].table}
+    assert values == {
+        ("L", "TWF"): 1, ("L", "HDF"): 1, ("L", "PWF"): 0,
+        ("M", "TWF"): 2, ("M", "HDF"): 2, ("M", "PWF"): 1,
+    }
+    assert charts[0].summary["highest"]["value"] == 2
+    assert len(charts[0].figure["data"]) == 3
+    assert limitations == ["同一資料列若有多個指標為 1，會分別計入各類型；合計為事件數而非不重複資料列數"]
+
+
+def test_binary_indicator_cross_distribution_rejects_non_binary_values() -> None:
+    frame = pd.DataFrame({"Type": ["L", "M"], "TWF": [0, 2]})
+    spec = ChartSpec(title="缺陷", chart_type="bar", x="Type", columns=["TWF"],
+                     reshape="binary_indicators", aggregation="sum")
+    with pytest.raises(ValueError, match="只包含 0/1"):
+        execute_plan(frame, AnalysisPlan(goal="交叉分布", steps=[], charts=[spec]))

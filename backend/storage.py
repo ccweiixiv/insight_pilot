@@ -43,7 +43,7 @@ def initialize() -> None:
             """
         )
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
-        for name in ("root_prompt", "revisions", "planning_report"):
+        for name in ("root_prompt", "revisions", "planning_report", "execution_report"):
             if name not in columns:
                 conn.execute(f"ALTER TABLE runs ADD COLUMN {name} TEXT")
 
@@ -272,7 +272,7 @@ def _legacy_context(prompt: str) -> tuple[str, list[str]]:
 
 
 def _run_record(row: sqlite3.Row) -> dict[str, Any]:
-    record = {key: json.loads(row[key]) if key in ("plan", "result", "revisions", "planning_report") and row[key] else row[key]
+    record = {key: json.loads(row[key]) if key in ("plan", "result", "revisions", "planning_report", "execution_report") and row[key] else row[key]
               for key in dict(row)}
     if record["root_prompt"]:
         root, revisions = record["root_prompt"], record["revisions"] or []
@@ -306,10 +306,10 @@ def get_run(run_id: str) -> dict[str, Any]:
 
 
 def update_run(run_id: str, **fields: Any) -> None:
-    allowed = {"status", "plan", "result", "error", "prompt", "planning_report"}
+    allowed = {"status", "plan", "result", "error", "prompt", "planning_report", "execution_report"}
     if not fields or set(fields) - allowed:
         raise ValueError("無效的更新欄位")
-    fields = {key: json.dumps(value, ensure_ascii=False) if key in ("plan", "result", "planning_report") and value is not None else value
+    fields = {key: json.dumps(value, ensure_ascii=False) if key in ("plan", "result", "planning_report", "execution_report") and value is not None else value
               for key, value in fields.items()}
     assignments = ", ".join(f"{key} = ?" for key in fields)
     with connect() as conn:

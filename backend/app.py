@@ -274,4 +274,10 @@ def report_html(run_id: str) -> HTMLResponse:
         parts.append(figure.to_html(full_html=False, include_plotlyjs=True))
     if result["limitations"]:
         parts.append("<h2>資料限制</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in result["limitations"]) + "</ul>")
+    if result.get("execution_report"):
+        parts.append("<h2>計算與檢查紀錄</h2><ul>")
+        for step in result["execution_report"]:
+            reason = (step.get("review") or {}).get("reason", "")
+            parts.append("<li>" + html.escape(f"{step['step_id']} · {step['tool']} · {step['status']}：{reason}") + "</li>")
+        parts.append("</ul>")
     return HTMLResponse("".join(parts) + "</html>", headers={"Content-Disposition": 'attachment; filename="insight-report.html"'})

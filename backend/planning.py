@@ -24,6 +24,7 @@ PRESENTATIONS = {
     "comparison": ("bar", "line", "pie", "pivot"),
     "trend": ("line", "bar"),
     "distribution": ("histogram", "box", "bar", "pie"),
+    "indicator_distribution": ("bar", "pivot"),
     "relationship": ("scatter",),
     "correlation": ("heatmap",),
 }
@@ -46,6 +47,8 @@ def tool_catalog() -> dict[str, Any]:
                    "relationship 使用 scatter，兩個 measures 對應 x/y，不彙總",
                    "數值 distribution 不彙總：無分組用 histogram(x=measure)，單維分組用 box(x=dimension,y=measure)",
                    "類別 distribution：一個 dimension、measures=[]、aggregation=count，使用 bar/pie；transform 可為 none/share",
+                   ("寬表二元指標的交叉分布：indicator_distribution 使用一個分組 dimension、"
+                    "多個 0/1 measures、aggregation=sum，使用 bar/pivot"),
                    "類別分布會排除缺值並回報缺值筆數；不可將分布圖說成完整的缺值分析",
                    "comparison/trend 的 dimensions 依序對應 x/series，measure 對應 y；count 的 y=null",
                    "growth 依排序後相鄰期間計算，不支援同比、預測或信賴區間", "top_n 最多 50"],
@@ -89,6 +92,49 @@ def normalize_distribution_dimensions(intent: AnalysisIntent) -> AnalysisIntent:
         if (req.kind == "distribution" and req.aggregation == "none" and req.transform == "none"
                 and len(req.measures) == 1 and req.dimensions == req.measures):
             req.dimensions = []
+    return intent
+
+
+def normalize_cross_distributions(intent: AnalysisIntent, profile: DatasetProfile) -> AnalysisIntent:
+    """Translate cross-distribution semantics into executable count specifications.
+
+    Models often describe a two-way frequency table as a distribution with two
+    dimensions.  Wide one-hot columns (for example TWF/HDF/PWF/OSF/RNF) need an
+    explicit unpivot operation rather than being treated as five grouping levels.
+    """
+    intent = intent.model_copy(deep=True)
+    columns = {column.name: column for column in profile.columns}
+    indicator_words = ("各缺陷類型", "各故障類型", "各異常類型", "各錯誤類型",
+                       "each defect type", "failure type", "defect type")
+    context = " ".join([intent.goal, *intent.assumptions, *intent.data_limitations]).lower()
+
+    def binary(column: Any) -> bool:
+        return bool(column and column.dtype == "number" and column.unique <= 2
+                    and set(column.sample).issubset(
+                        {"0", "1", "0.0", "1.0", "False", "True"}))
+
+    for req in intent.requirements:
+        if (req.kind not in ("distribution", "comparison") or req.aggregation != "count"
+                or req.transform != "none" or req.measures):
+            continue
+        if req.kind == "distribution" and len(req.dimensions) == 2:
+            req.kind = "comparison"
+            continue
+        wording = f"{req.question} {context}".lower()
+        if not any(word in wording for word in indicator_words) or not req.dimensions:
+            continue
+        indicator_names = req.dimensions[1:]
+        if len(indicator_names) < 2 or not all(binary(columns.get(name)) for name in indicator_names):
+            # Models sometimes invent a conceptual long-form dimension such as
+            # "缺陷類型" while naming the real wide indicator columns in the question.
+            indicator_names = [name for name, column in columns.items()
+                               if binary(column) and name.lower() in wording]
+        if len(indicator_names) < 2:
+            continue
+        req.kind = "indicator_distribution"
+        req.measures = indicator_names
+        req.dimensions = req.dimensions[:1]
+        req.aggregation = "sum"
     return intent
 
 
@@ -143,6 +189,19 @@ def intent_issues(intent: AnalysisIntent, profile: DatasetProfile) -> list[Plann
                 add("invalid_plan", "此分析缺少要計算的數值指標")
             if len(req.dimensions) == 2 and req.aggregation == "none":
                 add("missing_tool", "雙維度比較目前需要彙總")
+        elif req.kind == "indicator_distribution":
+            if len(req.dimensions) != 1 or not req.measures:
+                add("invalid_plan", "二元指標交叉分布需要一個分組欄位與至少一個 0/1 指標欄位")
+            if req.aggregation != "sum" or req.transform != "none":
+                add("missing_tool", "二元指標交叉分布目前使用加總計數，且不支援額外轉換")
+            invalid = [name for name in req.measures if name in names and (
+                names[name].dtype != "number" or names[name].unique > 2
+                or not set(names[name].sample).issubset(
+                    {"0", "1", "0.0", "1.0", "False", "True"}))]
+            if invalid:
+                add("data", f"二元指標欄位必須只包含 0/1：{', '.join(invalid)}")
+            if req.top_n or req.date_grain or req.rate_filter:
+                add("missing_tool", "二元指標交叉分布目前不支援排名、時間彙總或條件比例")
         elif categorical_distribution(req):
             if req.transform not in ("none", "share") or req.date_grain:
                 add("missing_tool", "類別分布支援筆數與占比，不支援時間彙總或其他轉換")
@@ -175,7 +234,9 @@ def chart_for_requirement(req: AnalysisRequirement, chart_type: str) -> ChartSpe
         "aggregation": req.aggregation, "transform": req.transform, "filters": req.filters,
         "rate_filter": req.rate_filter, "date_grain": req.date_grain, "top_n": req.top_n,
     }
-    if req.kind == "correlation":
+    if req.kind == "indicator_distribution":
+        fields.update(x=req.dimensions[0], columns=req.measures, reshape="binary_indicators")
+    elif req.kind == "correlation":
         fields["columns"] = req.measures
     elif req.kind == "relationship":
         fields.update(x=req.measures[0], y=req.measures[1])
@@ -235,7 +296,8 @@ def proposal_issues(intent: AnalysisIntent, charts: list[ChartSpec], frame: pd.D
     for chart in charts:
         req = requirements[chart.requirement_id]
         expected = chart_for_requirement(req, chart.chart_type)
-        semantics = ("x", "y", "series", "columns", "aggregation", "transform", "rate_filter", "date_grain", "top_n")
+        semantics = ("x", "y", "series", "columns", "reshape", "aggregation", "transform",
+                     "rate_filter", "date_grain", "top_n")
         filters = lambda items: sorted((item.column, item.op, item.value) for item in items)
         changed = [field for field in semantics if getattr(chart, field) != getattr(expected, field)]
         if filters(chart.filters) != filters(req.filters):
@@ -254,7 +316,8 @@ def proposal_issues(intent: AnalysisIntent, charts: list[ChartSpec], frame: pd.D
             continue
         valid = chart.chart_type in PRESENTATIONS[req.kind]
         valid = valid and (not chart.series or chart.chart_type in ("bar", "line", "pivot"))
-        valid = valid and (chart.chart_type != "pivot" or bool(chart.series))
+        valid = valid and (chart.chart_type != "pivot" or bool(chart.series)
+                           or req.kind == "indicator_distribution")
         valid = valid and (req.transform != "rate" or chart.chart_type in ("bar", "line"))
         if req.kind == "distribution":
             valid = valid and (chart.chart_type in ("bar", "pie") if categorical_distribution(req)

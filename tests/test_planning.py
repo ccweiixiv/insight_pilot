@@ -15,9 +15,21 @@ from backend.models import (
     ToolProposal,
     ToolSelection,
 )
-from backend.planning import chart_for_requirement, data_summary, intent_issues, proposal_issues
+from backend.planning import (
+    chart_for_requirement,
+    data_summary,
+    intent_issues,
+    normalize_cross_distributions,
+    proposal_issues,
+)
 from backend.storage import profile_frame
 from tests.test_app import wait_status
+
+
+@pytest.fixture(autouse=True)
+def legacy_planner(monkeypatch):
+    """Retain regression coverage for persisted plans and the legacy opt-out."""
+    monkeypatch.setattr(agent, "COMPOSABLE_TOOLS", False)
 
 
 def comparison(**changes) -> AnalysisIntent:
@@ -77,6 +89,7 @@ def dataset(monkeypatch):
 
 
 def run_with(monkeypatch, responses, prompt="比較各類別營收"):
+    monkeypatch.setattr(agent, "COMPOSABLE_TOOLS", False)
     model = ScriptedModel(responses)
     monkeypatch.setattr(agent, "_model", lambda: model)
     run_id = uuid.uuid4().hex
@@ -308,6 +321,87 @@ def test_distribution_is_not_replaced_with_average(dataset):
     assert not intent_issues(intent, profile)
     assert not proposal_issues(intent, proposal(intent, "histogram").charts, frame, profile)
     assert proposal_issues(intent, proposal(intent, "bar").charts, frame, profile)[0].kind == "invalid_plan"
+
+
+def test_cross_distribution_normalizes_category_pairs_and_wide_binary_indicators():
+    frame = pd.DataFrame({
+        "Type": ["L", "L", "M", "M", "M"],
+        "Machine failure": [0, 1, 0, 1, 1],
+        "TWF": [1, 0, 1, 0, 1],
+        "HDF": [0, 1, 0, 1, 1],
+        "PWF": [0, 0, 1, 0, 0],
+    })
+    profile = profile_frame(frame, "cross", "cross", None)
+    intent = AnalysisIntent(goal="產品型號與缺陷類型的交叉分布", requirements=[
+        AnalysisRequirement(id="status", question="Type 與 Machine failure 的交叉分布",
+                            kind="distribution", dimensions=["Type", "Machine failure"],
+                            aggregation="count"),
+        AnalysisRequirement(id="defects", question="Type 下各缺陷類型的交叉分布",
+                            kind="distribution", dimensions=["Type", "TWF", "HDF", "PWF"],
+                            aggregation="count"),
+    ])
+    normalized = normalize_cross_distributions(intent, profile)
+    status, defects = normalized.requirements
+    assert status.kind == "comparison" and status.dimensions == ["Type", "Machine failure"]
+    assert defects.kind == "indicator_distribution"
+    assert defects.dimensions == ["Type"] and defects.measures == ["TWF", "HDF", "PWF"]
+    assert defects.aggregation == "sum"
+    assert not intent_issues(normalized, profile)
+
+
+def test_recorded_product_defect_cross_distribution_reaches_confirmation(monkeypatch):
+    frame = pd.DataFrame({
+        "Type": ["L", "L", "M", "M"], "Machine failure": [0, 1, 0, 1],
+        "TWF": [0, 1, 1, 0], "HDF": [0, 0, 1, 1], "PWF": [0, 0, 0, 1],
+        "OSF": [0, 1, 0, 0], "RNF": [0, 0, 0, 0],
+    })
+    profile = profile_frame(frame, "test", "test", None)
+    raw = AnalysisIntent(goal="分析產品型號與缺陷類型的交叉分布", requirements=[
+        AnalysisRequirement(id="req_1", question="產品型號與整體缺陷狀態的交叉分布",
+                            kind="distribution", dimensions=["Type", "Machine failure"],
+                            aggregation="count"),
+        AnalysisRequirement(id="req_2", question="產品型號下各缺陷類型的交叉分布",
+                            kind="distribution",
+                            dimensions=["Type", "TWF", "HDF", "PWF", "OSF", "RNF"],
+                            aggregation="count"),
+    ])
+    selection = ToolSelection(charts=[
+        {"requirement_id": "req_1", "chart_type": "bar"},
+        {"requirement_id": "req_2", "chart_type": "bar"},
+    ])
+    monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
+    monkeypatch.setattr(agent, "_history", lambda _id: [])
+    state, _ = run_with(monkeypatch, [raw, selection], "產品型號與缺陷類型的交叉分布")
+    assert "failure" not in state and state["__interrupt__"]
+    charts = state["plan"]["charts"]
+    assert charts[0]["x"] == "Type" and charts[0]["series"] == "Machine failure"
+    assert charts[1]["reshape"] == "binary_indicators"
+    assert charts[1]["columns"] == ["TWF", "HDF", "PWF", "OSF", "RNF"]
+
+
+@pytest.mark.parametrize("dimensions", [
+    ["Type", "TWF", "HDF", "PWF", "OSF", "RNF"],
+    ["Type", "缺陷類型"],
+])
+def test_comparison_cross_distribution_recovers_wide_binary_indicators(dimensions):
+    frame = pd.DataFrame({
+        "Type": ["L", "M"], "TWF": [0, 1], "HDF": [1, 0], "PWF": [0, 1],
+        "OSF": [0, 1], "RNF": [0, 0],
+    })
+    profile = profile_frame(frame, "test", "test", None)
+    intent = AnalysisIntent(
+        goal="產品型號與缺陷類型的交叉分布",
+        requirements=[AnalysisRequirement(
+            id="req_1", question="Type 與各缺陷類型指標（TWF、HDF、PWF、OSF、RNF）的交叉分布",
+            kind="comparison", dimensions=dimensions, aggregation="count")],
+        assumptions=["五個缺陷欄位皆為二元指標。"],
+    )
+    normalized = normalize_cross_distributions(intent, profile)
+    requirement = normalized.requirements[0]
+    assert requirement.kind == "indicator_distribution"
+    assert requirement.dimensions == ["Type"]
+    assert requirement.measures == ["TWF", "HDF", "PWF", "OSF", "RNF"]
+    assert not intent_issues(normalized, profile)
 
 
 def test_data_summary_is_json_safe_for_infinity_and_dates(dataset):

@@ -64,6 +64,8 @@ class PlanningAttempt(BaseModel):
     number: int
     issues: list[PlanningIssue] = Field(default_factory=list)
     presentation: list[str] = Field(default_factory=list)
+    workflow: dict[str, Any] | None = None
+    diagnostics: dict[str, Any] | None = None
 
 
 class ChartSpec(BaseModel):
@@ -74,6 +76,7 @@ class ChartSpec(BaseModel):
     y: str | None = None
     series: str | None = None
     columns: list[str] | None = None
+    reshape: Literal["none", "binary_indicators"] = "none"
     bar_mode: Literal["group", "stack"] = "group"
     aggregation: Literal["sum", "mean", "count", "median", "none"] = "none"
     transform: Literal["none", "share", "growth", "rate"] = "none"
@@ -84,6 +87,51 @@ class ChartSpec(BaseModel):
     rationale: str = ""
 
 
+class ToolStep(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+    tool: Literal["filter", "select", "group_count", "aggregate", "melt", "join",
+                  "arithmetic", "fill_null", "sort", "limit", "date_bucket", "correlation",
+                  "shift", "broadcast"]
+    inputs: list[str] = Field(min_length=1, max_length=2)
+    parameters: dict[str, Any]
+    purpose: str = Field(min_length=1)
+
+
+class WorkflowChart(BaseModel):
+    model_config = {"extra": "forbid"}
+    source: str
+    requirement_ids: list[str] = Field(min_length=1)
+    title: str
+    chart_type: Literal["bar", "line", "scatter", "histogram", "box", "pie", "pivot"]
+    x: str
+    y: str | None = None
+    series: str | None = None
+    percent: bool = False
+
+
+class ToolWorkflow(BaseModel):
+    model_config = {"extra": "forbid"}
+    steps: list[ToolStep] = Field(min_length=1, max_length=24)
+    outputs: list[WorkflowChart] = Field(min_length=1, max_length=3)
+    explanation: str = Field(min_length=1)
+
+
+class AgentReview(BaseModel):
+    model_config = {"extra": "forbid"}
+    approved: bool
+    reason: str = Field(min_length=1)
+
+
+class ExecutionRecord(BaseModel):
+    step_id: str
+    tool: str
+    status: Literal["running", "reviewing", "completed", "failed"]
+    summary: dict[str, Any] = Field(default_factory=dict)
+    review: AgentReview | None = None
+    error: str | None = None
+
+
 class AnalysisPlan(BaseModel):
     goal: str
     dataset_version: int = 1
@@ -92,6 +140,8 @@ class AnalysisPlan(BaseModel):
     clarification: str | None = None
     intent: AnalysisIntent | None = None
     attempts: list[PlanningAttempt] = Field(default_factory=list)
+    workflow: ToolWorkflow | None = None
+    workflow_review: AgentReview | None = None
 
 
 class ToolProposal(BaseModel):
@@ -129,6 +179,7 @@ class AnalysisResult(BaseModel):
     charts: list[ChartResult]
     limitations: list[str] = Field(default_factory=list)
     plan: AnalysisPlan
+    execution_report: list[ExecutionRecord] = Field(default_factory=list)
 
 
 class MessageRequest(BaseModel):

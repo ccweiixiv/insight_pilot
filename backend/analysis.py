@@ -144,6 +144,52 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
     return working, limitations
 
 
+def _indicator_distribution_data(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, int, list[str]]:
+    """Unpivot wide 0/1 indicator columns and count positive events by group."""
+    if (not spec.x or not spec.columns or spec.y or spec.series
+            or spec.aggregation != "sum" or spec.transform != "none"):
+        raise ValueError("二元指標交叉分布需要 X 分組欄位、多個 0/1 欄位與 sum 計數")
+    if spec.chart_type not in ("bar", "pivot"):
+        raise ValueError("二元指標交叉分布只支援長條圖或交叉表")
+    if spec.date_grain or spec.top_n or spec.rate_filter:
+        raise ValueError("二元指標交叉分布不支援時間彙總、排名或條件比例")
+    required = [spec.x, *spec.columns]
+    missing = [column for column in required if column not in frame]
+    if missing:
+        raise ValueError(f"找不到欄位：{', '.join(missing)}")
+    invalid = [column for column in spec.columns
+               if not pd.api.types.is_numeric_dtype(frame[column])]
+    if invalid:
+        raise ValueError(f"二元指標欄位必須是 0/1 數值：{', '.join(invalid)}")
+    working = frame.copy()
+    for filt in spec.filters:
+        working = _filter(working, filt)
+    if working.empty:
+        raise ValueError("篩選後沒有可分析的資料")
+    source_rows = len(working)
+    limitations: list[str] = []
+    missing_groups = int(working[spec.x].isna().sum())
+    if missing_groups:
+        working = working.dropna(subset=[spec.x])
+        limitations.append(f"圖表排除 {missing_groups} 筆分組欄位缺值資料")
+    values = working[spec.columns].stack().dropna()
+    if not set(values.unique()).issubset({0, 1}):
+        raise ValueError("二元指標欄位必須只包含 0/1")
+    missing_flags = int(working[spec.columns].isna().sum().sum())
+    if missing_flags:
+        limitations.append(f"二元指標計數忽略 {missing_flags} 個缺值")
+    melted = working.melt(id_vars=[spec.x], value_vars=spec.columns,
+                          var_name="indicator", value_name="flag")
+    data = (melted.groupby([spec.x, "indicator"], dropna=False, sort=False)["flag"]
+            .sum(min_count=1).reset_index(name="count"))
+    data["indicator"] = pd.Categorical(data["indicator"], categories=spec.columns, ordered=True)
+    data = data.sort_values([spec.x, "indicator"]).reset_index(drop=True)
+    if data.empty or not data["count"].notna().any():
+        raise ValueError("篩選後沒有可分析的資料")
+    limitations.append("同一資料列若有多個指標為 1，會分別計入各類型；合計為事件數而非不重複資料列數")
+    return data, source_rows, limitations
+
+
 def _correlation_data(frame: pd.DataFrame, spec: ChartSpec,
                       profile: DatasetProfile | None = None) -> tuple:
     if spec.x or spec.y or spec.series:
@@ -180,7 +226,9 @@ def _correlation_data(frame: pd.DataFrame, spec: ChartSpec,
 
 def validate_chart_data(frame: pd.DataFrame, spec: ChartSpec, profile: DatasetProfile) -> None:
     """Check actual data without rendering, exporting, or populating the chart cache."""
-    if spec.chart_type == "heatmap":
+    if spec.reshape == "binary_indicators":
+        _indicator_distribution_data(frame, spec)
+    elif spec.chart_type == "heatmap":
         _correlation_data(frame, spec, profile)
     else:
         _prepare(frame, spec)
@@ -219,8 +267,36 @@ def _render_correlation_chart(frame: pd.DataFrame, spec: ChartSpec,
                        table=records(table), summary=summary), limitations
 
 
+def _render_indicator_distribution(frame: pd.DataFrame, spec: ChartSpec) -> tuple[ChartResult, list[str]]:
+    data, source_rows, limitations = _indicator_distribution_data(frame, spec)
+    if spec.chart_type == "pivot":
+        table = (data.pivot(index=spec.x, columns="indicator", values="count")
+                 .reindex(columns=spec.columns).fillna(0).reset_index())
+        matrix = table.set_index(spec.x)
+        fig = px.imshow(matrix, text_auto=True, title=spec.title,
+                        color_continuous_scale="Viridis")
+    else:
+        table = data
+        fig = px.bar(data, x=spec.x, y="count", color="indicator", title=spec.title,
+                     barmode=spec.bar_mode, labels={"indicator": "類型", "count": "發生件數"})
+    fig.update_layout(template="plotly_white", margin={"l": 70, "r": 30, "t": 60, "b": 70})
+    leader = data.loc[data["count"].idxmax()]
+    summary = {
+        "rows": len(table), "source_rows": len(frame), "filtered_rows": source_rows,
+        "indicator_columns": list(spec.columns), "event_count": float(data["count"].sum()),
+        "highest": {"category": str(leader[spec.x]), "indicator": str(leader["indicator"]),
+                    "value": float(leader["count"])},
+    }
+    chart_id = uuid.uuid4().hex
+    table.to_csv(DATA_DIR / f"chart-{chart_id}.csv", index=False, encoding="utf-8-sig")
+    return ChartResult(id=chart_id, title=spec.title, figure=json.loads(fig.to_json()),
+                       table=records(table, 200), summary=summary), limitations
+
+
 def render_chart(frame: pd.DataFrame, spec: ChartSpec,
                  profile: DatasetProfile | None = None) -> tuple[ChartResult, list[str]]:
+    if spec.reshape == "binary_indicators":
+        return _render_indicator_distribution(frame, spec)
     if spec.chart_type == "heatmap":
         return _render_correlation_chart(frame, spec, profile)
     data, limitations = _prepare(frame, spec)
