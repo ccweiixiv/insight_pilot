@@ -10,6 +10,9 @@ class ColumnProfile(BaseModel):
     unique: int
     sample: list[str]
     role: Literal["measure", "category", "identifier"] | None = None
+    description: str = ""
+    unit: str = ""
+    codes: str = ""
 
 
 class DatasetProfile(BaseModel):
@@ -17,6 +20,8 @@ class DatasetProfile(BaseModel):
     name: str
     sheet: str | None = None
     version: int = 1
+    description: str = ""
+    archived: bool = False
     rows: int
     columns: list[ColumnProfile]
     preview: list[dict[str, Any]]
@@ -26,6 +31,93 @@ class FilterSpec(BaseModel):
     column: str
     op: Literal["eq", "ne", "gt", "ge", "lt", "le", "contains"] = "eq"
     value: str
+
+
+class NumericBinning(BaseModel):
+    column: str
+    method: Literal["fixed", "quantile"] = "quantile"
+    bins: int = Field(default=4, ge=2, le=20)
+    edges: list[float] = Field(default_factory=list, max_length=21)
+
+
+class AnalyticalContract(BaseModel):
+    """Statistical meaning, independent of dataframe wiring and chart axes."""
+    model_config = {"extra": "forbid"}
+    id: str
+    question: str
+    operation: Literal["aggregate", "event_rate", "distribution", "conditional_distribution", "relationship", "correlation", "unsupported"]
+    source: str
+    source_quote: str = Field(min_length=1)
+    population: list[FilterSpec] = Field(default_factory=list)
+    group_by: list[str] = Field(default_factory=list, max_length=2)
+    measures: list[str] = Field(default_factory=list, max_length=30)
+    events: list[str] = Field(default_factory=list, max_length=30)
+    aggregation: Literal["count", "sum", "mean", "median", "min", "max", "nunique"] = "mean"
+    denominator: Literal["valid_event_rows", "population_rows"] = "valid_event_rows"
+    comparison: Literal["both", "positive"] = "both"
+    missing_policy: Literal["exclude", "error"] = "exclude"
+    binning: NumericBinning | None = None
+    presentation: Literal["bar", "line", "pivot", "box", "scatter", "histogram"] | None = None
+    presentation_quote: str | None = None
+    method: str = "pearson"
+    date_column: str | None = None
+    date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+    transform: Literal["none", "share", "growth"] = "none"
+    share_within: list[str] = Field(default_factory=list, max_length=2)
+    top_n: int | None = Field(default=None, ge=1, le=1_000_000)
+    ranking_quote: str | None = None
+
+
+class SourceJoin(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: str
+    left: str
+    right: str
+    left_on: list[str] = Field(min_length=1)
+    right_on: list[str] = Field(min_length=1)
+    how: Literal["left", "inner"] = "left"
+    cardinality: Literal["one_to_one", "many_to_one"] = "many_to_one"
+    evidence: str = Field(min_length=1)
+    evidence_quote: str | None = None
+
+
+class ContractDraft(BaseModel):
+    model_config = {"extra": "forbid"}
+    goal: str
+    selection_mode: Literal["all", "representative"] = "all"
+    contracts: list[AnalyticalContract] = Field(default_factory=list, max_length=12)
+    joins: list[SourceJoin] = Field(default_factory=list, max_length=6)
+    assumptions: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    clarification: str | None = None
+
+
+class PresentationChoice(BaseModel):
+    model_config = {"extra": "forbid"}
+    output_index: int = Field(ge=0, le=11)
+    chart_type: Literal["bar", "line", "pivot", "box", "scatter", "histogram"]
+    title: str | None = None
+
+
+class PresentationRevision(BaseModel):
+    model_config = {"extra": "forbid"}
+    choices: list[PresentationChoice] = Field(min_length=1, max_length=12)
+
+
+class ContractFinding(BaseModel):
+    model_config = {"extra": "forbid"}
+    code: Literal["missing_scope", "invented_requirement", "contradictory_definition", "missing_definition"]
+    contract_id: str | None = None
+    field: str
+    request_quote: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=1500)
+    needs_user_input: bool = False
+    clarification_question: str | None = Field(default=None, max_length=300)
+
+
+class ContractAssessment(BaseModel):
+    model_config = {"extra": "forbid"}
+    findings: list[ContractFinding] = Field(default_factory=list, max_length=12)
 
 
 class AnalysisRequirement(BaseModel):
@@ -52,12 +144,16 @@ class AnalysisIntent(BaseModel):
     requirements: list[AnalysisRequirement] = Field(min_length=1)
     assumptions: list[str] = Field(default_factory=list)
     data_limitations: list[str] = Field(default_factory=list)
+    contracts: list[AnalyticalContract] = Field(default_factory=list)
+    joins: list[SourceJoin] = Field(default_factory=list)
 
 
 class PlanningIssue(BaseModel):
     kind: Literal["missing_tool", "data", "invalid_plan", "intent_mismatch", "no_alternative"]
     requirement_id: str | None = None
     message: str
+    stage: Literal["intent", "workflow", "presentation", "data"] = "workflow"
+    code: str | None = None
 
 
 class PlanningAttempt(BaseModel):
@@ -92,7 +188,7 @@ class ToolStep(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
     tool: Literal["filter", "select", "group_count", "aggregate", "melt", "join",
                   "arithmetic", "fill_null", "sort", "limit", "date_bucket", "correlation",
-                  "shift", "broadcast"]
+                  "shift", "broadcast", "numeric_bucket", "distribution", "drop_null", "rename", "check_data"]
     inputs: list[str] = Field(min_length=1, max_length=2)
     parameters: dict[str, Any]
     purpose: str = Field(min_length=1)
@@ -108,12 +204,14 @@ class WorkflowChart(BaseModel):
     y: str | None = None
     series: str | None = None
     percent: bool = False
+    facet: str | None = None
+    independent_axes: bool = False
 
 
 class ToolWorkflow(BaseModel):
     model_config = {"extra": "forbid"}
     steps: list[ToolStep] = Field(min_length=1, max_length=24)
-    outputs: list[WorkflowChart] = Field(min_length=1, max_length=3)
+    outputs: list[WorkflowChart] = Field(min_length=1, max_length=12)
     explanation: str = Field(min_length=1)
 
 
@@ -121,6 +219,9 @@ class AgentReview(BaseModel):
     model_config = {"extra": "forbid"}
     approved: bool
     reason: str = Field(min_length=1)
+    target: Literal["intent", "workflow", "presentation", "clarification"] = "workflow"
+    requirement_id: str | None = None
+    clarification_question: str | None = Field(default=None, max_length=300)
 
 
 class ExecutionRecord(BaseModel):
@@ -135,13 +236,17 @@ class ExecutionRecord(BaseModel):
 class AnalysisPlan(BaseModel):
     goal: str
     dataset_version: int = 1
+    sources: list[dict[str, Any]] = Field(default_factory=list)
+    dataset_versions: dict[str, int] = Field(default_factory=dict)
     steps: list[str]
-    charts: list[ChartSpec] = Field(min_length=1, max_length=3)
+    charts: list[ChartSpec] = Field(min_length=1, max_length=12)
     clarification: str | None = None
     intent: AnalysisIntent | None = None
     attempts: list[PlanningAttempt] = Field(default_factory=list)
     workflow: ToolWorkflow | None = None
     workflow_review: AgentReview | None = None
+    compiler_version: int = 0
+    table_schemas: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolProposal(BaseModel):
@@ -203,3 +308,23 @@ class TypeRequest(BaseModel):
 class RoleRequest(BaseModel):
     column: str
     role: Literal["measure", "category", "identifier"]
+
+
+class ColumnMetadata(BaseModel):
+    name: str
+    description: str = Field(default="", max_length=2000)
+    unit: str = Field(default="", max_length=200)
+    codes: str = Field(default="", max_length=4000)
+
+
+class DatasetMetadata(BaseModel):
+    description: str = Field(default="", max_length=4000)
+    columns: list[ColumnMetadata] = Field(default_factory=list)
+
+
+class MetadataRequest(DatasetMetadata):
+    version: int = Field(ge=1)
+
+
+class SessionRequest(BaseModel):
+    dataset_ids: list[str] = Field(default_factory=list)

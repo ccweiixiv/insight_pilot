@@ -334,7 +334,7 @@ def test_intermediate_review_scopes_pending_operations_to_final_review(rate_case
         "completed_steps": ["totals"], "current_step": "events",
         "pending_steps": ["long", "combined", "rates"], "final_review_pending": True}
     assert "不得以無法確認未來結果" in instruction
-    assert "osf_count" in instruction and "此步可交給下一步" in instruction
+    assert "事件分子" in instruction and "此步可交給下一步" in instruction
     agent._review_workflow(state, workflow, stage="after_workflow", outputs=[], previous=[])
     assert "所有計算步驟已完成" in captured[1][0]
     assert "execution_context" not in captured[1][1]

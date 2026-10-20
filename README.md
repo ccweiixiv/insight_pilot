@@ -1,6 +1,6 @@
 # Insight Pilot
 
-先理解分析需求，再選擇計算與繪圖工具，確認計畫後產生互動圖表的本機工作台。後端使用 FastAPI、LangChain、LangGraph、pandas 與 Plotly；前端使用 React、TypeScript 與 Vite。
+先在資料管理保存資料與欄位說明，再建立獨立對話選取資料分析，確認計畫後產生互動圖表的本機工作台。後端使用 FastAPI、LangChain、LangGraph、pandas 與 Plotly；前端使用 React、TypeScript 與 Vite。
 
 [查看目前的 LangGraph 流程圖](docs/langgraph-flow.md)
 
@@ -26,22 +26,38 @@ npm run dev
 
 後端啟動時會自動讀取專案根目錄的 `.env`，其中設定優先於啟動程序繼承的同名環境變數。要啟用真實 Agent，把 `DEMO_MODE` 改為 `false`，填入 `OPENAI_API_KEY`、`OPENAI_MODEL`，必要時設定 `OPENAI_BASE_URL`，然後**重新啟動後端**。前端會定期重新查詢模式；`GET /api/health` 可檢查後端目前模式與是否已設定模型金鑰。服務須支援工具呼叫與 LangChain 結構化輸出。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
 
+## 資料管理與分析對話
+
+1. 在「資料管理」匯入 CSV 或 Excel。上傳後停留在編輯頁，補充資料集說明及欄位意義、單位、代碼定義，再按「保存說明」。說明可留空；修改型別或角色不會清除已保存說明。
+2. 到「分析對話」建立新對話，按「選擇資料」搜尋、預覽並加入一份或多份資料。新對話可先不選資料，但送出問題前須至少加入一份。
+3. 提問後先確認來源與計畫。跨表計畫會列出合併欄位、方式及一對一／多對一關係；必要關聯不明時會請你補充，再重新規劃。確認前不計算或繪圖。
+4. 沒有進行中或待確認計畫時，可增減對話資料；修改只影響後續分析。不同對話可重複使用同一份資料，歷史對話可從列表恢復。
+
+多表分析需要 `DEMO_MODE=false`、`COMPOSABLE_TOOLS=true` 與可用模型。工具按獨立來源處理資料，來源代號為 `data_<dataset_id>`，多表欄位引用為 `data_<dataset_id>::<column>`；不依資料列位置假定兩表已對齊。`join` 可使用共同 `on`，或不同欄名的 `left_on`／`right_on`；只支援 left／inner 與 one-to-one／many-to-one，空關聯鍵不匹配，未匹配列數列於限制。
+
+欄位說明的 AI 建議由 `COLUMN_AI_SUGGESTIONS_ENABLED=false` 控制。改為 `true` 並重新啟動後端後，若真實模型已設定，介面會顯示「產生 AI 建議」。建議僅使用欄位摘要與最多三個樣本值，先顯示草稿，由使用者勾選套用、修正並保存；不會自動覆蓋定義。AI 不可用時仍能手動編輯。
+
+每次分析保存資料来源、版本及說明快照。修改說明、型別或角色會遞增版本；舊計畫執行前若版本不符，須重新規劃。已完成的結果與報告保留原來源。資料的「封存」會從資料庫可選清單移除，但保留資料檔案、歷史對話及匯出；對話含已封存來源時，須先從對話移除才能再提問。進行中或待確認計畫使用的資料不能封存。
+
+啟動時會自動將既有單表對話遷移至多來源關聯表，並保留舊計畫。型別修改使用新的 parquet 檔案，避免同時執行的分析讀到混合版本；舊檔案目前保留，不會自動回收。原型仍以單機、單人使用為目標。
+
 ## 可組合工具與逐步確認
 
-真實 Agent 預設使用 `COMPOSABLE_TOOLS=true`：先理解需求，再產生含中間表依賴的工具計畫。工具可讀取 `source` 或先前步驟的結果；多項需求可以共用步驟並呈現在同一張圖，不再以「一項需求只能呼叫一個工具」判斷能力。
+真實 Agent 預設使用 `COMPOSABLE_TOOLS=true` 與 `ANALYTICAL_CONTRACTS_ENABLED=true`。單表與多表共用「需求契約 → 需求審核 → 編譯 → 型別與來源檢查 → 計畫審核 → 使用者確認 → 執行」流程。
 
-- 小工具：`filter`、`select`、`group_count`、`aggregate`、`melt`、`join`、`arithmetic`、`fill_null`、`sort`、`limit`、`date_bucket`、`correlation`、`shift`、`broadcast`。工具參數由 Pydantic 檢查，不能執行模型產生的 Python、SQL 或任意公式。
-- 例如各產品類別各不良比率：原始資料分組計數作為分母 → 各 0/1 指標分組加總 → 將分子寬表轉長表 → 按類別合併分母 → 相除乘 100 → 分組長條圖／交叉表。四項以上需求可共用一張圖；每列有多種事件時，各比例不必加總為 100%。
-- 確認前僅檢查步驟引用、欄位、參數格式、需求覆蓋與 Agent 語意審核，不執行工具計算。未通過的計畫回饋給模型，最多三輪；嘗試耗盡只表示未找到可執行方案，不等同證明缺少工具。
-- 規劃重試保存並回傳完整失敗方案、錯誤步驟／圖表位置與各中間表的可用欄位；工具清單明確定義輸入表數。對無缺值、同一分組母體的 0/1 多指標比例，提供通過結構檢查的五步組合範例供 Agent 選用；範例仍需模型語意審核及使用者確認，不會自動取代模型方案。
-- 使用者同意後依序執行工具。每步先驗證資料，再將列數、欄位、缺值與限制交給 Agent 審核；經彙總的中間表另提供最多八列樣本。未彙總的原始觀測不作為逐步審核樣本。摘要仍可能含敏感資訊，會送至所設定的模型服務。
-- 中間步驟審核只檢查當前工具的輸入與輸出，不因後續合併、補值或比例計算尚未完成而拒絕。所有工具完成後，另由 Agent 檢查最終輸出的分母、需求覆蓋與資料限制；通過後才繪圖與匯出。
-- Agent 確認才繼續；工具失敗、審核拒絕或模型連線失敗都停止。失敗後可提交修正需求，重新規劃並由使用者確認；不會在已批准計畫中自動改變計算。
-- `execution_report` 即時寫入 run，SSE 與介面顯示每一步的狀態、摘要、審核理由與錯誤；重新整理後仍可檢視。這是執行紀錄，不是逐步 checkpoint：程序在計算途中中斷時不會自動恢復中間表。
-- 計畫最多 24 步、3 張輸出圖；單張中間表最多 100 萬列／400 萬儲存格，保留的表合計最多 1,200 萬儲存格，圖表輸入最多 5,000 列。合併只接受 one-to-one／many-to-one，除零保留空值並說明原因。相鄰觀測的 shift 不代表補齊後的日曆期間。
-- Agent 語意審核是額外檢查，不保證需求理解或分析結果正確；仍需業務定義與回歸題集驗證。每步審核增加一次模型呼叫，耗時及 token 記於 `llm_workflow_plan`／`llm_workflow_review`。
+- 分析契約記錄原文依據、來源、事件、數值條件、分組、母體限制、分母、缺值政策及必要的分箱。來源與欄位引用由本次資料動態限制有效值。原始問題與修改紀錄以獨立欄位傳入；重新規劃、合併圖表等操作要求不當作分析目標。
+- 通用操作包括 `aggregate`、`event_rate`、`distribution`、`conditional_distribution`、`relationship`、`correlation`。由程式編譯成受限制的 dataframe 步驟，模型不手寫圖表座標或猜測中間欄名。相同計算會共用步驟與證據輸出；沒有特定資料集的失敗模式分支。
+- 事件率各自以二元事件的有效原始觀測數作分母。未知事件不當成零；全母體分母只有事件無缺值時才可使用。條件分布預設比較正例與負例，輸出有效數、平均、標準差、四分位數與範圍。分布圖的鬚線顯示最小／最大值，不顯示逐筆離群點。
+- 不同單位使用獨立分面；相關矩陣的列、欄與數值角色由編譯器綁定。數值區間可指定固定邊界或分位數數量，實際邊界記於執行限制。缺少必要事件定義或表間關聯時回傳 `needs_clarification`。
+- 需求錯誤回到契約解析，最多三次；呈現審核可單獨選擇相容圖型一次，計算與資料來源保持固定。編譯器或工具接線錯誤停止並記錄，不重複要求模型改寫正確需求。未支援的必要方法不降級冒充。
+- 確認前只做結構、型別、資料來源脈絡與統計定義檢查，不執行分析或匯出。使用者確認後再次核對全部來源版本與契約編譯結果，逐步計算並審核，最後審核通過才繪圖、匯出與產生文字說明。
+- 工具包括 `filter`、`select`、`group_count`、`aggregate`、`melt`、`join`、`arithmetic`、`fill_null`、`sort`、`limit`、`date_bucket`、`correlation`、`shift`、`broadcast`，以及 `numeric_bucket`、`distribution`、`drop_null`、`rename`、`check_data`。工具無法執行模型生成的 Python、SQL 或任意程式。
+- 計畫最多24步、12個證據輸出；圖表數量與需求數量分離，相同證據可回答多個問題。單張中間表最多100萬列／400萬儲存格，保留的表合計最多1,200萬儲存格，圖表輸入最多5,000列；分布圖最多24個面板。合併僅接受一對一／多對一，空鍵不匹配。
+- `planning_report` 保存各次契約草稿、審核、診斷與正式計畫；`execution_report` 保存每步結果摘要與審核。每個 run 的 `agent_events` 保存有順序、父事件、UTC時間及耗時的流程事件，包含模型請求、結構化回應、token、編譯schema、路由、確認、工具摘要與例外。紀錄不包含API金鑰、完整中間資料表或模型內部思考；大內容會明確截斷。資料摘要與欄位說明仍會保存在本機紀錄內。
+- 介面每個分析的「Agent 流程紀錄」可展開查看並在重載後恢復。`GET /api/runs/{id}/trace?after_id=0&limit=100` 按事件ID分頁，最大200筆。歷史run沒有事件時顯示空清單；既有資料庫自動增加事件表。
+- Agent 語意審核依摘要與契約檢查，不保證需求理解正確。中間表只在記憶體中，流程紀錄不提供程序中斷後的逐步續跑，也不會在執行後自行更改已批准計畫。
 
-設定 `COMPOSABLE_TOOLS=false` 可回到既有圖型選擇流程。`DEMO_MODE=true` 仍使用不需金鑰的舊版流程，不會模擬 AI 的工具組合或審核；修改設定後須重啟後端。既有歷史計畫可繼續讀取與執行。
+`ANALYTICAL_CONTRACTS_ENABLED=false` 保留舊的模型工具計畫流程供歷史相容性檢查。`COMPOSABLE_TOOLS=false` 或 `DEMO_MODE=true` 使用既有單表圖型選擇流程；多表仍須啟用真實Agent與可組合工具。修改設定後須重啟後端。
 
 ## 既有圖型選擇流程與共用資料限制
 
@@ -56,7 +72,7 @@ npm run dev
 - 驗證成功才顯示確認計畫；使用者確認前不繪圖、不匯出。規劃嘗試紀錄存於 run 的 `planning_report`，成功計畫也包含 `intent` 與 `attempts`。既有歷史計畫仍可讀取。這是有限的規劃回饋流程，執行後不會自行重新分析。
 
 - 支援 UTF-8／Big5 CSV、XLSX、XLS；Excel 可選工作表。單檔 50 MB、單表 20 萬列。
-- 匯入後可檢查欄位與缺值，修正型別與分析角色（數值指標、分類、識別碼）。一次分析一張表。
+- 匯入後可檢查欄位與缺值，修正型別與分析角色（數值指標、分類、識別碼），保存資料集說明及各欄位的意義、單位與代碼定義。單表支援示範模式；真實 Agent 的可組合工具流程支援多表共同分析。
 - 計畫先顯示給使用者；使用者可修改計畫或直接執行。計畫中的待補充問題僅作提醒，不阻擋執行。圖表由 Plotly 產生，不執行模型生成的程式碼。
 - 條件比例可計算「各群組符合條件筆數 ÷ 各群組總筆數 × 100%」，例如各性別死亡率。
 - 提出「比較欄位間的正負相關性」或「Correlation Matrix」時，會規劃單張熱圖；預設使用所有非識別碼的數值欄位，不因類別角色或取值種類少而排除；亦可指定欄位與資料列篩選。計畫與結果會列出未納入欄位的原因，納入數值類別時會說明編碼的解讀限制。工具兩兩計算 Pearson 相關係數，缺值採成對有效資料，匯出 CSV 為相關矩陣。已辨識為篩選需求卻無法轉換時會報錯；示範模式只解析性別和明確的 `欄位=值` 條件。
@@ -75,16 +91,25 @@ uv run ruff check backend tests
 cd frontend
 npm run build
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright install chromium
-npm run test:e2e
+PLAYWRIGHT_BROWSERS_PATH=.playwright npm run test:e2e
+PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.multi.config.ts
 ```
+
+後端測試隔離 SQLite、checkpoint 與匯出檔案；端到端測試資料存於 `.data/e2e`／`.data/e2e-multi`。多表端到端測試使用 `tests.e2e_server` 的模型替身，資料上傳、版本檢查、合併、加總與匯出皆執行真實程式，不連線模型服務。
 
 ## API
 
 - `POST /api/datasets`：multipart 上傳；Excel 可附 `sheet`。
-- `POST /api/sessions?dataset_id=...`：建立對話。
+- `PATCH /api/datasets/{id}/metadata`：`{"version": 1, "description": "每列一筆訂單", "columns": [{"name": "amount", "description": "含稅金額", "unit": "TWD", "codes": ""}]}`；版本衝突回傳 409，未知欄位回傳 400。
+- `POST /api/datasets/{id}/metadata/suggestions`：產生未保存的 AI 草稿；功能關閉／模型不可用回傳 409，建議失敗回傳 502。
+- `DELETE /api/datasets/{id}`：封存資料，保留歷史。
+- `POST /api/sessions`：JSON `{"dataset_ids": []}` 建立空對話，也可傳多個資料集 ID；保留 `POST /api/sessions?dataset_id=...` 舊用法。
+- `GET /api/sessions`：列出歷史對話；`GET /api/sessions/{id}` 回傳目前來源及歷史 runs。
+- `PATCH /api/sessions/{id}/datasets`：`{"dataset_ids": ["..."]}` 替換對話來源；進行中或待確認時回傳 409。
 - `POST /api/runs`：以 `session_id`、`text` 建立分析，回傳 run ID。
 - `GET /api/runs/{id}/events`：SSE 接收計畫、執行狀態與結果。
 - `POST /api/runs/{id}/confirm`：`{"approved": true|false}`。
-- `POST /api/runs/{id}/revise`：`{"instructions": "..."}` 建立修訂計畫。
+- `GET /api/runs/{id}/trace`：依事件ID分頁取得模型、編譯、審核、確認及工具紀錄。
+- `POST /api/runs/{id}/revise`：`{"instructions": "..."}` 建立修訂計畫，亦接受 `needs_clarification` 的補充內容或 `failed` 計畫的重試；重試會保留原失敗紀錄。
 
 API 文件位於 `http://127.0.0.1:8000/docs`。

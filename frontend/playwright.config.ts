@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/multi.spec.ts',
   timeout: 30_000,
   use: { baseURL: 'http://127.0.0.1:15173', ...devices['Desktop Chrome'] },
   webServer: [

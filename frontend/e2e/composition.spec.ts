@@ -24,12 +24,14 @@ test('composed plan shows dependencies and preserves failed step review after re
   }
   await page.addInitScript(() => {
     localStorage.setItem('insight-dataset', 'composed-data')
-    localStorage.setItem('insight-session-composed-data', 'composed-session')
+    localStorage.setItem('insight-session', 'composed-session')
+    localStorage.setItem('insight-view', 'analysis')
   })
   await page.route('**/api/health', route => route.fulfill({json: {demo_mode: false, llm_configured: true}}))
   await page.route('**/api/datasets', route => route.fulfill({json: [dataset]}))
+  await page.route('**/api/sessions', route => route.fulfill({json: [{id: 'composed-session', title: '各類別各不良比率', dataset_ids: [dataset.id]}]}))
   await page.route('**/api/sessions/composed-session', route => route.fulfill({
-    json: {id: 'composed-session', dataset_id: dataset.id, runs: [run]},
+    json: {id: 'composed-session', dataset_id: dataset.id, dataset_ids: [dataset.id], datasets: [dataset], runs: [run]},
   }))
   await page.route('**/api/runs/composed-run/confirm', async route => {
     expect(route.request().postDataJSON()).toEqual({approved: true})

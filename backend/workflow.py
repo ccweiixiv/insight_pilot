@@ -11,7 +11,9 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 import plotly.express as px
-from pydantic import BaseModel, ConfigDict, Field
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from backend.analysis import _date_bucket, _filter
 from backend.config import DATA_DIR
@@ -24,6 +26,7 @@ from backend.models import (
     ToolWorkflow,
 )
 from backend.storage import records
+from backend.tracing import span
 
 MAX_ROWS = 1_000_000
 MAX_CELLS = 4_000_000
@@ -65,9 +68,26 @@ class MeltParams(Params):
 
 
 class JoinParams(Params):
-    on: list[str] = Field(min_length=1)
+    on: list[str] | None = Field(default=None, min_length=1)
+    left_on: list[str] | None = Field(default=None, min_length=1)
+    right_on: list[str] | None = Field(default=None, min_length=1)
     how: Literal["left", "inner"] = "left"
     cardinality: Literal["one_to_one", "many_to_one"] = "many_to_one"
+
+    @model_validator(mode="after")
+    def keys(self):
+        if self.on:
+            if self.left_on or self.right_on:
+                raise ValueError("on 與 left_on/right_on 不可混用")
+        elif not self.left_on or not self.right_on or len(self.left_on) != len(self.right_on):
+            raise ValueError("請提供 on 或等長的 left_on/right_on")
+        for keys in (self.on, self.left_on, self.right_on):
+            if keys and len(set(keys)) != len(keys):
+                raise ValueError("合併鍵不可重複")
+        return self
+
+    def key_pair(self):
+        return (self.on, self.on) if self.on else (self.left_on, self.right_on)
 
 
 class BroadcastParams(Params):
@@ -115,13 +135,50 @@ class CorrelationParams(Params):
     method: Literal["pearson"] = "pearson"
 
 
+class DropNullParams(Params):
+    columns: list[str] = Field(min_length=1)
+
+
+class RenameParams(Params):
+    columns: dict[str, str] = Field(min_length=1)
+
+
+class CheckDataParams(Params):
+    numeric: list[str] = Field(default_factory=list)
+    binary: list[str] = Field(default_factory=list)
+    no_null: list[str] = Field(default_factory=list)
+
+
+class BucketParams(Params):
+    column: str
+    output: str
+    method: Literal["fixed", "quantile"] = "quantile"
+    bins: int = Field(default=4, ge=2, le=20)
+    edges: list[float] = Field(default_factory=list, max_length=21)
+
+    @model_validator(mode="after")
+    def ordered_edges(self):
+        if self.method == "fixed" and (len(self.edges) < 2 or any(
+            not np.isfinite(x) for x in self.edges) or any(a >= b for a, b in zip(self.edges, self.edges[1:]))):
+            raise ValueError("固定分箱需要至少兩個有限且遞增的邊界")
+        return self
+
+
+class DistributionParams(Params):
+    by: list[str] = Field(default_factory=list)
+    columns: list[str] = Field(min_length=1, max_length=30)
+    panel_by: list[str] = Field(default_factory=list)
+    units: dict[str, str] = Field(default_factory=dict)
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
 TOOLS = {
     "filter": (FilterParams, "依條件篩選資料列，條件以 AND 組合"),
     "select": (SelectParams, "選取欄位"),
     "group_count": (CountParams, "依 by 計算每組資料列筆數，含分組缺值"),
     "aggregate": (AggregateParams, "依 by 彙總多個命名指標；sum 忽略缺值，全空保留空值"),
     "melt": (MeltParams, "寬表轉長表；原始資料做 melt 會增加列數，分母宜先計算"),
-    "join": (JoinParams, "按鍵合併兩個輸入；拒絕 many-to-many 與同名非鍵欄位"),
+    "join": (JoinParams, "只在兩表有實際關聯欄位時按 on 或 left_on/right_on 合併；不能用空鍵、null 鍵或無鍵合併；拒絕 many-to-many 與同名非鍵欄位。附加單列總計請用 broadcast"),
     "arithmetic": (ArithmeticParams, "兩數值欄逐列四則運算再乘 scale；除零回傳空值"),
     "fill_null": (FillParams, "明確補數值空值；不得把未知觀測擅自當成正常或零事件"),
     "sort": (SortParams, "排序資料列"),
@@ -129,7 +186,12 @@ TOOLS = {
     "date_bucket": (DateParams, "將日期轉成指定期間起始日期"),
     "correlation": (CorrelationParams, "Pearson 成對有效觀測；輸出 variable_x/variable_y/correlation"),
     "shift": (ShiftParams, "依 order_by 排序後，取每組前 periods 筆值；是相鄰觀測，不保證相鄰日曆期間"),
-    "broadcast": (BroadcastParams, "第二輸入必須恰好一列，將全體彙總值附加到第一輸入每列"),
+    "broadcast": (BroadcastParams, "第二輸入必須恰好一列，將全體彙總值附加到第一輸入每列；兩表欄名不能重複，產生總計時須使用不同的 output 名稱"),
+    "numeric_bucket": (BucketParams, "數值依明確邊界或指定數量的分位數分箱；缺值不補零，實際邊界記錄於限制"),
+    "distribution": (DistributionParams, "按 by 計算每數值欄的有效數、平均、標準差、最小值、四分位數、中位數與最大值；輸出 measure/panel/n/mean/std/min/q1/median/q3/max，保留分組缺值"),
+    "drop_null": (DropNullParams, "明確排除指定欄位缺值列，回報排除列數；不改寫未知事件"),
+    "rename": (RenameParams, "依明確欄名映射建立欄位別名，不改變觀測或欄位業務意義"),
+    "check_data": (CheckDataParams, "在已套用母體與合併後核對數值型別、二元事件與禁止缺值條件；不改變資料列"),
 }
 
 
@@ -239,19 +301,79 @@ class WorkflowValidationError(ValueError):
         super().__init__(f"{location}：{message}")
 
 
-def validate_workflow(workflow: ToolWorkflow, source_columns: list[str], intent: AnalysisIntent) -> dict:
-    diagnostics: dict[str, Any] = {"location": "workflow", "tables": {"source": sorted(source_columns)}}
+def validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[str, list[str]], intent: AnalysisIntent) -> dict:
+    sources = source_columns if isinstance(source_columns, dict) else {"source": source_columns}
+    diagnostics: dict[str, Any] = {"location": "workflow", "tables": {k: sorted(v) for k, v in sources.items()}}
     try:
         _validate_workflow(workflow, source_columns, intent, diagnostics)
+    except WorkflowValidationError:
+        raise
     except ValueError as exc:
         raise WorkflowValidationError(str(exc), diagnostics) from exc
     return diagnostics["tables"]
 
 
-def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str], intent: AnalysisIntent,
+def repair_wide_aggregate_outputs(workflow: ToolWorkflow) -> ToolWorkflow:
+    """Make a chart of several named aggregate metrics reference an actual long table.
+
+    This only changes presentation shape. It never changes filters, groups, metrics,
+    or calculations; the full workflow still needs validation and semantic review.
+    """
+    plan = workflow.model_dump()
+    steps = {step["id"]: step for step in plan["steps"]}
+    used_ids = set(steps) | {"source"}
+    repaired = False
+    for chart in plan["outputs"]:
+        parent = steps.get(chart["source"])
+        if not parent or parent["tool"] != "aggregate":
+            continue
+        params = parent["parameters"]
+        group = params.get("by", [])
+        metrics = [metric.get("output") for metric in params.get("metrics", [])]
+        if len(metrics) < 2 or not all(isinstance(name, str) and name for name in metrics):
+            continue
+        wide = set(group + metrics)
+        missing_y = not chart.get("y") and chart["chart_type"] != "histogram"
+        missing_series = bool(chart.get("series")) and chart["series"] not in wide
+        pivot_series = chart["chart_type"] == "pivot" and not chart.get("series")
+        if not (missing_y or missing_series or pivot_series) or len(plan["steps"]) >= 24:
+            continue
+        variable = chart.get("series") if missing_series else "metric"
+        if not variable or variable in wide:
+            variable = "metric"
+        while variable in wide:
+            variable += "_"
+        value = "metric_value"
+        while value in wide or value == variable:
+            value += "_"
+        step_id = "chart_metrics"
+        suffix = 2
+        while step_id in used_ids:
+            step_id = f"chart_metrics_{suffix}"
+            suffix += 1
+        used_ids.add(step_id)
+        plan["steps"].append({"id": step_id, "tool": "melt", "inputs": [parent["id"]],
+                              "parameters": {"id_vars": group, "value_vars": metrics,
+                                             "variable": variable, "value": value},
+                              "purpose": "將多個彙總指標轉為圖表可引用的指標名稱與數值"})
+        chart["source"] = step_id
+        chart["y"] = value
+        chart["series"] = variable
+        if chart["x"] not in group and chart["x"] != variable:
+            chart["x"] = variable
+            chart["series"] = group[0] if group else None
+        repaired = True
+    if repaired:
+        plan["explanation"] += " 圖表將多個彙總欄位轉為指標名稱與數值欄；原始計算條件未變。"
+        return ToolWorkflow.model_validate(plan)
+    return workflow
+
+
+def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[str, list[str]], intent: AnalysisIntent,
                        diagnostics: dict) -> None:
-    tables = {"source": set(source_columns)}
-    ancestors: dict[str, set[str]] = {"source": set()}
+    sources = source_columns if isinstance(source_columns, dict) else {"source": source_columns}
+    tables = {k: set(v) for k, v in sources.items()}
+    ancestors: dict[str, set[str]] = {k: set() for k in sources}
     for step in workflow.steps:
         diagnostics.update(location=f"步驟 {step.id} ({step.tool})", step=step.model_dump(),
                            input_columns={ref: sorted(tables.get(ref, set())) for ref in step.inputs})
@@ -263,7 +385,21 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str], intent
                              "arithmetic 的 left/right 是同一張輸入表的欄位，不是兩張表")
         if any(ref not in tables for ref in step.inputs):
             raise ValueError(f"{step.id} 引用了不存在、尚未執行或循環依賴的輸入")
-        p = TOOLS[step.tool][0].model_validate(step.parameters)
+        try:
+            p = TOOLS[step.tool][0].model_validate(step.parameters)
+        except ValueError as exc:
+            if step.tool == "join" and not any(
+                step.parameters.get(name) for name in ("on", "left_on", "right_on")
+            ):
+                raise ValueError(
+                    "join 缺少關聯欄位；若第二輸入是單列總計，請使用 broadcast 並給總計欄位不同名稱"
+                ) from exc
+            if isinstance(exc, ValidationError):
+                reasons = "; ".join(
+                    str(error["msg"]).removeprefix("Value error, ") for error in exc.errors()
+                )
+                raise WorkflowValidationError(f"{step.tool} 參數無效：{reasons}", diagnostics) from exc
+            raise
         cols = tables[step.inputs[0]].copy()
         if isinstance(p, FilterParams):
             _require(cols, list(dict.fromkeys(f.column for f in p.filters)))
@@ -285,10 +421,12 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str], intent
             cols = set(p.id_vars + [p.variable, p.value])
         elif isinstance(p, JoinParams):
             other = tables[step.inputs[1]]
-            _require(cols, p.on)
-            _require(other, p.on)
-            if (cols & other) - set(p.on):
-                conflict = sorted((cols & other) - set(p.on))
+            left_keys, right_keys = p.key_pair()
+            _require(cols, left_keys)
+            _require(other, right_keys)
+            shared_keys = {left for left, right in zip(left_keys, right_keys) if left == right}
+            if (cols & other) - shared_keys:
+                conflict = sorted((cols & other) - shared_keys)
                 raise ValueError(f"合併輸入含同名非鍵欄位：{', '.join(conflict)}；"
                                  "請用 select 移除不需要的重複欄位，或為各 aggregate/group_count 輸出設定不同名稱。"
                                  "不可把指標改成 join 鍵來避開衝突")
@@ -316,31 +454,65 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str], intent
         elif isinstance(p, CorrelationParams):
             _require(cols, p.columns)
             cols = {"variable_x", "variable_y", "correlation"}
+        elif isinstance(p, DropNullParams):
+            _require(cols, p.columns)
+        elif isinstance(p, RenameParams):
+            _require(cols, list(p.columns))
+            _new(cols - p.columns.keys(), list(p.columns.values()))
+            cols = {p.columns.get(name, name) for name in cols}
+        elif isinstance(p, CheckDataParams):
+            _require(cols, list(dict.fromkeys(p.numeric + p.binary + p.no_null)))
+        elif isinstance(p, BucketParams):
+            _require(cols, [p.column])
+            _new(cols, [p.output])
+            cols.add(p.output)
+        elif isinstance(p, DistributionParams):
+            _require(cols, p.by + p.columns)
+            _require(set(p.by), p.panel_by)
+            outputs = ["measure", "panel", "n", "mean", "std", "min", "q1", "median", "q3", "max"]
+            _new(set(p.by), outputs)
+            cols = set(p.by + outputs)
         tables[step.id] = cols
         diagnostics["tables"][step.id] = sorted(cols)
         ancestors[step.id] = {step.id}.union(*(ancestors[i] for i in step.inputs))
     covered: list[str] = []
     used: set[str] = set()
+    output_errors: list[tuple[str, str, dict]] = []
     for index, chart in enumerate(workflow.outputs):
-        diagnostics.update(location=f"outputs[{index}] ({chart.title})", step=None,
-                           output=chart.model_dump(), input_columns={chart.source: sorted(tables.get(chart.source, set()))})
-        if chart.source not in tables or chart.source == "source":
-            raise ValueError("圖表必須引用已定義的計算結果")
-        try:
-            _require(tables[chart.source], list(dict.fromkeys(
-                [chart.x] + ([chart.y] if chart.y else []) + ([chart.series] if chart.series else []))))
-        except ValueError as exc:
-            raise ValueError(f"{exc}。若多個指標目前各佔一欄，先加 melt 步驟，"
-                             "value_vars 列出指標欄，variable 產生 series，value 產生 y；"
-                             "輸出 source 必須引用該 melt 結果。圖表不會自動建立 indicator 欄位") from exc
-        if chart.chart_type != "histogram" and not chart.y:
-            raise ValueError("圖表需要指定數值 Y 欄位")
-        if chart.chart_type == "pivot" and not chart.series:
-            raise ValueError("交叉表需要 series 欄位")
-        if chart.chart_type == "pie" and chart.series:
-            raise ValueError("圓餅圖不支援 series")
+        location = f"outputs[{index}] ({chart.title})"
+        context = {"location": location, "step": None, "output": chart.model_dump(),
+                   "input_columns": {chart.source: sorted(tables.get(chart.source, set()))}}
+        diagnostics.update(context)
+        error = None
+        if chart.source not in tables or chart.source in sources:
+            error = "圖表必須引用已定義的計算結果"
+        else:
+            try:
+                _require(tables[chart.source], list(dict.fromkeys(
+                    [chart.x] + ([chart.y] if chart.y else []) + ([chart.series] if chart.series else [])
+                    + ([chart.facet] if chart.facet else []))))
+            except ValueError as exc:
+                error = (f"{exc}。若多個指標目前各佔一欄，先加 melt 步驟，"
+                         "value_vars 列出指標欄，variable 產生 series，value 產生 y；"
+                         "輸出 source 必須引用該 melt 結果。圖表不會自動建立 indicator 欄位")
+        if error is None and chart.chart_type != "histogram" and not chart.y:
+            error = "圖表需要指定數值 Y 欄位"
+        if error is None and chart.chart_type == "pivot" and not chart.series:
+            error = "交叉表需要 series 欄位"
+        if error is None and chart.chart_type == "pie" and chart.series:
+            error = "圓餅圖不支援 series"
+        if error:
+            output_errors.append((location, error, context))
+            continue
         covered.extend(chart.requirement_ids)
         used |= ancestors[chart.source]
+    if output_errors:
+        _, message, first = output_errors[0]
+        diagnostics.update(first)
+        diagnostics["output_errors"] = [{"location": where, "message": detail}
+                                        for where, detail, _ in output_errors]
+        remainder = "; ".join(f"{where}：{detail}" for where, detail, _ in output_errors[1:])
+        raise WorkflowValidationError(message + ("; " + remainder if remainder else ""), diagnostics)
     expected = {req.id for req in intent.requirements}
     if not set(covered).issubset(expected) or (intent.selection_mode == "all" and set(covered) != expected):
         raise ValueError("輸出未完整涵蓋需求，或引用了不存在的需求")
@@ -368,6 +540,57 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         out = df
         for condition in p.filters:
             out = _filter(out, condition)
+    elif isinstance(p, DropNullParams):
+        out = df.dropna(subset=p.columns)
+        notes.append(f"依 {', '.join(p.columns)} 排除缺值 {len(df) - len(out)} 列")
+    elif isinstance(p, RenameParams):
+        out = df.rename(columns=p.columns)
+    elif isinstance(p, CheckDataParams):
+        if any(not pd.api.types.is_numeric_dtype(df[name]) for name in p.numeric):
+            raise ValueError("分析契約要求的欄位必須是數值")
+        for name in p.binary:
+            if not df[name].dropna().isin([0, 1]).all():
+                raise ValueError(f"{name} 不是0/1事件，需重新確認事件定義")
+            missing = int(df[name].isna().sum())
+            if missing:
+                notes.append(f"{name} 有 {missing} 個未知事件狀態，排除於該事件比較與分母；未補成零")
+        if any(df[name].isna().any() for name in p.no_null):
+            raise ValueError("套用母體或合併後出現契約禁止的缺值，請重新規劃缺值政策")
+        out = df
+    elif isinstance(p, BucketParams):
+        if not pd.api.types.is_numeric_dtype(df[p.column]):
+            raise ValueError("分箱欄位必須是數值")
+        if p.method == "quantile":
+            buckets, edges = pd.qcut(df[p.column], p.bins, duplicates="drop", retbins=True)
+            if len(edges) < 2:
+                raise ValueError("欄位不同數值不足以建立分位數區間，請改用固定邊界")
+        else:
+            edges = p.edges
+            buckets = pd.cut(df[p.column], edges, include_lowest=True)
+        out = df.assign(**{p.output: buckets.astype("string")})
+        notes.append(f"{p.column} 分箱邊界：{list(map(float, edges))}；區間外或缺值保留為空")
+    elif isinstance(p, DistributionParams):
+        if any(not pd.api.types.is_numeric_dtype(df[name]) for name in p.columns):
+            raise ValueError("分布摘要只接受數值欄位")
+        group_count = df[p.by].drop_duplicates().shape[0] if p.by else 1
+        if group_count * len(p.columns) > 5000:
+            raise ValueError("分布摘要超過 5,000 列，請減少分組")
+        rows = []
+        groups = df.groupby(p.by, dropna=False, observed=True) if p.by else [((), df)]
+        for keys, group in groups:
+            keys = keys if isinstance(keys, tuple) else (keys,)
+            labels = dict(zip(p.by, keys))
+            for column in p.columns:
+                values = group[column].dropna()
+                quantiles = values.quantile([.25, .5, .75])
+                label = column + (f" [{p.units[column]}]" if p.units.get(column) else "")
+                panel = " · ".join([label, *(f"{p.labels.get(key, key)}={labels[key]}" for key in p.panel_by)])
+                rows.append({**labels, "measure": column, "panel": panel, "n": len(values),
+                             "mean": values.mean(), "std": values.std(), "min": values.min(),
+                             "q1": quantiles.loc[.25], "median": quantiles.loc[.5],
+                             "q3": quantiles.loc[.75], "max": values.max()})
+        out = pd.DataFrame(rows, columns=p.by + ["measure", "panel", "n", "mean", "std", "min", "q1", "median", "q3", "max"])
+        notes.append("分布圖使用全量資料的四分位數摘要；鬚線顯示最小至最大值，不顯示逐筆離群點。各欄缺值以有效觀測計算。")
     elif isinstance(p, SelectParams):
         out = df[p.columns]
     elif isinstance(p, CountParams):
@@ -394,12 +617,26 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
             raise ValueError("寬轉長超過中間結果資源限制")
         out = df.melt(id_vars=p.id_vars, value_vars=p.value_vars, var_name=p.variable, value_name=p.value)
     elif isinstance(p, JoinParams):
-        # many-to-one validation prevents multiplicative expansion before allocating output.
-        if inputs[1].duplicated(p.on).any() or (p.cardinality == "one_to_one" and df.duplicated(p.on).any()):
+        left_keys, right_keys = p.key_pair()
+        # SQL-style null keys never match. Validate cardinality only for joinable keys.
+        right = inputs[1].dropna(subset=right_keys)
+        valid_left = df.dropna(subset=left_keys)
+        if right.duplicated(right_keys).any() or (p.cardinality == "one_to_one" and valid_left.duplicated(left_keys).any()):
             raise ValueError("合併鍵不符合唯一性要求；拒絕造成重複計數的合併")
-        if len(df) * (len(df.columns) + len(inputs[1].columns) - len(p.on)) > MAX_CELLS:
+        shared_keys = {left for left, right_key in zip(left_keys, right_keys) if left == right_key}
+        if (set(df.columns) & set(right.columns)) - shared_keys:
+            raise ValueError("合併輸入含同名非鍵欄位")
+        if len(df) * (len(df.columns) + len(right.columns) - len(shared_keys)) > MAX_CELLS:
             raise ValueError("合併超過中間結果資源限制")
-        out = df.merge(inputs[1], on=p.on, how=p.how, validate=p.cardinality)
+        # Match diagnostics do not materialize a potentially oversized merged table.
+        left_index = pd.MultiIndex.from_frame(df[left_keys])
+        right_index = pd.MultiIndex.from_frame(right[right_keys])
+        matched = left_index.isin(right_index)
+        right_matched = right_index.isin(pd.MultiIndex.from_frame(valid_left[left_keys]))
+        notes.append(f"合併左表未匹配 {int((~matched).sum())} 列；右表未匹配 "
+                     f"{int((~right_matched).sum()) + len(inputs[1]) - len(right)} 列；空關聯鍵不互相匹配")
+        out = df.merge(right, left_on=left_keys, right_on=right_keys, how=p.how,
+                       validate="many_to_one")
     elif isinstance(p, BroadcastParams):
         if len(inputs[1]) != 1:
             raise ValueError("broadcast 的第二輸入必須恰好一列")
@@ -466,9 +703,40 @@ def table_summary(frame: pd.DataFrame, aggregated: bool) -> dict:
     return summary
 
 
-def execute_workflow(frame: pd.DataFrame, workflow: ToolWorkflow, review, progress=None, *, final_review=None):
-    tables = {"source": _bounded(frame)}
-    aggregated = {"source": False}
+def distribution_figure(data, output):
+    panels = list(data[output.facet].drop_duplicates()) if output.facet else [None]
+    if len(panels) > 24:
+        raise ValueError("分布圖超過 24 個面板，請縮小分組範圍")
+    columns = min(3, len(panels))
+    rows = (len(panels) + columns - 1) // columns
+    fig = make_subplots(rows=rows, cols=columns, subplot_titles=[str(p or "") for p in panels])
+    series = list(data[output.series].drop_duplicates()) if output.series else [None]
+    for index, panel in enumerate(panels):
+        subset = data[data[output.facet].eq(panel)] if output.facet else data
+        for color, label in enumerate(series):
+            selected = subset[subset[output.series].eq(label)] if output.series else subset
+            fig.add_trace(go.Box(
+                x=selected[output.x].astype(str).tolist(), q1=selected.q1.tolist(),
+                median=selected["median"].tolist(), q3=selected.q3.tolist(),
+                lowerfence=selected["min"].tolist(), upperfence=selected["max"].tolist(),
+                name=str(label) if label is not None else "分布", legendgroup=str(label),
+                offsetgroup=str(label), showlegend=index == 0 and output.series is not None,
+                marker_color=px.colors.qualitative.Plotly[color % 10],
+                customdata=selected[["n", "mean", "std"]].values.tolist(),
+                hovertemplate="%{x}<br>中位數=%{median}<br>n=%{customdata[0]}<br>平均=%{customdata[1]}<extra>%{fullData.name}</extra>"),
+                row=index // columns + 1, col=index % columns + 1)
+    fig.update_layout(title=output.title, boxmode="group", height=max(400, rows * 300))
+    return fig
+
+
+def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: ToolWorkflow, review, progress=None, *, final_review=None, source_labels: dict[str, str] | None = None):
+    sources = frame if isinstance(frame, dict) else {"source": frame}
+    tables = {name: _bounded(data) for name, data in sources.items()}
+    if sum(data.size for data in tables.values()) > 12_000_000:
+        raise ValueError("多來源合計超過 1,200 萬儲存格")
+    source_rows = {name: len(data) for name, data in sources.items()}
+    aggregated = {name: False for name in sources}
+    lineage = {name: {name} for name in sources}
     report: list[ExecutionRecord] = []
     notes: list[str] = []
 
@@ -481,10 +749,13 @@ def execute_workflow(frame: pd.DataFrame, workflow: ToolWorkflow, review, progre
         report.append(entry)
         publish()
         try:
-            result, warnings = apply_tool(step.tool, [tables[i] for i in step.inputs], step.parameters)
+            with span("tool:" + step.tool, {"step_id": step.id, "inputs": step.inputs,
+                                             "parameters": step.parameters}) as trace:
+                result, warnings = apply_tool(step.tool, [tables[i] for i in step.inputs], step.parameters)
+                trace.update(table_summary(result, step.tool in ("aggregate", "group_count", "correlation", "distribution")))
             if sum(table.size for table in tables.values()) + result.size > 12_000_000:
                 raise ValueError("計畫保留的中間結果超過 1,200 萬儲存格，請簡化計畫")
-            aggregated[step.id] = (step.tool in ("aggregate", "group_count", "correlation")
+            aggregated[step.id] = (step.tool in ("aggregate", "group_count", "correlation", "distribution")
                                    or all(aggregated[i] for i in step.inputs))
             entry.summary = table_summary(result, aggregated[step.id])
             entry.summary["inputs"] = {
@@ -496,6 +767,7 @@ def execute_workflow(frame: pd.DataFrame, workflow: ToolWorkflow, review, progre
             if not entry.review.approved:
                 raise ValueError(f"Agent 未確認步驟 {step.id}：{entry.review.reason}。請修改需求並重新確認計畫")
             tables[step.id] = result
+            lineage[step.id] = set().union(*(lineage[ref] for ref in step.inputs))
             notes.extend(warnings)
             entry.status = "completed"
             publish()
@@ -535,7 +807,9 @@ def execute_workflow(frame: pd.DataFrame, workflow: ToolWorkflow, review, progre
             raise ValueError("圖表結果超過 5,000 列；請先彙總或明確要求抽樣")
         if output.y and not pd.api.types.is_numeric_dtype(data[output.y]):
             raise ValueError("圖表 Y 欄位必須是數值")
-        if output.chart_type == "pivot":
+        if output.chart_type == "box" and {"q1", "median", "q3", "n"}.issubset(data.columns):
+            fig = distribution_figure(data, output)
+        elif output.chart_type == "pivot":
             matrix = data.pivot(index=output.x, columns=output.series, values=output.y)
             fig = px.imshow(matrix, text_auto=True, title=output.title)
         elif output.chart_type == "pie":
@@ -545,13 +819,33 @@ def execute_workflow(frame: pd.DataFrame, workflow: ToolWorkflow, review, progre
             kwargs = {"x": output.x, "y": output.y, "color": output.series, "title": output.title}
             if output.chart_type == "bar":
                 kwargs["barmode"] = "group"
+            if output.facet:
+                kwargs.update(facet_col=output.facet, facet_col_wrap=3)
             fig = renderer(data, **kwargs)
+            if output.independent_axes:
+                fig.update_yaxes(matches=None)
+        # Keep stable references in the plan/table; human-readable source names in the chart.
+        def display_label(label):
+            for source, name in (source_labels or {}).items():
+                label = label.replace(f"{source}::", f"{name} · ")
+            return label
+
+        for axis in ("xaxis", "yaxis"):
+            title = getattr(fig.layout, axis).title.text
+            if title:
+                getattr(fig.layout, axis).title.text = display_label(title)
+        if fig.layout.legend.title.text:
+            fig.layout.legend.title.text = display_label(fig.layout.legend.title.text)
+        for trace in fig.data:
+            if trace.hovertemplate:
+                trace.hovertemplate = display_label(trace.hovertemplate)
         fig.update_layout(template="plotly_white")
         if output.percent and output.chart_type not in ("pivot", "pie"):
             fig.update_yaxes(ticksuffix="%")
         identifier = uuid.uuid4().hex
         data.to_csv(DATA_DIR / f"chart-{identifier}.csv", index=False, encoding="utf-8-sig")
+        output_source_rows = {name: rows for name, rows in source_rows.items() if name in lineage[output.source]}
         charts.append(ChartResult(id=identifier, title=output.title, figure=json.loads(fig.to_json()),
-                                  table=records(data, 200), summary={"rows": len(data), "source_rows": len(frame),
+                                  table=records(data, 200), summary={"rows": len(data), "source_rows": sum(output_source_rows.values()), "source_row_counts": output_source_rows,
                                   "workflow_source": output.source, "percent": output.percent}))
     return charts, list(dict.fromkeys(notes)), report

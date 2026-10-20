@@ -73,7 +73,7 @@ def data_summary(frame: pd.DataFrame, profile: DatasetProfile) -> dict[str, Any]
             entry["top_values"] = [{"value": str(value), "count": int(count)}
                                    for value, count in values.value_counts().head(5).items()]
         columns.append(entry)
-    return {"row_count": profile.rows, "columns": columns}
+    return {"name": profile.name, "description": profile.description, "row_count": profile.rows, "columns": columns}
 
 
 def presentation_name(value: str | None) -> str | None:

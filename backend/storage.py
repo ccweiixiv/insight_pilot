@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 
 from backend.config import DATA_DIR, MAX_ROWS
-from backend.models import AnalysisPlan, ColumnProfile, DatasetProfile
+from backend.models import AnalysisPlan, ColumnProfile, DatasetProfile, MetadataRequest
 from backend.plan_compat import upgrade_legacy_survival_rate
 
 DB_PATH = DATA_DIR / "app.sqlite3"
@@ -40,12 +40,33 @@ def initialize() -> None:
               root_prompt TEXT, revisions TEXT,
               created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS agent_events (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, parent_id INTEGER,
+              stage TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+              elapsed_ms INTEGER, payload TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS agent_events_run ON agent_events(run_id, id);
             """
         )
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
-        for name in ("root_prompt", "revisions", "planning_report", "execution_report"):
+        for name in ("root_prompt", "revisions", "planning_report", "execution_report", "sources"):
             if name not in columns:
                 conn.execute(f"ALTER TABLE runs ADD COLUMN {name} TEXT")
+
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(datasets)")}
+        if "archived" not in columns:
+            conn.execute("ALTER TABLE datasets ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+        conn.execute("""CREATE TABLE IF NOT EXISTS session_datasets (
+            session_id TEXT NOT NULL, dataset_id TEXT NOT NULL,
+            PRIMARY KEY(session_id, dataset_id))""")
+        # One-time migration. Never repopulate links removed by a user on later startups.
+        conn.execute("CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)")
+        if not conn.execute("SELECT 1 FROM migrations WHERE name='session_sources'").fetchone():
+            conn.execute("INSERT OR IGNORE INTO session_datasets SELECT id, dataset_id FROM sessions WHERE dataset_id != ''")
+            conn.execute("INSERT INTO migrations VALUES ('session_sources')")
+            for row in conn.execute("SELECT id, session_id FROM runs WHERE sources IS NULL").fetchall():
+                sources = _session_sources(conn, row["session_id"])
+                conn.execute("UPDATE runs SET sources=? WHERE id=?", (json.dumps(sources, ensure_ascii=False), row["id"]))
 
 
 def _plain(value: Any) -> Any:
@@ -161,7 +182,7 @@ def save_dataset(frame: pd.DataFrame, name: str, sheet: str | None) -> DatasetPr
     frame.to_parquet(path, index=False)
     profile = profile_frame(frame, dataset_id, name, sheet)
     with connect() as conn:
-        conn.execute("INSERT INTO datasets VALUES (?, ?, ?, ?, ?)",
+        conn.execute("INSERT INTO datasets (id, name, sheet, path, profile) VALUES (?, ?, ?, ?, ?)",
                      (dataset_id, name, sheet, str(path), profile.model_dump_json()))
     return profile
 
@@ -171,94 +192,189 @@ def get_dataset(dataset_id: str) -> tuple[pd.DataFrame, DatasetProfile]:
         row = conn.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
     if not row:
         raise KeyError("找不到資料集")
-    return pd.read_parquet(row["path"]), _with_roles(DatasetProfile.model_validate_json(row["profile"]))
+    profile = _with_roles(DatasetProfile.model_validate_json(row["profile"]))
+    profile.archived = bool(row["archived"])
+    return pd.read_parquet(row["path"]), profile
 
 
 def list_datasets() -> list[DatasetProfile]:
     with connect() as conn:
-        rows = conn.execute("SELECT profile FROM datasets ORDER BY rowid DESC").fetchall()
+        rows = conn.execute("SELECT profile FROM datasets WHERE archived=0 ORDER BY rowid DESC").fetchall()
     return [_with_roles(DatasetProfile.model_validate_json(row["profile"])) for row in rows]
 
 
-def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
-    frame, profile = get_dataset(dataset_id)
-    if column not in frame:
-        raise ValueError("找不到欄位")
-    if dtype == "number":
-        converted = pd.to_numeric(frame[column], errors="coerce")
-    elif dtype == "date":
-        converted = pd.to_datetime(frame[column], errors="coerce")
-    else:
-        converted = frame[column].astype("string")
-    if frame[column].notna().any() and not converted.notna().any():
-        raise ValueError("此欄位無法轉成指定型別")
-    frame[column] = converted
-    prior_roles = {c.name: c.role for c in profile.columns if c.name != column}
-    new_profile = profile_frame(frame, dataset_id, profile.name, profile.sheet,
-                                profile.version + 1, prior_roles=prior_roles)
+class ConflictError(ValueError):
+    pass
+
+
+def _profile(conn, dataset_id: str) -> DatasetProfile:
+    row = conn.execute("SELECT profile, archived FROM datasets WHERE id=?", (dataset_id,)).fetchone()
+    if not row:
+        raise KeyError("找不到資料集")
+    profile = _with_roles(DatasetProfile.model_validate_json(row["profile"]))
+    profile.archived = bool(row["archived"])
+    return profile
+
+
+def _editable(conn, dataset_id):
+    profile = _profile(conn, dataset_id)
+    if profile.archived:
+        raise ConflictError("資料已封存，請移除該來源或重新上傳")
+    return profile
+
+
+def _save_profile(conn, profile):
+    conn.execute("UPDATE datasets SET profile=? WHERE id=?", (profile.model_dump_json(), profile.id))
+
+
+def change_metadata(dataset_id: str, payload: MetadataRequest) -> DatasetProfile:
     with connect() as conn:
-        row = conn.execute("SELECT path FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
-        frame.to_parquet(row["path"], index=False)
-        conn.execute("UPDATE datasets SET profile = ? WHERE id = ?",
-                     (new_profile.model_dump_json(), dataset_id))
+        conn.execute("BEGIN IMMEDIATE")
+        profile = _editable(conn, dataset_id)
+        if profile.version != payload.version:
+            raise ConflictError("資料已被修改，請重新載入後再保存說明")
+        columns = {c.name: c for c in profile.columns}
+        if len({c.name for c in payload.columns}) != len(payload.columns):
+            raise ValueError("欄位說明不可重複")
+        for item in payload.columns:
+            if item.name not in columns:
+                raise ValueError("找不到欄位")
+            for key in ("description", "unit", "codes"):
+                setattr(columns[item.name], key, getattr(item, key))
+        profile.description = payload.description
+        profile.version += 1
+        _save_profile(conn, profile)
+    return profile
+
+
+def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        profile = _editable(conn, dataset_id)
+        row = conn.execute("SELECT path FROM datasets WHERE id=?", (dataset_id,)).fetchone()
+        frame = pd.read_parquet(row["path"])
+        if column not in frame:
+            raise ValueError("找不到欄位")
+        converted = (pd.to_numeric(frame[column], errors="coerce") if dtype == "number" else
+                     pd.to_datetime(frame[column], errors="coerce") if dtype == "date" else
+                     frame[column].astype("string"))
+        if frame[column].notna().any() and not converted.notna().any():
+            raise ValueError("此欄位無法轉成指定型別")
+        frame[column] = converted
+        new_profile = profile_frame(frame, dataset_id, profile.name, profile.sheet, profile.version + 1,
+                                    prior_roles={c.name: c.role for c in profile.columns if c.name != column})
+        new_profile.description = profile.description
+        prior = {c.name: c for c in profile.columns}
+        for c in new_profile.columns:
+            for key in ("description", "unit", "codes"):
+                setattr(c, key, getattr(prior[c.name], key))
+        path = DATA_DIR / f"{dataset_id}-{uuid.uuid4().hex}.parquet"
+        frame.to_parquet(path, index=False)
+        conn.execute("UPDATE datasets SET path=? WHERE id=?", (str(path), dataset_id))
+        _save_profile(conn, new_profile)
     return new_profile
 
 
 def change_role(dataset_id: str, column: str, role: str) -> DatasetProfile:
-    _, profile = get_dataset(dataset_id)
-    selected = next((item for item in profile.columns if item.name == column), None)
-    if selected is None:
-        raise ValueError("找不到欄位")
-    if role == "measure" and selected.dtype != "number":
-        raise ValueError("只有數值欄位可以設為數值指標")
-    selected.role = role
-    profile.version += 1
     with connect() as conn:
-        conn.execute("UPDATE datasets SET profile = ? WHERE id = ?",
-                     (profile.model_dump_json(), dataset_id))
+        conn.execute("BEGIN IMMEDIATE")
+        profile = _editable(conn, dataset_id)
+        selected = next((c for c in profile.columns if c.name == column), None)
+        if selected is None:
+            raise ValueError("找不到欄位")
+        if role == "measure" and selected.dtype != "number":
+            raise ValueError("只有數值欄位可以設為數值指標")
+        selected.role = role
+        profile.version += 1
+        _save_profile(conn, profile)
     return profile
 
 
+ACTIVE_STATUSES = ("planning", "awaiting_confirmation", "running")
+
+
 def delete_dataset(dataset_id: str) -> None:
+    """Archive without deleting history, exports, or source files."""
     with connect() as conn:
-        row = conn.execute("SELECT path FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
-        if not row:
-            raise KeyError("找不到資料集")
-        run_rows = conn.execute("SELECT result FROM runs WHERE session_id IN (SELECT id FROM sessions WHERE dataset_id = ?)",
-                                (dataset_id,)).fetchall()
-        conn.execute("DELETE FROM runs WHERE session_id IN (SELECT id FROM sessions WHERE dataset_id = ?)", (dataset_id,))
-        conn.execute("DELETE FROM sessions WHERE dataset_id = ?", (dataset_id,))
-        conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
-    Path(row["path"]).unlink(missing_ok=True)
-    for run in run_rows:
-        if run["result"]:
-            for chart in json.loads(run["result"]).get("charts", []):
-                (DATA_DIR / f"chart-{chart['id']}.csv").unlink(missing_ok=True)
+        conn.execute("BEGIN IMMEDIATE")
+        _profile(conn, dataset_id)
+        rows = conn.execute("SELECT status, sources FROM runs WHERE status IN (?, ?, ?)", ACTIVE_STATUSES).fetchall()
+        if any(any(s["id"] == dataset_id for s in json.loads(r["sources"] or "[]")) for r in rows):
+            raise ConflictError("分析進行中或等待確認，請先完成或取消計畫再封存資料")
+        conn.execute("UPDATE datasets SET archived=1 WHERE id=?", (dataset_id,))
 
 
 def dataset_run_ids(dataset_id: str) -> list[str]:
     with connect() as conn:
-        rows = conn.execute("SELECT id FROM runs WHERE session_id IN (SELECT id FROM sessions WHERE dataset_id = ?)",
-                            (dataset_id,)).fetchall()
-    return [row["id"] for row in rows]
+        rows = conn.execute("SELECT id, sources FROM runs").fetchall()
+    return [r["id"] for r in rows if any(s["id"] == dataset_id for s in json.loads(r["sources"] or "[]"))]
 
 
-def create_session(dataset_id: str) -> str:
-    get_dataset(dataset_id)
+def _session_sources(conn, session_id: str) -> list[dict]:
+    rows = conn.execute("SELECT dataset_id FROM session_datasets WHERE session_id=? ORDER BY rowid", (session_id,)).fetchall()
+    return [dict(_profile(conn, r["dataset_id"]).model_dump(), source=f"data_{r['dataset_id']}") for r in rows]
+
+
+def _check_session(conn, session_id):
+    if not conn.execute("SELECT 1 FROM sessions WHERE id=?", (session_id,)).fetchone():
+        raise KeyError("找不到對話")
+
+
+def _check_idle(conn, session_id):
+    if conn.execute("SELECT 1 FROM runs WHERE session_id=? AND status IN (?, ?, ?)",
+                    (session_id, *ACTIVE_STATUSES)).fetchone():
+        raise ConflictError("請先完成或取消目前的分析計畫")
+
+
+def _set_sources(conn, session_id, dataset_ids):
+    if len(set(dataset_ids)) != len(dataset_ids):
+        raise ValueError("資料集不可重複")
+    for dataset_id in dataset_ids:
+        _editable(conn, dataset_id)
+    conn.execute("DELETE FROM session_datasets WHERE session_id=?", (session_id,))
+    conn.executemany("INSERT INTO session_datasets VALUES (?, ?)", [(session_id, d) for d in dataset_ids])
+    # Keep the legacy column for existing clients; empty conversations use an empty string.
+    conn.execute("UPDATE sessions SET dataset_id=? WHERE id=?", (next(iter(dataset_ids), ""), session_id))
+
+
+def create_session(dataset_id: str | list[str] = "") -> str:
+    dataset_ids = ([dataset_id] if dataset_id else []) if isinstance(dataset_id, str) else dataset_id
     session_id = uuid.uuid4().hex
     with connect() as conn:
-        conn.execute("INSERT INTO sessions (id, dataset_id) VALUES (?, ?)", (session_id, dataset_id))
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("INSERT INTO sessions (id, dataset_id) VALUES (?, '')", (session_id,))
+        _set_sources(conn, session_id, dataset_ids)
     return session_id
+
+
+def change_session_sources(session_id: str, dataset_ids: list[str]) -> dict:
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _check_session(conn, session_id)
+        _check_idle(conn, session_id)
+        _set_sources(conn, session_id, dataset_ids)
+    return get_session(session_id)
+
+
+def list_sessions() -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("""SELECT s.*, COALESCE((SELECT COALESCE(root_prompt, prompt) FROM runs WHERE session_id=s.id
+            ORDER BY created_at, rowid LIMIT 1), '新對話') AS title FROM sessions s ORDER BY created_at DESC, rowid DESC""").fetchall()
+        links: dict[str, list[str]] = {}
+        for link in conn.execute("SELECT session_id, dataset_id FROM session_datasets ORDER BY rowid"):
+            links.setdefault(link["session_id"], []).append(link["dataset_id"])
+        return [dict(r, dataset_ids=links.get(r["id"], [])) for r in rows]
 
 
 def get_session(session_id: str) -> dict[str, Any]:
     with connect() as conn:
-        session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
-        if not session:
-            raise KeyError("找不到對話")
-        runs = conn.execute("SELECT * FROM runs WHERE session_id = ? ORDER BY created_at, rowid", (session_id,)).fetchall()
-    return {"id": session["id"], "dataset_id": session["dataset_id"],
-            "runs": [_run_record(row) for row in runs]}
+        conn.execute("BEGIN")
+        _check_session(conn, session_id)
+        session = conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+        sources = _session_sources(conn, session_id)
+        runs = conn.execute("SELECT * FROM runs WHERE session_id=? ORDER BY created_at, rowid", (session_id,)).fetchall()
+    return dict(session, dataset_ids=[s["id"] for s in sources], datasets=sources,
+                runs=[_run_record(row) for row in runs])
 
 
 def _legacy_context(prompt: str) -> tuple[str, list[str]]:
@@ -272,7 +388,7 @@ def _legacy_context(prompt: str) -> tuple[str, list[str]]:
 
 
 def _run_record(row: sqlite3.Row) -> dict[str, Any]:
-    record = {key: json.loads(row[key]) if key in ("plan", "result", "revisions", "planning_report", "execution_report") and row[key] else row[key]
+    record = {key: json.loads(row[key]) if key in ("plan", "result", "revisions", "planning_report", "execution_report", "sources") and row[key] else row[key]
               for key in dict(row)}
     if record["root_prompt"]:
         root, revisions = record["root_prompt"], record["revisions"] or []
@@ -287,14 +403,42 @@ def _run_record(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def create_run(session_id: str, prompt: str, root_prompt: str | None = None,
-               revisions: list[str] | None = None) -> str:
-    get_session(session_id)
+               revisions: list[str] | None = None, *, supersede: str | None = None,
+               allow_multiple: bool = True) -> str:
     run_id = uuid.uuid4().hex
     with connect() as conn:
-        conn.execute("INSERT INTO runs (id, session_id, prompt, status, root_prompt, revisions) VALUES (?, ?, ?, ?, ?, ?)",
+        conn.execute("BEGIN IMMEDIATE")
+        _check_session(conn, session_id)
+        sources = _session_sources(conn, session_id)
+        if not sources:
+            raise ValueError("請先加入資料集")
+        if any(s["archived"] for s in sources):
+            raise ConflictError("對話含已封存資料，請先移除該來源")
+        if len(sources) > 1 and not allow_multiple:
+            raise ValueError("多表分析需要真實 Agent 與 COMPOSABLE_TOOLS=true")
+        if supersede:
+            row = conn.execute("SELECT status, session_id FROM runs WHERE id=?", (supersede,)).fetchone()
+            if not row or row["session_id"] != session_id or row["status"] not in ("awaiting_confirmation", "needs_clarification"):
+                raise ConflictError("計畫目前無法修改")
+            conn.execute("UPDATE runs SET status='superseded' WHERE id=?", (supersede,))
+        _check_idle(conn, session_id)
+        conn.execute("""INSERT INTO runs (id, session_id, prompt, status, root_prompt, revisions, sources)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)""",
                      (run_id, session_id, prompt, "planning", root_prompt or prompt,
-                      json.dumps(revisions or [], ensure_ascii=False)))
+                      json.dumps(revisions or [], ensure_ascii=False), json.dumps(sources, ensure_ascii=False)))
     return run_id
+
+
+def claim_confirmation(run_id: str, approved: bool) -> dict:
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not row:
+            raise KeyError("找不到分析")
+        if row["status"] != "awaiting_confirmation":
+            raise ConflictError("計畫目前無法確認")
+        conn.execute("UPDATE runs SET status=? WHERE id=?", ("running" if approved else "cancelled", run_id))
+    return _run_record(row)
 
 
 def get_run(run_id: str) -> dict[str, Any]:
