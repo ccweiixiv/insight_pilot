@@ -15,6 +15,7 @@ from backend.analysis import execute_plan
 from backend.config import (
     ANALYTICAL_CONTRACTS_ENABLED,
     CODEX_MODEL,
+    CODEX_REASONING_EFFORT,
     COMPOSABLE_TOOLS,
     DATA_DIR,
     DEMO_MODE,
@@ -39,7 +40,6 @@ from backend.models import (
     AnalysisPlan,
     AnalysisRequirement,
     AnalysisResult,
-    AnalyticalContract,
     ChartSpec,
     ContractDraft,
     DatasetProfile,
@@ -50,6 +50,7 @@ from backend.models import (
     ToolProposal,
     ToolSelection,
     ToolWorkflow,
+    parse_analytical_contract,
 )
 from backend.multi_analysis import prepare as prepare_multi
 from backend.plan_compat import upgrade_legacy_survival_rate
@@ -448,6 +449,7 @@ def _structured_call(schema: type[BaseModel], instruction: str, payload: dict, m
     selected_model = CODEX_MODEL if LLM_BACKEND == "codex" else OPENAI_MODEL
     with span(metric, {"schema": schema.__name__, "schema_definition": schema.model_json_schema(),
                        "backend": LLM_BACKEND, "model": selected_model,
+                       "effort": CODEX_REASONING_EFFORT if LLM_BACKEND == "codex" else None,
                        "instruction": instruction, "payload": payload}) as trace:
         response = _structured_call_impl(schema, instruction, payload, metric)
         trace["response"] = response.model_dump(mode="json")
@@ -779,7 +781,7 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
     intent_data = state.get("intent")
     if intent_data and intent_data.get("contracts"):
         intent_data = {"goal": intent_data["goal"], "contracts": [
-            semantic_contract(AnalyticalContract.model_validate(task)) for task in intent_data["contracts"]],
+            semantic_contract(parse_analytical_contract(task)) for task in intent_data["contracts"]],
             "joins": intent_data.get("joins", []), "assumptions": intent_data.get("assumptions", []),
             "data_limitations": intent_data.get("data_limitations", [])}
     return _structured_call(AgentReview, common + scope,

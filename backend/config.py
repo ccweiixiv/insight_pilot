@@ -25,6 +25,12 @@ if LLM_BACKEND not in {"openai", "codex"}:
     raise ValueError("LLM_BACKEND 必須是 openai 或 codex")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
 CODEX_MODEL = os.getenv("CODEX_MODEL", "").strip() or None
+CODEX_REASONING_EFFORT = os.getenv("CODEX_REASONING_EFFORT", "").strip().lower() or None
+CODEX_REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+if CODEX_REASONING_EFFORT not in CODEX_REASONING_EFFORTS | {None}:
+    raise ValueError(
+        "CODEX_REASONING_EFFORT 必須留空或為 " + "、".join(sorted(CODEX_REASONING_EFFORTS))
+    )
 CODEX_TIMEOUT_SECONDS = float(os.getenv("CODEX_TIMEOUT_SECONDS", "120"))
 if CODEX_TIMEOUT_SECONDS <= 0:
     raise ValueError("CODEX_TIMEOUT_SECONDS 必須大於 0")

@@ -1,6 +1,6 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter
 
 
 class ColumnProfile(BaseModel):
@@ -41,31 +41,129 @@ class NumericBinning(BaseModel):
 
 
 class AnalyticalContract(BaseModel):
-    """Statistical meaning, independent of dataframe wiring and chart axes."""
+    """Fields shared by every statistical operation."""
+
     model_config = {"extra": "forbid"}
     id: str
     question: str
-    operation: Literal["aggregate", "event_rate", "distribution", "conditional_distribution", "relationship", "correlation", "unsupported"]
+    operation: str
     source: str
     source_quote: str = Field(min_length=1)
     population: list[FilterSpec] = Field(default_factory=list)
+    missing_policy: Literal["exclude", "error"] = "exclude"
+
+
+class AggregateContract(AnalyticalContract):
+    operation: Literal["aggregate"]
     group_by: list[str] = Field(default_factory=list, max_length=2)
     measures: list[str] = Field(default_factory=list, max_length=30)
-    events: list[str] = Field(default_factory=list, max_length=30)
     aggregation: Literal["count", "sum", "mean", "median", "min", "max", "nunique"] = "mean"
-    denominator: Literal["valid_event_rows", "population_rows"] = "valid_event_rows"
-    comparison: Literal["both", "positive"] = "both"
-    missing_policy: Literal["exclude", "error"] = "exclude"
     binning: NumericBinning | None = None
-    presentation: Literal["bar", "line", "pivot", "box", "scatter", "histogram"] | None = None
-    presentation_quote: str | None = None
-    method: str = "pearson"
     date_column: str | None = None
     date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
     transform: Literal["none", "share", "growth"] = "none"
     share_within: list[str] = Field(default_factory=list, max_length=2)
     top_n: int | None = Field(default=None, ge=1, le=1_000_000)
     ranking_quote: str | None = None
+    presentation: Literal["bar", "line", "pivot"] | None = None
+    presentation_quote: str | None = None
+
+
+class EventRateContract(AnalyticalContract):
+    operation: Literal["event_rate"]
+    events: list[str] = Field(default_factory=list, max_length=30)
+    group_by: list[str] = Field(default_factory=list, max_length=2)
+    denominator: Literal["valid_event_rows", "population_rows"] = "valid_event_rows"
+    binning: NumericBinning | None = None
+    date_column: str | None = None
+    date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+    presentation: Literal["bar", "line", "pivot"] | None = None
+    presentation_quote: str | None = None
+
+
+class DistributionContract(AnalyticalContract):
+    operation: Literal["distribution"]
+    measures: list[str] = Field(default_factory=list, max_length=30)
+    group_by: list[str] = Field(default_factory=list, max_length=2)
+    binning: NumericBinning | None = None
+    date_column: str | None = None
+    date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+    presentation: Literal["box", "histogram"] | None = None
+    presentation_quote: str | None = None
+
+
+class ConditionalDistributionContract(AnalyticalContract):
+    operation: Literal["conditional_distribution"]
+    events: list[str] = Field(default_factory=list, max_length=30)
+    measures: list[str] = Field(default_factory=list, max_length=30)
+    group_by: list[str] = Field(default_factory=list, max_length=2)
+    comparison: Literal["both", "positive"] = "both"
+    binning: NumericBinning | None = None
+    date_column: str | None = None
+    date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+    presentation: Literal["box"] | None = None
+    presentation_quote: str | None = None
+
+
+class RelationshipContract(AnalyticalContract):
+    operation: Literal["relationship"]
+    measures: list[str] = Field(default_factory=list, max_length=30)
+    events: list[str] = Field(default_factory=list, max_length=30)
+    group_by: list[str] = Field(default_factory=list, max_length=1)
+    presentation: Literal["scatter"] | None = None
+    presentation_quote: str | None = None
+
+
+class CorrelationContract(AnalyticalContract):
+    operation: Literal["correlation"]
+    measures: list[str] = Field(default_factory=list, max_length=30)
+    events: list[str] = Field(default_factory=list, max_length=30)
+    method: Literal["pearson"] = "pearson"
+    presentation: Literal["pivot"] | None = None
+    presentation_quote: str | None = None
+
+
+class UnsupportedContract(AnalyticalContract):
+    operation: Literal["unsupported"]
+
+
+CONTRACT_TYPES = (
+    AggregateContract,
+    EventRateContract,
+    DistributionContract,
+    ConditionalDistributionContract,
+    RelationshipContract,
+    CorrelationContract,
+    UnsupportedContract,
+)
+
+
+def _discard_legacy_contract_fields(value):
+    """Accept stored contracts from the former all-fields model without exposing those fields to LLMs."""
+    if not isinstance(value, dict):
+        return value
+    operation = value.get("operation")
+    contract_type = next(
+        (model for model in CONTRACT_TYPES if operation in model.model_fields["operation"].annotation.__args__),
+        None,
+    )
+    if contract_type is None:
+        return value
+    return {key: item for key, item in value.items() if key in contract_type.model_fields}
+
+
+AnalyticalContractSpec = Annotated[
+    AggregateContract | EventRateContract | DistributionContract
+    | ConditionalDistributionContract | RelationshipContract | CorrelationContract
+    | UnsupportedContract,
+    Field(discriminator="operation"),
+    BeforeValidator(_discard_legacy_contract_fields),
+]
+_analytical_contract_adapter = TypeAdapter(AnalyticalContractSpec)
+
+
+def parse_analytical_contract(value) -> AnalyticalContract:
+    return _analytical_contract_adapter.validate_python(value)
 
 
 class SourceJoin(BaseModel):
@@ -85,7 +183,7 @@ class ContractDraft(BaseModel):
     model_config = {"extra": "forbid"}
     goal: str
     selection_mode: Literal["all", "representative"] = "all"
-    contracts: list[AnalyticalContract] = Field(default_factory=list, max_length=12)
+    contracts: list[AnalyticalContractSpec] = Field(default_factory=list, max_length=12)
     joins: list[SourceJoin] = Field(default_factory=list, max_length=6)
     assumptions: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
@@ -144,7 +242,7 @@ class AnalysisIntent(BaseModel):
     requirements: list[AnalysisRequirement] = Field(min_length=1)
     assumptions: list[str] = Field(default_factory=list)
     data_limitations: list[str] = Field(default_factory=list)
-    contracts: list[AnalyticalContract] = Field(default_factory=list)
+    contracts: list[AnalyticalContractSpec] = Field(default_factory=list)
     joins: list[SourceJoin] = Field(default_factory=list)
 
 

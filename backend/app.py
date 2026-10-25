@@ -81,7 +81,8 @@ def _error(exc: Exception) -> HTTPException:
 def health() -> dict[str, Any]:
     status = provider_status(api_configured=LLM_CONFIGURED)
     return {"ok": True, "demo_mode": DEMO_MODE, "llm_configured": status.configured,
-            "llm_backend": status.backend, "llm_model": status.model, "llm_error": status.error,
+            "llm_backend": status.backend, "llm_model": status.model,
+            "llm_effort": status.effort, "llm_error": status.error,
             "multi_dataset_analysis": not DEMO_MODE and COMPOSABLE_TOOLS and status.configured,
             "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and status.configured}
 

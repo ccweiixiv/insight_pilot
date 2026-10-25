@@ -54,6 +54,7 @@ function App() {
   const [llmConfigured, setLlmConfigured] = useState(false)
   const [llmBackend, setLlmBackend] = useState<'openai' | 'codex'>('openai')
   const [llmModel, setLlmModel] = useState<string | null>(null)
+  const [llmEffort, setLlmEffort] = useState<string | null>(null)
   const [llmError, setLlmError] = useState<string | null>(null)
   const [aiSuggestions, setAiSuggestions] = useState(false)
   const [multiAvailable, setMultiAvailable] = useState(false)
@@ -120,8 +121,8 @@ function App() {
     let mounted = true
     async function refreshMode() {
       try {
-        const mode = await api<{demo_mode: boolean; llm_configured: boolean; llm_backend: 'openai' | 'codex'; llm_model: string | null; llm_error: string | null; column_ai_suggestions: boolean; multi_dataset_analysis: boolean}>('/health', {cache: 'no-store'})
-        if (mounted) { setDemoMode(mode.demo_mode); setLlmConfigured(mode.llm_configured); setLlmBackend(mode.llm_backend); setLlmModel(mode.llm_model); setLlmError(mode.llm_error); setAiSuggestions(mode.column_ai_suggestions); setMultiAvailable(mode.multi_dataset_analysis) }
+        const mode = await api<{demo_mode: boolean; llm_configured: boolean; llm_backend: 'openai' | 'codex'; llm_model: string | null; llm_effort: string | null; llm_error: string | null; column_ai_suggestions: boolean; multi_dataset_analysis: boolean}>('/health', {cache: 'no-store'})
+        if (mounted) { setDemoMode(mode.demo_mode); setLlmConfigured(mode.llm_configured); setLlmBackend(mode.llm_backend); setLlmModel(mode.llm_model); setLlmEffort(mode.llm_effort); setLlmError(mode.llm_error); setAiSuggestions(mode.column_ai_suggestions); setMultiAvailable(mode.multi_dataset_analysis) }
       } catch { /* Keep last known configuration. */ }
     }
     refreshMode()
@@ -239,7 +240,7 @@ function App() {
         <div className="side-label">分析對話 <span>{sessions.length}</span></div>
         <div className="dataset-list">{sessions.map(s => <button key={s.id} className={`dataset-item ${session?.id === s.id ? 'selected' : ''}`} onClick={() => openSession(s.id)}><FileText size={19}/><span><strong>{s.title}</strong><small>{s.dataset_ids.length} 份資料</small></span></button>)}</div>
       </>}
-      <div className="side-bottom"><div className="side-tip"><Sparkles size={17}/><span>資料保存一次，在不同對話探索。</span></div><div className="side-mode"><span className="mode-dot"/>{demoMode === null ? '檢查設定中' : demoMode ? '示範模式' : llmConfigured ? `真實 Agent · ${llmBackend === 'codex' ? 'Codex SDK' : 'OpenAI API'}${llmModel ? ` · ${llmModel}` : ''}` : `${llmBackend === 'codex' ? 'Codex SDK' : 'OpenAI API'} 尚未就緒`}</div></div>
+      <div className="side-bottom"><div className="side-tip"><Sparkles size={17}/><span>資料保存一次，在不同對話探索。</span></div><div className="side-mode"><span className="mode-dot"/>{demoMode === null ? '檢查設定中' : demoMode ? '示範模式' : llmConfigured ? `真實 Agent · ${llmBackend === 'codex' ? 'Codex SDK' : 'OpenAI API'}${llmModel ? ` · ${llmModel}` : ''}${llmBackend === 'codex' && llmEffort ? ` · effort ${llmEffort}` : ''}` : `${llmBackend === 'codex' ? 'Codex SDK' : 'OpenAI API'} 尚未就緒`}</div></div>
     </aside>
     <main className="main">
       <header className="topbar"><button aria-label="開啟導覽選單" className="menu-button" onClick={() => setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">工作台 <span>/</span> <strong>{view === 'data' ? '資料管理' : '分析對話'}</strong></div><button className="help-button" title="使用說明" onClick={() => setMessage('在資料管理上傳並補充欄位說明，再到分析對話建立新對話並加入資料。')}><CircleHelp size={19}/></button></header>

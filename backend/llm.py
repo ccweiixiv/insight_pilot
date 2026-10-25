@@ -15,7 +15,13 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from backend.config import CODEX_MODEL, CODEX_TIMEOUT_SECONDS, LLM_BACKEND, OPENAI_MODEL
+from backend.config import (
+    CODEX_MODEL,
+    CODEX_REASONING_EFFORT,
+    CODEX_TIMEOUT_SECONDS,
+    LLM_BACKEND,
+    OPENAI_MODEL,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +52,7 @@ class ProviderStatus:
     model: str | None
     configured: bool
     error: str | None = None
+    effort: str | None = None
 
 
 def _tool_proposal(raw: Any, schema: type[BaseModel]) -> dict[str, Any] | None:
@@ -61,6 +68,12 @@ def _strict_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
     def normalize(node: Any) -> None:
         if isinstance(node, dict):
             node.pop("default", None)
+            # Pydantic emits discriminated unions as oneOf plus annotation metadata.
+            # Strict Structured Outputs accepts the equivalent anyOf form; each branch
+            # remains mutually exclusive through its operation const.
+            if "oneOf" in node:
+                node["anyOf"] = node.pop("oneOf")
+            node.pop("discriminator", None)
             properties = node.get("properties")
             if isinstance(properties, dict):
                 node["additionalProperties"] = False
@@ -221,8 +234,9 @@ class CodexProvider:
         try:
             self._ensure_ready()
         except Exception:
-            return ProviderStatus("codex", CODEX_MODEL, False, self._error)
-        return ProviderStatus("codex", CODEX_MODEL, True)
+            return ProviderStatus("codex", CODEX_MODEL, False, self._error,
+                                  CODEX_REASONING_EFFORT)
+        return ProviderStatus("codex", CODEX_MODEL, True, effort=CODEX_REASONING_EFFORT)
 
     def _thread(self, developer_instructions: str):
         client = self._ensure_ready()
@@ -238,7 +252,12 @@ class CodexProvider:
     def _run_turn(
         self, thread: Any, prompt: str, *, output_schema: dict[str, Any] | None = None
     ) -> Any:
-        turn = thread.turn(prompt, output_schema=output_schema)
+        options: dict[str, Any] = {"output_schema": output_schema}
+        if CODEX_REASONING_EFFORT:
+            from openai_codex.types import ReasoningEffort
+
+            options["effort"] = ReasoningEffort(CODEX_REASONING_EFFORT)
+        turn = thread.turn(prompt, **options)
         completed: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=1)
 
         def consume() -> None:
@@ -276,6 +295,7 @@ class CodexProvider:
         return {
             "backend": "codex",
             "model": CODEX_MODEL,
+            "effort": CODEX_REASONING_EFFORT,
             "thread_id": getattr(thread, "id", None),
             "turn_id": getattr(result, "id", None),
             "status": getattr(status, "value", status),

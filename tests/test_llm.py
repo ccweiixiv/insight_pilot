@@ -89,6 +89,7 @@ def result(final_response):
 def fake_thread_options(monkeypatch):
     monkeypatch.setattr(llm, "_codex_thread_options",
                         lambda: {"approval_mode": "deny_all", "sandbox": "read_only"})
+    monkeypatch.setattr(llm, "CODEX_REASONING_EFFORT", None)
 
 
 def test_codex_structured_output_and_usage() -> None:
@@ -100,7 +101,8 @@ def test_codex_structured_output_and_usage() -> None:
         assert generated.parsed == SampleOutput(name="sales", values=[1, 2])
         assert generated.usage == {"input_tokens": 11, "output_tokens": 7}
         assert generated.metadata == {
-            "backend": "codex", "model": llm.CODEX_MODEL, "thread_id": "thread-test",
+            "backend": "codex", "model": llm.CODEX_MODEL, "effort": None,
+            "thread_id": "thread-test",
             "turn_id": "turn-test", "status": "completed",
         }
         assert client.start_calls[0]["ephemeral"] is True
@@ -160,6 +162,19 @@ def test_codex_text_output_and_usage() -> None:
         assert generated.content == "分析完成"
         assert generated.usage == {"input_tokens": 11, "output_tokens": 7}
         assert generated.metadata["thread_id"] == "thread-test"
+    finally:
+        provider.close()
+
+
+def test_codex_reasoning_effort_is_applied_to_every_turn(monkeypatch) -> None:
+    monkeypatch.setattr(llm, "CODEX_REASONING_EFFORT", "high")
+    thread = FakeThread(FakeTurn(result("分析完成")))
+    provider = llm.CodexProvider(client_factory=lambda: FakeClient(thread))
+    try:
+        generated = provider.generate_text("explain")
+        assert thread.turn_calls[0][1]["effort"] == "high"
+        assert generated.metadata["effort"] == "high"
+        assert provider.status().effort == "high"
     finally:
         provider.close()
 
@@ -225,6 +240,7 @@ def test_health_exposes_provider_fields(monkeypatch) -> None:
     health = api_module.health()
     assert health["llm_backend"] == "codex"
     assert health["llm_model"] == "codex-test"
+    assert health["llm_effort"] is None
     assert health["llm_error"] == "請執行 codex login"
     assert not health["llm_configured"]
     assert not health["multi_dataset_analysis"]

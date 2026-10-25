@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import agent, storage, workflow
+from backend import agent, llm, storage, workflow
 from backend.contracts import (
     ContractError,
     compile_contracts,
@@ -210,6 +210,7 @@ def contract_api(monkeypatch):
     monkeypatch.setattr(agent, "COMPOSABLE_TOOLS", True)
     monkeypatch.setattr(agent, "DEMO_MODE", False)
     monkeypatch.setattr(app_module, "DEMO_MODE", False)
+    monkeypatch.setattr(llm, "LLM_BACKEND", "openai")
     with TestClient(app_module.app) as client:
         dataset = client.post("/api/datasets", files={"file": (
             "generic.csv", b"cohort,event_a,event_b,x,y\nA,1,0,10,2\nA,0,1,20,4\nB,1,1,30,6\nB,0,0,40,8\n", "text/csv")}).json()
@@ -450,13 +451,13 @@ def test_event_conditioning_does_not_turn_positive_negative_comparison_into_inte
 def test_unsupported_method_is_not_replaced_by_different_statistics(contract_api, monkeypatch):
     client, _, session = contract_api
     draft = ContractDraft(goal="Spearman", contracts=[{"id": "r", "question": "Spearman", "source_quote": "Spearman",
-        "operation": "correlation", "source": "source", "measures": ["x", "y"], "method": "spearman"}])
+        "operation": "unsupported", "source": "source"}])
     model = ContractModel([draft])
     monkeypatch.setattr(agent, "_model", lambda: model)
     run = client.post("/api/runs", json={"session_id": session["id"], "text": "Spearman"}).json()
     failed = wait_status(client, run["id"], "failed")
-    assert failed["status"] == "failed" and "spearman" in failed["error"]
-    assert len(model.calls) == 1
+    assert failed["status"] == "failed" and "spearman" in failed["error"].lower()
+    assert sum(schema == "ContractDraft" for schema, _ in model.calls) == 1
 
 
 def test_repeated_invalid_contract_is_bounded_and_keeps_all_diagnostics(contract_api, monkeypatch):
@@ -486,6 +487,40 @@ def test_reference_schema_binds_sources_and_columns_before_planning():
     unknown["contracts"][0]["events"] = ["not_an_actual_column"]
     with pytest.raises(ValueError):
         schema.model_validate(unknown)
+
+
+def test_contract_schema_has_operation_specific_fields_and_codex_compatible_union():
+    frame = pd.DataFrame({"e": [0, 1], "x": [10, 20]})
+    schema = constrained_draft_schema({"source": frame})
+    strict = llm._strict_output_schema(schema.model_json_schema())
+    items = strict["properties"]["contracts"]["items"]
+    assert "oneOf" not in items and len(items["anyOf"]) == 7
+    conditional = strict["$defs"]["BoundConditionalDistributionContract"]["properties"]
+    correlation = strict["$defs"]["BoundCorrelationContract"]["properties"]
+    assert "method" not in conditional
+    assert correlation["method"]["const"] == "pearson"
+    assert "aggregation" not in correlation and "comparison" not in correlation
+
+
+def test_legacy_all_fields_contract_is_normalized_to_operation_specific_model():
+    legacy = {
+        "id": "r", "question": "比較", "operation": "conditional_distribution",
+        "source": "source", "source_quote": "比較", "events": ["e"], "measures": ["x"],
+        "group_by": [], "aggregation": "mean", "denominator": "valid_event_rows",
+        "comparison": "both", "method": "pearson", "transform": "none", "share_within": [],
+    }
+    contract = ContractDraft(goal="比較", contracts=[legacy]).contracts[0]
+    assert type(contract).__name__ == "ConditionalDistributionContract"
+    assert "method" not in contract.model_dump() and "aggregation" not in contract.model_dump()
+
+
+def test_correlation_method_is_constrained_by_schema():
+    with pytest.raises(ValueError, match="pearson"):
+        ContractDraft(goal="Spearman", contracts=[{
+            "id": "r", "question": "Spearman", "source_quote": "Spearman",
+            "operation": "correlation", "source": "source", "measures": ["x", "y"],
+            "method": "spearman",
+        }])
 
 
 def test_irrelevant_default_fields_do_not_reach_semantic_reviewer():

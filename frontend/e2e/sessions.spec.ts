@@ -72,3 +72,34 @@ test('old planning failure is readable and can retry the original question', asy
   await expect(page.locator('.run-block')).toHaveCount(2)
   await expect(page.locator('.run-block').first()).toContainText('分析計畫未通過驗證')
 })
+
+test('operation-specific contracts render without blanking the conversation', async ({page}) => {
+  const dataset = {id: 'd', name: 'sales.csv', version: 1, description: '', archived: false,
+    rows: 2, columns: [], preview: [], sheet: null}
+  const plan = {
+    goal: '按類別加總營收', steps: ['按類別彙總營收'], charts: [], clarification: null,
+    sources: [dataset], attempts: [], workflow: null, workflow_review: null,
+    intent: {goal: '按類別加總營收', selection_mode: 'all', requirements: [], assumptions: [],
+      data_limitations: [], contracts: [{id: 'sales', question: '按類別加總營收',
+        operation: 'aggregate', source: 'source', source_quote: '按類別加總營收', population: [],
+        missing_policy: 'exclude', group_by: ['category'], measures: ['revenue'], aggregation: 'sum',
+        binning: null, date_column: null, date_grain: null, transform: 'none', share_within: [],
+        top_n: null, ranking_quote: null, presentation: null, presentation_quote: null}]},
+  }
+  const run = {id: 'planned', session_id: 's', prompt: plan.goal, root_prompt: plan.goal,
+    display_prompt: plan.goal, revisions: [], status: 'awaiting_confirmation', plan, result: null,
+    error: null, execution_report: []}
+  const session = {id: 's', dataset_id: 'd', dataset_ids: ['d'], datasets: [dataset], runs: [run]}
+  const pageErrors: string[] = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  await page.addInitScript(() => {localStorage.setItem('insight-view', 'analysis'); localStorage.setItem('insight-session', 's')})
+  await page.route('**/api/health', route => route.fulfill({json: {demo_mode: false, llm_configured: true, llm_backend: 'codex'}}))
+  await page.route('**/api/datasets', route => route.fulfill({json: [dataset]}))
+  await page.route('**/api/sessions', route => route.fulfill({json: [{id: 's', title: plan.goal, dataset_ids: ['d']}]}))
+  await page.route('**/api/sessions/s', route => route.fulfill({json: session}))
+  await page.goto('/')
+  await expect(page.locator('.conversation-sources h1')).toHaveText(plan.goal)
+  await expect(page.locator('.plan-context')).toContainText('數值條件：revenue')
+  await expect(page.locator('.plan-context')).toContainText('分組：category')
+  expect(pageErrors).toEqual([])
+})
