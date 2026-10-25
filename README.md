@@ -112,6 +112,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.mul
 - `DELETE /api/datasets/{id}`：封存資料，保留歷史。
 - `POST /api/sessions`：JSON `{"dataset_ids": []}` 建立空對話，也可傳多個資料集 ID；保留 `POST /api/sessions?dataset_id=...` 舊用法。
 - `GET /api/sessions`：列出歷史對話；`GET /api/sessions/{id}` 回傳目前來源及歷史 runs。
+- `DELETE /api/sessions/{id}`：永久刪除沒有進行中分析的對話、runs、trace 與 checkpoints；不刪除資料集。
 - `PATCH /api/sessions/{id}/datasets`：`{"dataset_ids": ["..."]}` 替換對話來源；進行中或待確認時回傳 409。
 - `POST /api/runs`：以 `session_id`、`text` 建立分析，回傳 run ID。
 - `GET /api/runs/{id}/events`：SSE 接收計畫、執行狀態與結果。

@@ -1085,3 +1085,12 @@ def resume_run(run_id: str, approved: bool) -> dict[str, Any]:
         result = graph.invoke(Command(resume=approved), config)
         trace["status"] = "completed" if result.get("result") else "cancelled"
         return result
+
+
+def delete_run_checkpoints(run_ids: list[str]) -> None:
+    """Remove LangGraph state after the owning application records are deleted."""
+    for run_id in run_ids:
+        try:
+            graph.checkpointer.delete_thread(run_id)
+        except Exception as exc:
+            logger.warning("Failed to delete checkpoints for run %s: %s", run_id, exc)

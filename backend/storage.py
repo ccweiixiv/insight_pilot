@@ -356,6 +356,22 @@ def change_session_sources(session_id: str, dataset_ids: list[str]) -> dict:
     return get_session(session_id)
 
 
+def delete_session(session_id: str) -> list[str]:
+    """Permanently delete an idle conversation and all run-scoped application records."""
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _check_session(conn, session_id)
+        _check_idle(conn, session_id)
+        run_ids = [row["id"] for row in conn.execute(
+            "SELECT id FROM runs WHERE session_id=?", (session_id,)).fetchall()]
+        conn.execute("""DELETE FROM agent_events WHERE run_id IN
+                     (SELECT id FROM runs WHERE session_id=?)""", (session_id,))
+        conn.execute("DELETE FROM runs WHERE session_id=?", (session_id,))
+        conn.execute("DELETE FROM session_datasets WHERE session_id=?", (session_id,))
+        conn.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+    return run_ids
+
+
 def list_sessions() -> list[dict]:
     with connect() as conn:
         rows = conn.execute("""SELECT s.*, COALESCE((SELECT COALESCE(root_prompt, prompt) FROM runs WHERE session_id=s.id

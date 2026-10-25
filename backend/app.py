@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
-from backend.agent import _structured_call, resume_run, start_run
+from backend.agent import _structured_call, delete_run_checkpoints, resume_run, start_run
 from backend.config import (
     COLUMN_AI_SUGGESTIONS_ENABLED,
     COMPOSABLE_TOOLS,
@@ -42,6 +42,7 @@ from backend.storage import (
     create_run,
     create_session,
     delete_dataset,
+    delete_session,
     get_dataset,
     get_run,
     get_session,
@@ -221,6 +222,16 @@ def set_session_datasets(session_id: str, payload: SessionRequest) -> dict:
 def session(session_id: str) -> dict[str, Any]:
     try:
         return get_session(session_id)
+    except (KeyError, ValueError) as exc:
+        raise _error(exc) from exc
+
+
+@app.delete("/api/sessions/{session_id}")
+def remove_session(session_id: str) -> dict[str, bool]:
+    try:
+        run_ids = delete_session(session_id)
+        delete_run_checkpoints(run_ids)
+        return {"deleted": True}
     except (KeyError, ValueError) as exc:
         raise _error(exc) from exc
 

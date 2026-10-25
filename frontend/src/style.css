@@ -14,6 +14,8 @@
 .conversation-sources h1 { font-size: 22px; margin: 0; overflow-wrap: anywhere; }
 .conversation-sources p { color: #64748b; font-size: 13px; }
 .conversation-sources > button { flex-shrink: 0; }
+.conversation-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.conversation-actions .delete-button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #e2d7d7; border-radius: 7px; background: #fff; color: #976b6b; font-size: 11px; }
 .source-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; font-size: 12px; color: #496078; }
 .source-summary span { padding: 6px 10px; background: #edf3f7; border-radius: 8px; overflow-wrap: anywhere; }
 .metadata-editor { margin: 24px 40px 0; padding: 24px; background: #fff; border: 1px solid #e1e8ef; border-radius: 14px; }
@@ -38,6 +40,7 @@
 .dataset-hero .delete-button { align-self: flex-start; }
 @media (max-width: 760px) {
   .conversation-sources { padding: 20px; flex-direction: column; }
+  .conversation-actions { width: 100%; flex-wrap: wrap; }
   .metadata-editor { margin: 20px 16px 0; padding: 16px; }
   .metadata-editor .section-heading { flex-direction: column; gap: 15px; }
 }

@@ -103,3 +103,37 @@ test('operation-specific contracts render without blanking the conversation', as
   await expect(page.locator('.plan-context')).toContainText('分組：category')
   expect(pageErrors).toEqual([])
 })
+
+test('deleting a conversation requires confirmation and keeps its dataset', async ({page}) => {
+  const dataset = {id: 'd', name: 'sales.csv', version: 1, description: '', archived: false,
+    rows: 2, columns: [], preview: [], sheet: null}
+  const session = {id: 's', dataset_id: 'd', dataset_ids: ['d'], datasets: [dataset], runs: []}
+  let sessions = [{id: 's', title: '可刪除對話', dataset_ids: ['d']}]
+  let deleted = false
+  await page.addInitScript(() => {localStorage.setItem('insight-view', 'analysis'); localStorage.setItem('insight-session', 's')})
+  await page.route('**/api/health', route => route.fulfill({json: {demo_mode: true, llm_configured: false}}))
+  await page.route('**/api/datasets', route => route.fulfill({json: [dataset]}))
+  await page.route('**/api/sessions', route => route.fulfill({json: sessions}))
+  await page.route('**/api/sessions/s', async route => {
+    if (route.request().method() === 'DELETE') {
+      deleted = true
+      sessions = []
+      await route.fulfill({json: {deleted: true}})
+      return
+    }
+    await route.fulfill({json: session})
+  })
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('無法復原')
+    await dialog.accept()
+  })
+
+  await page.goto('/')
+  await expect(page.locator('.conversation-sources h1')).toHaveText('可刪除對話')
+  await page.getByRole('button', {name: '刪除對話', exact: true}).click()
+
+  expect(deleted).toBe(true)
+  await expect(page.getByRole('heading', {name: '開始新的分析'})).toBeVisible()
+  await expect(page.getByText('對話已永久刪除；資料集仍保留。')).toBeVisible()
+  await expect(page.getByRole('button', {name: /可刪除對話/})).toHaveCount(0)
+})

@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import agent, storage, workflow
+from backend import agent, storage, tracing, workflow
 from backend.models import DatasetMetadata
 from backend.sources import load_sources
 from tests.multi_fixture import ExplanationModel, structured_call
@@ -115,6 +115,44 @@ def test_empty_multiple_sessions_and_archive_preserve_history(client):
     storage.initialize()
     assert storage.get_session(session["id"])["dataset_ids"] == [a["id"]]
     assert len(storage.get_run(run_id)["sources"]) == 2
+
+
+def test_delete_session_removes_history_but_preserves_shared_dataset(client, monkeypatch):
+    dataset = upload(client)
+    deleted = client.post(f"/api/sessions?dataset_id={dataset['id']}").json()
+    retained = client.post(f"/api/sessions?dataset_id={dataset['id']}").json()
+    run_id = storage.create_run(deleted["id"], "分析")
+    storage.update_run(run_id, status="completed", result={"answer": "完成"})
+    tracing.event("test", "completed", run_id=run_id)
+    checkpoint_deletions = []
+    monkeypatch.setattr(api_module, "delete_run_checkpoints", checkpoint_deletions.extend)
+
+    response = client.delete(f"/api/sessions/{deleted['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True}
+    assert checkpoint_deletions == [run_id]
+    assert client.get(f"/api/sessions/{deleted['id']}").status_code == 404
+    assert client.get(f"/api/runs/{run_id}").status_code == 404
+    assert tracing.get_events(run_id) == []
+    assert [item["id"] for item in client.get("/api/sessions").json()] == [retained["id"]]
+    assert client.get(f"/api/sessions/{retained['id']}").status_code == 200
+    assert client.get(f"/api/datasets/{dataset['id']}").status_code == 200
+
+
+def test_delete_session_rejects_active_analysis(client, monkeypatch):
+    dataset = upload(client)
+    session = client.post(f"/api/sessions?dataset_id={dataset['id']}").json()
+    run_id = storage.create_run(session["id"], "分析")
+    checkpoint_deletions = []
+    monkeypatch.setattr(api_module, "delete_run_checkpoints", checkpoint_deletions.extend)
+
+    response = client.delete(f"/api/sessions/{session['id']}")
+
+    assert response.status_code == 409
+    assert storage.get_run(run_id)["status"] == "planning"
+    assert storage.get_session(session["id"])["id"] == session["id"]
+    assert checkpoint_deletions == []
 
 
 def test_source_changes_and_run_creation_are_serialized(client):

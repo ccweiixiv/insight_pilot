@@ -221,6 +221,24 @@ function App() {
       if (session) { const updated = await api<Session>(`/sessions/${session.id}`); setSession(current => current?.id === updated.id ? updated : current) }
     } catch(e) { setMessage((e as Error).message) }
   }
+  async function removeSession() {
+    if (!session || active || busy) return
+    const id = session.id
+    const title = sessions.find(item => item.id === id)?.title || '這個對話'
+    if (!window.confirm(`永久刪除「${title}」？分析紀錄、圖表與報告將無法復原；資料集不會刪除。`)) return
+    setBusySession(id); setMessage('')
+    try {
+      await api(`/sessions/${id}`, {method: 'DELETE'})
+      setSessions(current => current.filter(item => item.id !== id))
+      if (activeId.current === id) {
+        ++loadGeneration.current; ++sessionRevision.current
+        activeId.current = null; setSession(null); setPickerOpen(false)
+        if (localStorage.getItem('insight-session') === id) localStorage.removeItem('insight-session')
+      }
+      setMessage('對話已永久刪除；資料集仍保留。')
+    } catch(e) { setMessage((e as Error).message) }
+    finally { setBusySession(current => current === id ? null : current) }
+  }
   function selectDataset(d: Dataset) {
     if (selected?.id === d.id) { setSidebarOpen(false); return }
     if (!leaveEditor()) return
@@ -249,7 +267,7 @@ function App() {
         <DataEditor key={selected.id} dataset={selected} aiSuggestions={aiSuggestions} onDirty={setDirty} onChange={updated => {setSelected(current => current?.id === updated.id ? updated : current); setDatasets(all => all.map(d => d.id === updated.id ? updated : d))}}/>
       </> : <div className="welcome"><div className="welcome-icon"><UploadCloud size={34}/></div><h1>建立你的資料庫</h1><p>上傳 CSV 或 Excel，補充欄位說明後，即可在不同分析對話重複使用。</p><button className="primary-button big" onClick={() => setUploadOpen(true)}><Plus size={19}/>匯入第一份資料</button></div>
       : loadingSession ? <div className="loading-card">正在載入對話…</div> : !session ? <div className="welcome"><div className="welcome-icon"><Sparkles size={34}/></div><h1>開始新的分析</h1><p>建立對話，選擇已上傳的資料，再描述想了解的問題。</p><button className="primary-button big" disabled={creating} onClick={newSession}><Plus size={19}/>新對話</button></div> : <>
-        <section className="conversation-sources"><div><h1>{sessions.find(s => s.id === session.id)?.title || '新對話'}</h1><p>本對話使用的資料</p><div className="source-summary">{session.datasets.map(d => <span key={d.id}>{d.name}{d.sheet ? ` · ${d.sheet}` : ''}{d.archived ? '（已封存，請移除）' : ''}</span>)}{!session.datasets.length && <span>尚未加入資料</span>}</div></div><button className="ghost-button" disabled={active || busy} onClick={() => {refreshDatasets().catch(e => setMessage(e.message)); setPickerOpen(true)}}><Database size={16}/>選擇資料</button></section>
+        <section className="conversation-sources"><div><h1>{sessions.find(s => s.id === session.id)?.title || '新對話'}</h1><p>本對話使用的資料</p><div className="source-summary">{session.datasets.map(d => <span key={d.id}>{d.name}{d.sheet ? ` · ${d.sheet}` : ''}{d.archived ? '（已封存，請移除）' : ''}</span>)}{!session.datasets.length && <span>尚未加入資料</span>}</div></div><div className="conversation-actions"><button className="ghost-button" disabled={active || busy} onClick={() => {refreshDatasets().catch(e => setMessage(e.message)); setPickerOpen(true)}}><Database size={16}/>選擇資料</button><button className="delete-button" disabled={active || busy} onClick={removeSession}><Trash2 size={15}/>刪除對話</button></div></section>
         {session.dataset_ids.length > 1 && !multiAvailable && <div className="error-card">多表分析需要真實 Agent、模型金鑰與 COMPOSABLE_TOOLS=true。</div>}
 <div className="workspace"><div className="conversation">{demoMode === false && !llmConfigured && <div className="error-card config-warning">{llmBackend === 'codex' ? `Codex SDK 尚未就緒：${llmError || '請先執行 codex login'}，然後重新啟動後端。` : 'OpenAI API 尚未設定：請在 .env 填入 OPENAI_API_KEY，然後重新啟動後端。'}</div>}
           {(!session || session.runs.length === 0) && <div className="empty-chat"><div className="empty-icon"><Sparkles size={27}/></div><h2>你想從資料中發現什麼？</h2><p>描述你關心的問題，AI 會先規劃分析方式與圖表，待你確認後再開始。</p><div className="suggestions">{examples.map(x => <button key={x} onClick={() => setPrompt(x)}><Sparkles size={14}/>{x}<ArrowRight size={14}/></button>)}</div></div>}
