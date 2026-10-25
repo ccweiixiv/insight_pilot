@@ -14,11 +14,13 @@ from pydantic import BaseModel, Field, ValidationError
 from backend.analysis import execute_plan
 from backend.config import (
     ANALYTICAL_CONTRACTS_ENABLED,
+    CODEX_MODEL,
     COMPOSABLE_TOOLS,
     DATA_DIR,
     DEMO_MODE,
     JEV_CONFIDENCE,
     JEV_ENABLED,
+    LLM_BACKEND,
     OPENAI_MODEL,
 )
 from backend.contract_pipeline import prepare as prepare_contracts
@@ -29,6 +31,7 @@ from backend.contracts import (
     semantic_contract,
 )
 from backend.correlation import correlation_scope_notes, default_correlation_columns
+from backend.llm import generate_structured, generate_text
 from backend.metrics import timer
 from backend.models import (
     AgentReview,
@@ -331,14 +334,12 @@ def _extract_correlation_scope(prompt: str, profile: DatasetProfile) -> Correlat
         "不可把篩選欄位混入相關欄位。無法確定的限制放入 unresolved，不可忽略。"
         "只輸出符合結構的結果。"
     )
-    model = _model().with_structured_output(CorrelationScope, method="function_calling", include_raw=True)
-    with timer("llm_correlation_scope") as usage:
-        response = model.invoke([("system", instruction), ("human", str({"question": _latest_request(prompt),
-                                                                              "columns": schema}))])
-        if response["parsing_error"]:
-            raise ValueError("模型未能辨識相關矩陣的指定欄位與篩選條件") from response["parsing_error"]
-        scope = response["parsed"]
-        usage.update(response["raw"].usage_metadata or {})
+    try:
+        scope = _structured_call(CorrelationScope, instruction,
+                                 {"question": _latest_request(prompt), "columns": schema},
+                                 "llm_correlation_scope")
+    except InvalidProposal as exc:
+        raise ValueError("模型未能辨識相關矩陣的指定欄位與篩選條件") from exc
     if scope.unresolved:
         raise ValueError(f"無法安全套用相關矩陣條件：{', '.join(scope.unresolved)}")
     if (len(mentioned) >= 2 and "排除" not in prompt
@@ -444,31 +445,27 @@ def _history(session_id: str) -> list[dict[str, Any]]:
 
 
 def _structured_call(schema: type[BaseModel], instruction: str, payload: dict, metric: str) -> BaseModel:
+    selected_model = CODEX_MODEL if LLM_BACKEND == "codex" else OPENAI_MODEL
     with span(metric, {"schema": schema.__name__, "schema_definition": schema.model_json_schema(),
-                       "model": OPENAI_MODEL, "instruction": instruction, "payload": payload}) as trace:
+                       "backend": LLM_BACKEND, "model": selected_model,
+                       "instruction": instruction, "payload": payload}) as trace:
         response = _structured_call_impl(schema, instruction, payload, metric)
         trace["response"] = response.model_dump(mode="json")
         return response
 
 
 def _structured_call_impl(schema: type[BaseModel], instruction: str, payload: dict, metric: str) -> BaseModel:
-    model = _model().with_structured_output(schema, method="function_calling", include_raw=True)
     with timer(metric) as usage:
-        response = model.invoke([("system", instruction), ("human", json.dumps(payload, ensure_ascii=False))])
-        usage.update(response["raw"].usage_metadata or {})
-        event("model_response", "received", {"metric": metric, "usage": dict(usage),
-              "model": OPENAI_MODEL, "tool_calls": getattr(response["raw"], "tool_calls", []),
-              "invalid_tool_calls": getattr(response["raw"], "invalid_tool_calls", [])})
-        if response["parsing_error"] or response["parsed"] is None:
-            error = response["parsing_error"]
+        response = generate_structured(schema, instruction, payload, _model)
+        usage.update(response.usage)
+        event("model_response", "received", {
+            "metric": metric, "usage": dict(usage), **response.metadata,
+        })
+        if response.parsing_error or response.parsed is None:
+            error = response.parsing_error
             details = (error.errors(include_input=False, include_url=False)
                        if isinstance(error, ValidationError) else [{"type": type(error).__name__,
                        "msg": f"請輸出符合 {schema.__name__} 結構的參數"}])
-            proposal = None
-            if schema is ToolWorkflow:
-                calls = getattr(response["raw"], "tool_calls", [])
-                proposal = next((c["args"] for c in calls if c.get("name") == schema.__name__
-                                 and isinstance(c.get("args"), dict)), None)
             if schema is ToolWorkflow and any(
                 item.get("type") == "too_long" and item.get("loc") == ("outputs",)
                 for item in details
@@ -478,8 +475,9 @@ def _structured_call_impl(schema: type[BaseModel], instruction: str, payload: di
                 locations = [".".join(str(part) for part in item.get("loc", ())) for item in details]
                 message = "模型輸出格式無效：請修正 " + "、".join(locations[:5] or [schema.__name__])
             raise InvalidProposal(message,
-                                  proposal=proposal, diagnostics={"schema_errors": details})
-        parsed = response["parsed"]
+                                  proposal=response.proposal,
+                                  diagnostics={"schema_errors": details})
+        parsed = response.parsed
         return schema.model_validate(parsed.model_dump() if isinstance(parsed, BaseModel) else parsed)
 
 
@@ -1030,10 +1028,10 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
                   f"\n問題：{state['prompt']}\n分析計畫：{plan.model_dump_json(exclude={'table_schemas', 'attempts'})}"
                   f"\n計算結果：{evidence}\n限制：{limitations}")
         with span("llm_explain", {"prompt": prompt}) as trace, timer("llm_explain") as usage:
-            response = _model().invoke(prompt)
-            usage.update(response.usage_metadata or {})
+            response = generate_text(prompt, _model)
+            usage.update(response.usage)
             answer = response.content
-            trace.update(response=answer, usage=dict(usage), model=OPENAI_MODEL)
+            trace.update(response=answer, usage=dict(usage), **response.metadata)
         if not isinstance(answer, str):
             answer = str(answer)
     result = AnalysisResult(answer=answer, charts=charts, limitations=limitations, plan=plan,

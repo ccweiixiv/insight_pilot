@@ -20,8 +20,17 @@ COMPOSABLE_TOOLS = os.getenv("COMPOSABLE_TOOLS", "true").lower() == "true"
 ANALYTICAL_CONTRACTS_ENABLED = os.getenv("ANALYTICAL_CONTRACTS_ENABLED", "true").lower() == "true"
 JEV_ENABLED = os.getenv("JEV_ENABLED", "false").lower() == "true"
 JEV_CONFIDENCE = float(os.getenv("JEV_CONFIDENCE", "0.8"))
+LLM_BACKEND = os.getenv("LLM_BACKEND", "openai").strip().lower()
+if LLM_BACKEND not in {"openai", "codex"}:
+    raise ValueError("LLM_BACKEND 必須是 openai 或 codex")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
-LLM_CONFIGURED = bool(os.getenv("OPENAI_API_KEY"))
+CODEX_MODEL = os.getenv("CODEX_MODEL", "").strip() or None
+CODEX_TIMEOUT_SECONDS = float(os.getenv("CODEX_TIMEOUT_SECONDS", "120"))
+if CODEX_TIMEOUT_SECONDS <= 0:
+    raise ValueError("CODEX_TIMEOUT_SECONDS 必須大於 0")
+# Retained for compatibility with existing callers and tests. Codex readiness is checked
+# through the SDK because a cached login cannot be inferred safely from environment variables.
+LLM_CONFIGURED = bool(os.getenv("OPENAI_API_KEY")) if LLM_BACKEND == "openai" else True
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 200_000
 

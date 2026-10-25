@@ -3,6 +3,7 @@ import html
 import io
 import json
 import threading
+from contextlib import asynccontextmanager
 from typing import Any
 
 import plotly.io as pio
@@ -19,6 +20,7 @@ from backend.config import (
     LLM_CONFIGURED,
     MAX_FILE_BYTES,
 )
+from backend.llm import close_provider, provider_status
 from backend.metrics import summary as metric_summary
 from backend.models import (
     ConfirmRequest,
@@ -51,7 +53,16 @@ from backend.storage import (
 )
 from backend.tracing import get_events
 
-app = FastAPI(title="Insight Pilot", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        close_provider()
+
+
+app = FastAPI(title="Insight Pilot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
@@ -68,9 +79,11 @@ def _error(exc: Exception) -> HTTPException:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "demo_mode": DEMO_MODE, "llm_configured": LLM_CONFIGURED,
-            "multi_dataset_analysis": not DEMO_MODE and COMPOSABLE_TOOLS and LLM_CONFIGURED,
-            "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and LLM_CONFIGURED}
+    status = provider_status(api_configured=LLM_CONFIGURED)
+    return {"ok": True, "demo_mode": DEMO_MODE, "llm_configured": status.configured,
+            "llm_backend": status.backend, "llm_model": status.model, "llm_error": status.error,
+            "multi_dataset_analysis": not DEMO_MODE and COMPOSABLE_TOOLS and status.configured,
+            "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and status.configured}
 
 
 @app.get("/api/metrics")
@@ -146,7 +159,8 @@ def set_metadata(dataset_id: str, payload: MetadataRequest) -> dict[str, Any]:
 
 @app.post("/api/datasets/{dataset_id}/metadata/suggestions")
 def suggest_metadata(dataset_id: str) -> dict[str, Any]:
-    if not COLUMN_AI_SUGGESTIONS_ENABLED or DEMO_MODE or not LLM_CONFIGURED:
+    status = provider_status(api_configured=LLM_CONFIGURED)
+    if not COLUMN_AI_SUGGESTIONS_ENABLED or DEMO_MODE or not status.configured:
         raise HTTPException(409, "欄位 AI 建議尚未啟用或模型不可用")
     try:
         _, profile = get_dataset(dataset_id)

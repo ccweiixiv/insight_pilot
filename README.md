@@ -24,7 +24,14 @@ npm run dev
 
 打開 `http://127.0.0.1:5173`。預設 `DEMO_MODE=true`，不用金鑰即可驗證上傳、計畫確認、繪圖與匯出。示範模式通常依欄位型別產生簡單計畫；明確的相關矩陣需求可直接使用固定分析流程，不會進行完整的模型推理。
 
-後端啟動時會自動讀取專案根目錄的 `.env`，其中設定優先於啟動程序繼承的同名環境變數。要啟用真實 Agent，把 `DEMO_MODE` 改為 `false`，填入 `OPENAI_API_KEY`、`OPENAI_MODEL`，必要時設定 `OPENAI_BASE_URL`，然後**重新啟動後端**。前端會定期重新查詢模式；`GET /api/health` 可檢查後端目前模式與是否已設定模型金鑰。服務須支援工具呼叫與 LangChain 結構化輸出。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
+後端啟動時會自動讀取專案根目錄的 `.env`，其中設定優先於啟動程序繼承的同名環境變數。要啟用真實 Agent，把 `DEMO_MODE` 改為 `false`，再選擇以下模型後端，然後**重新啟動後端**：
+
+- `LLM_BACKEND=openai`（預設）：填入 `OPENAI_API_KEY`、`OPENAI_MODEL`，必要時設定 `OPENAI_BASE_URL`。服務須支援工具呼叫與 LangChain 結構化輸出。
+- `LLM_BACKEND=codex`：使用 [Codex Python SDK](https://learn.chatgpt.com/docs/codex-sdk)，先在啟動後端的同一個使用者環境執行 `codex login`。`CODEX_MODEL` 可留空以使用 Codex 設定的預設模型；`CODEX_TIMEOUT_SECONDS` 預設為 120 秒。Codex 僅負責結構化規劃與文字生成，不會接管分析工具或在不同呼叫間保留 thread。
+
+兩種後端不會自動互相備援。前端會定期重新查詢模式；`GET /api/health` 會回傳目前的 `llm_backend`、`llm_model`、`llm_configured` 與不含認證資訊的 `llm_error`。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
+
+Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Codex 認證目錄，例如將主機的 `~/.codex` 掛載至容器執行使用者的 `~/.codex`。不要把認證檔複製進映像；API 模式則繼續以環境變數提供金鑰。
 
 ## 資料管理與分析對話
 
@@ -111,5 +118,6 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.mul
 - `POST /api/runs/{id}/confirm`：`{"approved": true|false}`。
 - `GET /api/runs/{id}/trace`：依事件ID分頁取得模型、編譯、審核、確認及工具紀錄。
 - `POST /api/runs/{id}/revise`：`{"instructions": "..."}` 建立修訂計畫，亦接受 `needs_clarification` 的補充內容或 `failed` 計畫的重試；重試會保留原失敗紀錄。
+- `GET /api/health`：回傳示範模式、模型後端／模型、模型可用性及多表分析與欄位 AI 建議狀態。
 
 API 文件位於 `http://127.0.0.1:8000/docs`。
