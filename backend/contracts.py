@@ -102,6 +102,8 @@ def semantic_contract(task):
     if not getattr(task, "presentation", None):
         result.pop("presentation", None)
         result.pop("presentation_quote", None)
+    if getattr(task, "group_missing_policy", "exclude") == "exclude":
+        result.pop("group_missing_quote", None)
     result["population_definition"] = "全部來源原始資料列" if not task.population else "套用明列篩選後的原始資料列"
     if task.operation == "event_rate":
         result["denominator_definition"] = "各組各事件的原始有效觀測數；展開前計算，未知事件不當成零"
@@ -111,11 +113,17 @@ def semantic_contract(task):
 def validate_assessment(assessment, draft, request):
     text = "\n".join([request["original"], *request["revisions"]])
     tasks = {task.id: semantic_contract(task) for task in draft.contracts}
+    tasks.update({join.id: join.model_dump() for join in draft.joins})
     for finding in assessment.findings:
         if finding.request_quote not in text:
             raise ContractError("review_evidence", "審核意見需引用真實使用者原文", stage="workflow")
-        fields = tasks.get(finding.contract_id, {}) if finding.contract_id else {"goal": draft.goal, "contracts": draft.contracts, "joins": draft.joins}
-        if finding.field not in fields:
+        fields = tasks.get(finding.contract_id, {}) if finding.contract_id else {
+            "goal": draft.goal, "contracts": draft.contracts, "joins": draft.joins}
+        field = finding.field
+        prefix = f"joins[{finding.contract_id}]." if finding.contract_id else ""
+        if prefix and field.startswith(prefix):
+            field = field.removeprefix(prefix)
+        if field not in fields:
             raise ContractError("review_field", "審核意見引用了此分析沒有使用的欄位或方法", stage="workflow")
         if finding.needs_user_input and (not finding.clarification_question or not re.search(r"[?？]$", finding.clarification_question.strip())):
             raise ContractError("review_question", "需要使用者補充時必須提出簡短具體問題，不能回傳整段審核評語", stage="workflow")
@@ -135,8 +143,6 @@ def validate_contracts(draft: ContractDraft, frames, request, profiles=None):
         raise ContractError("duplicate_id", "需求識別碼不可重複")
     schemas = {name: {col: (name, col) for col in frame.columns} for name, frame in frames.items()}
     for join in draft.joins:
-        if not join.evidence_quote or join.evidence_quote not in user_text + "\n" + metadata_text:
-            raise ContractError("unconfirmed_join", f"請確認 {join.left} 的 {join.left_on} 是否對應 {join.right} 的 {join.right_on}；缺少使用者或已保存欄位說明中的關聯依據")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", join.id) or join.id in schemas:
             raise ContractError("join_id", "關聯表代號重複或無效")
         if join.left not in schemas or join.right not in schemas or len(join.left_on) != len(join.right_on):
@@ -144,11 +150,46 @@ def validate_contracts(draft: ContractDraft, frames, request, profiles=None):
         left, right = schemas[join.left], schemas[join.right]
         if not set(join.left_on) <= left.keys() or not set(join.right_on) <= right.keys():
             raise ContractError("join_keys", "合併引用不存在的關聯欄位")
+        evidence_corpus = user_text + "\n" + metadata_text
+        quote = join.evidence_quote or ""
+        key_names = list(dict.fromkeys(
+            [name.split("::", 1)[-1] for name in [*join.left_on, *join.right_on]]))
+
+        def mentions_key(name, evidence=quote):
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                return bool(re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])",
+                                      evidence, re.IGNORECASE))
+            return name in evidence
+
+        if (not quote or quote not in evidence_corpus
+                or not all(mentions_key(name) for name in key_names)):
+            raise ContractError("unconfirmed_join",
+                f"請確認 {join.left} 的 {join.left_on} 是否對應 {join.right} 的 {join.right_on}；"
+                "關聯依據必須來自使用者或欄位說明，並明確提及左右關聯鍵")
         for left_key, right_key in zip(join.left_on, join.right_on):
             left_source, left_col = left[left_key]
             right_source, right_col = right[right_key]
             if pd.api.types.is_numeric_dtype(frames[left_source][left_col]) != pd.api.types.is_numeric_dtype(frames[right_source][right_col]):
                 raise ContractError("join_types", "關聯鍵型別不相容，請確認欄位意義及型別，不能自動轉換猜測")
+
+        def duplicate_joinable_keys(mapping, keys):
+            locations = [mapping[key] for key in keys]
+            source_names = {source for source, _ in locations}
+            if len(source_names) != 1:
+                return False
+            source = next(iter(source_names))
+            columns = [column for _, column in locations]
+            joinable = frames[source].dropna(subset=columns)
+            return joinable.duplicated(columns).any()
+
+        if duplicate_joinable_keys(right, join.right_on):
+            raise ContractError("join_cardinality",
+                f"{join.right} 的關聯鍵 {join.right_on} 含重複非空值，不符合 {join.cardinality}；"
+                "請先指定去重、彙整或其他關聯規則")
+        if join.cardinality == "one_to_one" and duplicate_joinable_keys(left, join.left_on):
+            raise ContractError("join_cardinality",
+                f"{join.left} 的關聯鍵 {join.left_on} 含重複非空值，不符合 one_to_one；"
+                "請先指定去重、彙整或其他關聯規則")
         shared = {l for l, r in zip(join.left_on, join.right_on) if l == r}
         if (left.keys() & right.keys()) - shared:
             raise ContractError("join_collision", "跨來源合併有同名非鍵欄位，需使用來源限定名稱")
@@ -165,6 +206,8 @@ def validate_contracts(draft: ContractDraft, frames, request, profiles=None):
         measures = getattr(task, "measures", [])
         events = getattr(task, "events", [])
         group_by = getattr(task, "group_by", [])
+        group_missing_policy = getattr(task, "group_missing_policy", "exclude")
+        group_missing_quote = getattr(task, "group_missing_quote", None)
         binning = getattr(task, "binning", None)
         date_column = getattr(task, "date_column", None)
         share_within = getattr(task, "share_within", [])
@@ -208,6 +251,14 @@ def validate_contracts(draft: ContractDraft, frames, request, profiles=None):
             r"圖|表|chart|plot|bar|line|box|pivot", presentation_quote, re.IGNORECASE
         ):
             fail("invented_presentation", "圖型依據沒有明確的呈現要求")
+        if group_missing_policy == "include":
+            if not group_by:
+                fail("group_missing_policy", "沒有分組欄位時不能要求保留未知分組")
+            if (not group_missing_quote or group_missing_quote not in user_text
+                    or not re.search(r"未知|缺失|空值|null|missing", group_missing_quote, re.IGNORECASE)):
+                fail("invented_group_missing", "保留未知分組必須有使用者原文依據")
+        elif group_missing_quote:
+            fail("invented_group_missing", "排除未知分組時不應提供保留未知分組的原文依據")
         if task.operation in ("event_rate", "conditional_distribution") and not events:
             fail("missing_event", "事件分析必須指定事件欄位；分子定義不能只存在於問題文字中")
         if task.operation in ("conditional_distribution", "distribution") and not measures:
@@ -277,7 +328,7 @@ def compile_contracts(draft: ContractDraft, frames, profiles=None):
     compiled = {}
     for task in draft.contracts:
         signature = semantic_contract(task)
-        for field in ("id", "question", "source_quote", "presentation_quote"):
+        for field in ("id", "question", "source_quote", "presentation_quote", "group_missing_quote"):
             signature.pop(field, None)
         key = json.dumps(signature, sort_keys=True, ensure_ascii=False)
         if key in compiled:
@@ -288,6 +339,7 @@ def compile_contracts(draft: ContractDraft, frames, profiles=None):
         measures = getattr(task, "measures", [])
         events = getattr(task, "events", [])
         group_by = getattr(task, "group_by", [])
+        group_missing_policy = getattr(task, "group_missing_policy", "exclude")
         binning = getattr(task, "binning", None)
         date_column = getattr(task, "date_column", None)
         date_grain = getattr(task, "date_grain", None)
@@ -306,7 +358,9 @@ def compile_contracts(draft: ContractDraft, frames, profiles=None):
                                      and task.denominator == "population_rows" else []))
         if task.missing_policy == "error":
             no_null = list(dict.fromkeys(
-                no_null + measures + events + group_by + ([date_column] if date_column else [])))
+                no_null + measures + events
+                + ([] if group_missing_policy == "include" else group_by)
+                + ([date_column] if date_column else [])))
         if numeric or no_null or events:
             source = add("check_data", source, {"numeric": numeric, "binary": events,
                                                 "no_null": no_null},
@@ -319,8 +373,10 @@ def compile_contracts(draft: ContractDraft, frames, profiles=None):
                                                   "output": date_group},
                          "依明確時間粒度建立期間，不補造缺少的期間")
             group = [date_group if name == date_column else name for name in group]
-        if date_group and date_group not in group:
-            group.insert(0, date_group)
+        if date_group:
+            # Time is always the X axis; remaining dimensions become series/facets regardless
+            # of the order used by the extracted contract.
+            group = [date_group, *[name for name in group if name != date_group]]
         if binning:
             bucket = fresh("bucket")
             source = add("numeric_bucket", source, {**binning.model_dump(), "output": bucket},
@@ -330,8 +386,8 @@ def compile_contracts(draft: ContractDraft, frames, profiles=None):
                 group.append(bucket)
         if len(group) > 2:
             raise ContractError("capacity", "圖表至多支援兩個分組維度，請分拆需求", stage="presentation")
-        # SQL null keys do not match; the population policy excludes unknown group labels explicitly.
-        if group:
+        # SQL null keys do not match. Unknown group labels are retained only with explicit evidence.
+        if group and group_missing_policy == "exclude":
             source = add("drop_null", source, {"columns": group}, "排除未知分組，分子與分母使用相同母體")
         chart = {"title": task.question, "requirement_ids": [task.id]}
         if task.operation == "event_rate":

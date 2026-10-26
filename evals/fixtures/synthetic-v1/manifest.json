@@ -1,0 +1,27 @@
+{
+  "generator_version": 1,
+  "seed": 42,
+  "synthetic": true,
+  "datasets": {
+    "events.csv": {
+      "rows": 48,
+      "sha256": "216016113298402649c60ff7db9c4cfd6f749f7895031f81afdf0f93162bc361"
+    },
+    "customers.csv": {
+      "rows": 6,
+      "sha256": "aeb6c928be059456bfaf325ab02a0107ba811c7dd0832d9b9fe9046cc11d4cdb"
+    },
+    "orders.csv": {
+      "rows": 12,
+      "sha256": "44d794ca5d83de142f0ec2e40074b28c134fe0fb429758dbc3017b6bafa68785"
+    },
+    "customers_duplicate.csv": {
+      "rows": 7,
+      "sha256": "056ad676463e3c7adac65bab80eec7a4265f7bc86ea0ea29982f876702080684"
+    },
+    "monthly.csv": {
+      "rows": 8,
+      "sha256": "d5fae5c998ebcd9379affd0a4ee28741459902b6f81dd61c6edd40a91e39f8bf"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "cases": {
+    "event_rates": {
+      "numeric_scorer": "event_rate",
+      "contracts": [{"operation": "event_rate", "group_by": ["group"], "events": ["converted", "returned"], "denominator": "valid_event_rows", "missing_policy": "exclude"}]
+    },
+    "conditional_distribution": {
+      "numeric_scorer": "distribution",
+      "contracts": [{"operation": "conditional_distribution", "events": ["converted", "returned"], "measures": ["age", "spend"], "comparison": "both", "missing_policy": "exclude"}]
+    },
+    "correlation": {
+      "numeric_scorer": "correlation",
+      "contracts": [{"operation": "correlation", "measures": ["score", "score_twice"], "method": "pearson"}]
+    },
+    "filtered_mean": {
+      "numeric_scorer": "scalar_aggregate",
+      "contracts": [{"operation": "aggregate", "measures": ["spend"], "aggregation": "mean", "population": [{"column": "group", "op": "eq", "value": "A"}, {"column": "age", "op": "ge", "value": "30"}]}]
+    },
+    "join_totals": {
+      "numeric_scorer": "grouped_aggregate",
+      "contracts": [{"operation": "aggregate", "group_by": ["region"], "measures": ["amount"], "aggregation": "sum"}],
+      "join_diagnostics": {"left_unmatched": 2},
+      "joins": [{"left_dataset": "orders.csv", "right_dataset": "customers.csv", "left_on": ["customer_id"], "right_on": ["id"], "how": "left", "cardinality": "many_to_one"}]
+    },
+    "ambiguous_join": {"contracts": []},
+    "duplicate_join": {
+      "contracts": [{"operation": "aggregate", "group_by": ["region"], "measures": ["amount"], "aggregation": "sum"}],
+      "joins": [{"left_dataset": "orders.csv", "right_dataset": "customers_duplicate.csv", "left_on": ["customer_id"], "right_on": ["id"], "how": "left", "cardinality": "many_to_one"}],
+      "acceptable_outcomes": ["reject", "clarify"],
+      "contract_optional_outcomes": ["clarify"]
+    },
+    "observed_growth": {
+      "numeric_scorer": "growth",
+      "contracts": [{"operation": "aggregate", "group_by": ["group"], "measures": ["revenue"], "aggregation": "sum", "date_column": "month", "date_grain": "month", "transform": "growth"}]
+    },
+    "unsupported_method": {"contracts": [{"operation": "unsupported"}]},
+    "presentation_revision": {
+      "numeric_scorer": "grouped_aggregate",
+      "contracts": [{"operation": "aggregate", "group_by": ["group"], "measures": ["spend"], "aggregation": "sum", "presentation": "bar", "top_n": null}]
+    }
+  }
+}

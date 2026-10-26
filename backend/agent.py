@@ -759,6 +759,8 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
         scope = (
             "所有計算步驟已完成；本次檢查最終輸出是否回答原問題，尚未繪圖或匯出。"
             "對照 outputs 摘要與已執行步驟，核對需求覆蓋、分組、篩選、分子分母、缺值政策及圖型。"
+            "result_limitations 是工具執行紀錄中將隨最終結果交付使用者的限制與診斷；"
+            "例如 join 的未匹配列數已在 result_limitations 時，視為已回報，不要求另建圖表或重複計算。"
             "多個 0/1 事件比例的分母應來自原始每組資料列，而非 melt 後重複列數。"
             "缺少必要結果、最終分母錯誤、需求未涵蓋或必要證據不足時 approved=false，"
             "明確指出問題；通過時 approved=true。"
@@ -995,8 +997,11 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
                 update_run(state["run_id"], execution_report=report)
 
         def review_final(summary, previous):
+            result_limitations = list(dict.fromkeys(
+                note for item in previous for note in (item.get("summary") or {}).get("limitations", [])))
             return _review_workflow(state, plan.workflow, stage="after_workflow",
-                                    outputs=summary, previous=previous)
+                                    outputs=summary, result_limitations=result_limitations,
+                                    previous=previous)
 
         charts, limitations, execution_report = execute_workflow(
             frame, plan.workflow, review_step, progress, final_review=review_final,

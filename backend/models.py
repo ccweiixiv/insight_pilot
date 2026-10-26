@@ -56,6 +56,8 @@ class AnalyticalContract(BaseModel):
 class AggregateContract(AnalyticalContract):
     operation: Literal["aggregate"]
     group_by: list[str] = Field(default_factory=list, max_length=2)
+    group_missing_policy: Literal["exclude", "include"] = "exclude"
+    group_missing_quote: str | None = None
     measures: list[str] = Field(default_factory=list, max_length=30)
     aggregation: Literal["count", "sum", "mean", "median", "min", "max", "nunique"] = "mean"
     binning: NumericBinning | None = None
@@ -73,6 +75,8 @@ class EventRateContract(AnalyticalContract):
     operation: Literal["event_rate"]
     events: list[str] = Field(default_factory=list, max_length=30)
     group_by: list[str] = Field(default_factory=list, max_length=2)
+    group_missing_policy: Literal["exclude", "include"] = "exclude"
+    group_missing_quote: str | None = None
     denominator: Literal["valid_event_rows", "population_rows"] = "valid_event_rows"
     binning: NumericBinning | None = None
     date_column: str | None = None
@@ -85,6 +89,8 @@ class DistributionContract(AnalyticalContract):
     operation: Literal["distribution"]
     measures: list[str] = Field(default_factory=list, max_length=30)
     group_by: list[str] = Field(default_factory=list, max_length=2)
+    group_missing_policy: Literal["exclude", "include"] = "exclude"
+    group_missing_quote: str | None = None
     binning: NumericBinning | None = None
     date_column: str | None = None
     date_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
@@ -97,6 +103,8 @@ class ConditionalDistributionContract(AnalyticalContract):
     events: list[str] = Field(default_factory=list, max_length=30)
     measures: list[str] = Field(default_factory=list, max_length=30)
     group_by: list[str] = Field(default_factory=list, max_length=2)
+    group_missing_policy: Literal["exclude", "include"] = "exclude"
+    group_missing_quote: str | None = None
     comparison: Literal["both", "positive"] = "both"
     binning: NumericBinning | None = None
     date_column: str | None = None
@@ -110,6 +118,8 @@ class RelationshipContract(AnalyticalContract):
     measures: list[str] = Field(default_factory=list, max_length=30)
     events: list[str] = Field(default_factory=list, max_length=30)
     group_by: list[str] = Field(default_factory=list, max_length=1)
+    group_missing_policy: Literal["exclude", "include"] = "exclude"
+    group_missing_quote: str | None = None
     presentation: Literal["scatter"] | None = None
     presentation_quote: str | None = None
 

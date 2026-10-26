@@ -4,19 +4,17 @@ from backend.contracts import (
     compile_contracts,
     constrained_draft_schema,
     contract_intent,
-    presentation_options,
     request_context,
-    revise_presentation,
     semantic_contract,
     validate_assessment,
     validate_contracts,
 )
 from backend.models import (
+    AgentReview,
     AnalysisPlan,
     ContractAssessment,
     PlanningAttempt,
     PlanningIssue,
-    PresentationRevision,
 )
 from backend.planning import data_summary
 from backend.semantics import validate_semantics
@@ -36,6 +34,8 @@ CONTRACT_RULES = (
     "開放探索可用selection_mode=representative，挑選少數有資訊的分析並說明範圍；明確完整需求用all。"
     "source_quote 必須逐字引用原問題或修改內容中支持此需求的片段。"
     "events 是各自獨立的0/1結果欄位；measures 是被比較的數值特徵；group_by 是分層維度。"
+    "group_missing_policy=exclude 預設排除分組欄缺值；只有原文明確要求保留未知或缺失分組時，"
+    "才用include並以group_missing_quote逐字引用該要求。這與數值欄missing_policy分開。"
     "事件可重疊；各事件=1 不可放進共同 population 形成 AND，除非原文明確要求交集母體。"
     "event_rate 分母是各事件的原始有效觀測數，不能使用展開後列數。"
     "conditional_distribution 比較各事件狀態下數值特徵的分布，comparison=both 是正例對負例；"
@@ -50,12 +50,16 @@ CONTRACT_RULES = (
     "presentation 只記錄使用者明確圖型要求，presentation_quote 必須有原文依據；其餘填null。"
     "只支援列出的通用 operation；必要的預測、回歸或其他方法請用 unsupported，如實保留需求。"
     "不同資料來源不按列位置對齊；來源限定欄名不可省略。跨表關聯透過 joins 明列來源、"
-    "左右鍵、left/inner、一對一/多對一與業務證據；evidence_quote逐字引用使用者或已保存欄位說明的關聯依據，不能用相似樣本作為關聯證據。無法確認關聯或分析定義時回傳具體clarification，"
+    "左右鍵、left/inner、一對一/多對一與業務證據；evidence_quote逐字引用使用者或已保存欄位說明中"
+    "明確提及左右鍵的關聯依據，唯一性說明本身不等於鍵對應證據，不能用相似樣本作為關聯證據。"
+    "data欄位的non_null_unique與duplicate_non_null_count用於核對一對一／多對一基數。"
+    "join執行紀錄會自動回報左右未匹配列數，不要為『回報未匹配筆數』另建重複的分析契約。"
+    "無法確認關聯或分析定義時只回傳具體clarification，不同時填contracts或joins。"
     "不猜測。多表各自彙總可以不合併。分析契約不可重複拆出相同證據需求。"
 )
 
 
-def prepare(state, structured_call, review_workflow, history):
+def prepare(state, structured_call, _review_workflow, history):
     request = request_context(state["prompt"])
 
     def load():
@@ -106,6 +110,9 @@ def prepare(state, structured_call, review_workflow, history):
                         "每項finding引用真實request_quote、contract_id與實際field；不能批評此操作沒有使用的其他方法。"
                         "population=[]已明確表示全部來源原始列；valid_event_rows已明確表示每組每事件的原始有效觀測數。"
                         "未指定的合理分析方法、可選延伸、數值分箱、額外整體指標不是必要需求。"
+                        "missing_policy只控制分析欄位，group_missing_policy另行控制未知分組；"
+                        "group_missing_policy=include且有原文依據時，不得批評它未排除未知分組。"
+                        "join執行紀錄會自動回報未匹配列數，不要求額外契約重算。"
                         "合併相同計算與圖表由編譯器處理，不是需求階段必須交付的工具接線。"
                         "檢查比較雙方、明確母體條件、事件、指標與分組有無遺漏或捏造。"
                         "需要使用者提供無法推定的業務定義時needs_user_input=true，並給一個以問號結尾的具體短問題；"
@@ -137,34 +144,18 @@ def prepare(state, structured_call, review_workflow, history):
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
                 trace.update(workflow=workflow.model_dump(), schemas=schemas)
-            review = review_workflow(dict(state, intent=intent.model_dump()), workflow,
-                                     stage="before_confirmation", request=request, data=summaries)
-            if not review.approved and review.target == "presentation":
-                stage = "presentation"
-                revision = structured_call(PresentationRevision,
-                    "只修正呈現方式，不改變分析需求、來源、數值欄位與計算。依 allowed_chart_types 選圖型，"
-                    "可修改標題；不得新增輸出。座標由結果表角色綁定，不由模型填寫。",
-                    {"request": request, "options": presentation_options(workflow, draft),
-                     "outputs": [chart.model_dump() for chart in workflow.outputs], "feedback": review.reason},
-                    "llm_presentation_repair")
-                workflow = revise_presentation(workflow, draft, revision)
-                validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
-                schemas = validate_semantics(workflow, frames, profiles)
-                event("presentation_repair", "completed", {"choices": revision.model_dump()})
-                review = review_workflow(dict(state, intent=intent.model_dump()), workflow,
-                                         stage="before_confirmation", request=request, data=summaries)
-            if not review.approved:
-                if review.target == "clarification":
-                    question = review.clarification_question
-                    if not question or not question.strip().endswith(("?", "？")):
-                        raise ContractError("review_question", "計畫審核要求補充但沒有具體問題；請檢查審核紀錄", stage="workflow")
-                    persist()
-                    return {"intent": intent.model_dump(), "clarification": question,
-                            "attempts": attempts, "contract_attempts": contract_attempts, "request_context": request}
-                # Compiler owns wiring; only a statistical-definition error returns to intent extraction.
-                raise ContractError("plan_contract_mismatch", review.reason, stage=review.target,
-                                    requirement_id=review.requirement_id)
-            load()  # No approval of a plan based on sources changed during model calls.
+            load()  # Do not approve a plan based on sources changed during validation.
+            # Compiler v1 owns workflow wiring. Once contract, structure, lineage and semantic
+            # validation pass, another model must not veto those deterministic guarantees.
+            review = AgentReview(
+                approved=True,
+                reason="compiler v1 已通過契約、結構、型別、來源血緣與資源檢查",
+                target="workflow",
+            )
+            event("compiler_validation", "approved", {
+                "compiler_version": 1,
+                "checks": ["contract", "workflow", "semantics", "lineage", "resources"],
+            })
             attempts.append(PlanningAttempt(number=len(attempts) + 1, workflow=workflow.model_dump(),
                                            diagnostics={"compiler_version": 1}).model_dump())
             plan = AnalysisPlan(goal=intent.goal, intent=intent, compiler_version=1,
@@ -182,7 +173,8 @@ def prepare(state, structured_call, review_workflow, history):
                 "code": "invalid_contract" if stage == "intent" else "compiler_error",
                 "stage": stage, "message": str(exc), "requirement_id": None}
             feedback = [issue]
-            clarify_codes = {"capacity", "presentation_method", "presentation_shape", "unconfirmed_join"}
+            clarify_codes = {"capacity", "presentation_method", "presentation_shape",
+                             "unconfirmed_join", "join_cardinality"}
             retry = issue["stage"] == "intent" and issue["code"] not in ({"missing_tool", "unsupported_method"} | clarify_codes) and number < MAX_INTENT_ATTEMPTS
             event("routing", "needs_clarification" if issue["code"] in clarify_codes else "retry" if retry else "stopped", issue)
             if not contract_attempts or contract_attempts[-1].get("number") != number:

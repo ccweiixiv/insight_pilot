@@ -17,6 +17,7 @@ from backend.contracts import (
     contract_intent,
     request_context,
     semantic_contract,
+    validate_assessment,
     validate_contracts,
 )
 from backend.models import (
@@ -24,7 +25,6 @@ from backend.models import (
     ContractAssessment,
     ContractDraft,
     FilterSpec,
-    PresentationRevision,
     ToolWorkflow,
 )
 from backend.semantics import validate_semantics
@@ -176,12 +176,11 @@ def test_melt_cannot_silently_discard_aggregated_grain():
 
 
 class ContractModel:
-    def __init__(self, drafts, contract_reviews=None, plan_reviews=None, presentations=None):
+    def __init__(self, drafts, contract_reviews=None, plan_reviews=None):
         self.drafts = list(drafts)
         self.contract_reviews = list(contract_reviews or [])
         self.plan_reviews = list(plan_reviews or [])
         self.calls = []
-        self.presentations = list(presentations or [])
 
     def with_structured_output(self, schema, **kwargs):
         def invoke(messages):
@@ -190,8 +189,6 @@ class ContractModel:
             if issubclass(schema, ContractDraft):
                 response = self.drafts.pop(0)
                 response = response(payload) if callable(response) else response
-            elif schema is PresentationRevision:
-                response = self.presentations.pop(0)
             elif schema is ContractAssessment:
                 response = self.contract_reviews.pop(0) if self.contract_reviews else ContractAssessment()
             else:
@@ -272,19 +269,23 @@ def test_intent_errors_reextract_contract_instead_of_rewriting_dag(contract_api,
     assert len(planned["planning_report"]["contract_attempts"]) == 2
 
 
-def test_semantic_review_routes_back_to_contract_and_preserves_original_request(contract_api, monkeypatch):
+def test_compiler_validation_is_not_vetoed_by_plan_reviewer(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
-    good = draft_for(frame, ["event_a", "event_b"], ["x", "y"], groups=["cohort"])
-    model = ContractModel([good, good], plan_reviews=[AgentReview(
+    draft = draft_for(frame, ["event_a", "event_b"], ["x", "y"], groups=["cohort"])
+    model = ContractModel([draft], plan_reviews=[AgentReview(
         approved=False, reason="比較雙方定義須回到需求檢查", target="intent", requirement_id="contrast")])
     monkeypatch.setattr(agent, "_model", lambda: model)
     run = client.post("/api/runs", json={"session_id": session["id"], "text": "比較事件與條件"}).json()
     planned = wait_status(client, run["id"], "awaiting_confirmation")
     assert planned["status"] == "awaiting_confirmation", planned.get("error")
-    contracts = [payload for schema, payload in model.calls if schema == "ContractDraft"]
-    assert contracts[1]["request"]["original"] == "比較事件與條件"
-    assert contracts[1]["feedback"][0]["code"] == "plan_contract_mismatch"
+    assert sum(schema == "ContractDraft" for schema, _ in model.calls) == 1
+    assert not any(schema == "AgentReview" for schema, _ in model.calls)
+    assert planned["plan"]["workflow_review"]["approved"] is True
+    assert "compiler v1" in planned["plan"]["workflow_review"]["reason"]
+    trace = client.get(f"/api/runs/{run['id']}/trace?limit=200").json()["items"]
+    assert any(item["stage"] == "compiler_validation" and item["status"] == "approved"
+               for item in trace)
 
 
 def test_clarification_is_persisted_and_no_tools_run(contract_api, monkeypatch):
@@ -316,35 +317,38 @@ def test_approved_workflow_cannot_silently_diverge_from_contract(contract_api, m
         agent.execute_node(state)
 
 
-def test_presentation_retry_preserves_contract_and_calculations(contract_api, monkeypatch):
+def test_explicit_presentation_is_compiled_without_model_repair(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
-    draft = draft_for(frame, ["event_a"], ["x"], groups=["cohort"])
-    model = ContractModel([draft], plan_reviews=[AgentReview(approved=False, reason="請改為交叉表", target="presentation")],
-        presentations=[PresentationRevision(choices=[{"output_index": 0, "chart_type": "pivot"}])])
+    prompt = "比較事件與條件，事件率使用交叉表"
+    draft = draft_for(frame, ["event_a"], ["x"], quote=prompt, groups=["cohort"])
+    draft.contracts[0].presentation = "pivot"
+    draft.contracts[0].presentation_quote = "事件率使用交叉表"
+    model = ContractModel([draft])
     monkeypatch.setattr(agent, "_model", lambda: model)
-    run = client.post("/api/runs", json={"session_id": session["id"], "text": "比較事件與條件"}).json()
+    run = client.post("/api/runs", json={"session_id": session["id"], "text": prompt}).json()
     planned = wait_status(client, run["id"], "awaiting_confirmation")
     assert planned["status"] == "awaiting_confirmation", planned.get("error")
     assert sum(schema == "ContractDraft" for schema, _ in model.calls) == 1
-    assert sum(schema == "PresentationRevision" for schema, _ in model.calls) == 1
+    assert not any(schema == "AgentReview" for schema, _ in model.calls)
     assert planned["plan"]["workflow"]["outputs"][0]["chart_type"] == "pivot"
     assert client.post(f"/api/runs/{run['id']}/confirm", json={"approved": True}).status_code == 202
     completed = wait_status(client, run["id"], "completed")
     assert completed["status"] == "completed", completed.get("error")
 
 
-def test_compiler_review_error_does_not_reextract_correct_intent(contract_api, monkeypatch):
+def test_model_workflow_rejection_cannot_override_compiler(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     model = ContractModel([draft_for(frame, ["event_a"], ["x"])], plan_reviews=[
         AgentReview(approved=False, reason="計算接線有具體錯誤", target="workflow")])
     monkeypatch.setattr(agent, "_model", lambda: model)
     run = client.post("/api/runs", json={"session_id": session["id"], "text": "比較事件與條件"}).json()
-    failed = wait_status(client, run["id"], "failed")
-    assert failed["status"] == "failed"
+    planned = wait_status(client, run["id"], "awaiting_confirmation")
+    assert planned["status"] == "awaiting_confirmation", planned.get("error")
     assert sum(schema == "ContractDraft" for schema, _ in model.calls) == 1
-    assert failed["planning_report"]["attempts"][0]["issues"][0]["stage"] == "workflow"
+    assert not any(schema == "AgentReview" for schema, _ in model.calls)
+    assert planned["planning_report"]["attempts"][0]["diagnostics"] == {"compiler_version": 1}
 
 
 def test_multi_source_contract_compiles_real_join_and_keeps_null_keys_unmatched(contract_api, monkeypatch):
@@ -370,6 +374,41 @@ def test_multi_source_contract_compiles_real_join_and_keeps_null_keys_unmatched(
     rows = completed["result"]["charts"][0]["table"]
     assert {row[f"{right}::region"]: row["metric_value"] for row in rows} == {"North": 30, "South": 40}
     assert any("左表未匹配 1 列" in note for note in completed["result"]["limitations"])
+
+
+def test_multi_source_contract_can_preserve_unknown_group_and_report_unmatched(contract_api, monkeypatch):
+    client, _, _ = contract_api
+    orders = client.post("/api/datasets", files={"file": (
+        "orders.csv", b"customer_id,amount\nC1,10\nC99,20\n,30\n", "text/csv")}).json()
+    customers = client.post("/api/datasets", files={"file": (
+        "customers.csv", b"id,region\nC1,North\n,ShouldNotMatch\n", "text/csv")}).json()
+    session = client.post("/api/sessions", json={"dataset_ids": [orders["id"], customers["id"]]}).json()
+    left, right = f"data_{orders['id']}", f"data_{customers['id']}"
+    prompt = "orders.customer_id對應customers.id，以多對一左合併按region加總amount，保留未知地區並回報未匹配訂單數。"
+    draft = ContractDraft(goal=prompt, joins=[{
+        "id": "join_1", "left": left, "right": right,
+        "left_on": [f"{left}::customer_id"], "right_on": [f"{right}::id"],
+        "evidence": "使用者確認 customer_id 對應 id", "evidence_quote": "customer_id對應customers.id"}],
+        contracts=[{"id": "revenue", "question": "各地區金額", "source": "join_1",
+            "source_quote": prompt, "operation": "aggregate", "group_by": [f"{right}::region"],
+            "measures": [f"{left}::amount"], "aggregation": "sum",
+            "group_missing_policy": "include", "group_missing_quote": "保留未知地區"}])
+    model = ContractModel([draft])
+    monkeypatch.setattr(agent, "_model", lambda: model)
+    run = client.post("/api/runs", json={"session_id": session["id"], "text": prompt}).json()
+    planned = wait_status(client, run["id"], "awaiting_confirmation")
+    assert planned["status"] == "awaiting_confirmation", planned.get("error")
+    assert not any(step["tool"] == "drop_null" for step in planned["plan"]["workflow"]["steps"])
+    output = planned["plan"]["workflow"]["outputs"][0]
+    client.post(f"/api/runs/{run['id']}/confirm", json={"approved": True})
+    completed = wait_status(client, run["id"], "completed")
+    assert completed["status"] == "completed", completed.get("error")
+    rows = completed["result"]["charts"][0]["table"]
+    totals = {row[output["x"]]: row[output["y"]] for row in rows}
+    assert totals["North"] == 10 and totals[None] == 50
+    assert any("左表未匹配 2 列" in note for note in completed["result"]["limitations"])
+    final_review = [payload for schema, payload in model.calls if schema == "AgentReview"][-1]
+    assert any("左表未匹配 2 列" in note for note in final_review["result_limitations"])
 
 
 def test_original_and_revision_instructions_remain_structured():
@@ -427,6 +466,15 @@ def test_growth_and_share_keep_statistical_definitions():
     growth = tables[plan.outputs[0].source][plan.outputs[0].y].tolist()
     assert pd.isna(growth[0]) and growth[1:] == [100, 50]
     assert tables[plan.outputs[1].source][plan.outputs[1].y].tolist() == pytest.approx([100 / 6, 100 / 3, 50])
+
+    grouped_frame = pd.DataFrame({
+        "date": pd.to_datetime(["2025-01-01", "2025-03-01", "2025-01-01", "2025-03-01"]),
+        "group": ["A", "A", "B", "B"], "revenue": [10., 20., 20., 10.]})
+    grouped_task = dict(task, id="grouped", group_by=["group", "date"])
+    grouped_plan, _, _ = compute(ContractDraft(goal="每月成長與占比", contracts=[grouped_task]),
+                                  {"source": grouped_frame})
+    assert grouped_plan.outputs[0].x == "period"
+    assert grouped_plan.outputs[0].series == "group"
 
 
 def test_numeric_bucket_rates_use_each_original_observation_once():
@@ -558,6 +606,57 @@ def test_unconfirmed_join_requires_user_definition_instead_of_guessing():
     assert error.value.code == "unconfirmed_join"
 
 
+def test_join_evidence_must_name_both_keys_and_cardinality_is_checked_before_execution():
+    frames = {"left": pd.DataFrame({"customer_id": [1, 2], "amount": [10, 20]}),
+              "right": pd.DataFrame({"id": [1, 1], "region": ["N", "S"]})}
+    task = {"id": "r", "question": "加總", "source_quote": "加總", "source": "join_1",
+            "operation": "aggregate", "measures": ["amount"], "aggregation": "sum"}
+    weak = ContractDraft(goal="加總", joins=[{"id": "join_1", "left": "left", "right": "right",
+        "left_on": ["customer_id"], "right_on": ["id"], "evidence": "右表唯一",
+        "evidence_quote": "id唯一"}], contracts=[task])
+    with pytest.raises(ContractError) as error:
+        validate_contracts(weak, frames, request_context("加總；id唯一"))
+    assert error.value.code == "unconfirmed_join"
+
+    weak.joins[0].evidence_quote = "customer_id對應id"
+    with pytest.raises(ContractError) as error:
+        validate_contracts(weak, frames, request_context("加總；customer_id對應id"))
+    assert error.value.code == "join_cardinality"
+
+
+def test_join_findings_are_valid_review_targets():
+    draft = ContractDraft(goal="customer_id對應id", joins=[{
+        "id": "join_1", "left": "left", "right": "right", "left_on": ["customer_id"],
+        "right_on": ["id"], "evidence": "明確關聯", "evidence_quote": "customer_id對應id"}],
+        contracts=[{"id": "r", "question": "加總", "source_quote": "customer_id對應id",
+                    "source": "join_1", "operation": "aggregate", "measures": ["amount"],
+                    "aggregation": "sum"}])
+    assessment = ContractAssessment(findings=[{
+        "code": "contradictory_definition", "contract_id": "join_1", "field": "cardinality",
+        "request_quote": "customer_id對應id", "message": "右側鍵不唯一",
+        "needs_user_input": True, "clarification_question": "右側重複鍵應如何處理？"}])
+    validate_assessment(assessment, draft, request_context("customer_id對應id"))
+
+
+def test_explicit_unknown_group_is_preserved_without_inventing_a_label():
+    frame = pd.DataFrame({"region": ["北部", None], "amount": [100, 200]})
+    draft = ContractDraft(goal="保留未知地區", contracts=[{
+        "id": "r", "question": "各地區金額", "source_quote": "保留未知地區", "source": "source",
+        "operation": "aggregate", "group_by": ["region"], "measures": ["amount"],
+        "aggregation": "sum", "group_missing_policy": "include",
+        "group_missing_quote": "保留未知地區"}])
+    plan, tables, _ = compute(draft, {"source": frame})
+    result = tables[plan.outputs[0].source]
+    unknown = result[result.region.isna()].iloc[0]
+    assert unknown[plan.outputs[0].y] == 200
+    assert not any(step.tool == "drop_null" for step in plan.steps)
+
+    draft.contracts[0].group_missing_quote = "模型自行保留未知"
+    with pytest.raises(ContractError) as error:
+        validate_contracts(draft, {"source": frame}, request_context("保留未知地區"))
+    assert error.value.code == "invented_group_missing"
+
+
 def test_trace_is_bounded_redacted_and_keeps_partial_failure():
     from backend.tracing import span
     with run_context("test-redaction"):
@@ -584,7 +683,7 @@ def test_unconditional_distribution_and_scatter_keep_existing_capabilities():
     assert plan.outputs[1].chart_type == "scatter" and len(tables[plan.outputs[1].source]) == 4
 
 
-def test_plan_review_clarification_requires_an_actual_question(contract_api, monkeypatch):
+def test_plan_reviewer_cannot_invent_clarification_after_validation(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a"], ["x"])
@@ -592,9 +691,9 @@ def test_plan_review_clarification_requires_an_actual_question(contract_api, mon
         reason="長篇方法偏好不是使用者需要回答的問題")])
     monkeypatch.setattr(agent, "_model", lambda: model)
     run = client.post("/api/runs", json={"session_id": session["id"], "text": "比較事件與條件"}).json()
-    failed = wait_status(client, run["id"], "failed")
-    assert failed["status"] == "failed"
-    assert failed["planning_report"]["attempts"][0]["issues"][0]["code"] == "review_question"
+    planned = wait_status(client, run["id"], "awaiting_confirmation")
+    assert planned["status"] == "awaiting_confirmation", planned.get("error")
+    assert not any(schema == "AgentReview" for schema, _ in model.calls)
 
 
 def test_pooled_correlation_of_melted_indicators_is_rejected():

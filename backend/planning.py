@@ -61,6 +61,9 @@ def data_summary(frame: pd.DataFrame, profile: DatasetProfile) -> dict[str, Any]
     for column in profile.columns:
         entry = column.model_dump()
         values = frame[column.name].dropna()
+        entry["non_null_count"] = len(values)
+        entry["non_null_unique"] = bool(not values.duplicated().any())
+        entry["duplicate_non_null_count"] = len(values) - values.nunique()
         if not values.empty and column.dtype == "number":
             finite = values.replace([float("inf"), float("-inf")], float("nan")).dropna()
             if not finite.empty:

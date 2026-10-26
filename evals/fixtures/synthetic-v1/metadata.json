@@ -1,0 +1,99 @@
+{
+  "events.csv": {
+    "description": "純合成資料；每列一位不同的人，事件可重疊。空白為未知，非零事件。",
+    "columns": {
+      "person_id": {
+        "role": "identifier",
+        "description": "人員識別碼"
+      },
+      "group": {
+        "role": "category",
+        "description": "群組"
+      },
+      "converted": {
+        "role": "measure",
+        "codes": "1=已轉換；0=未轉換；空白=未知"
+      },
+      "returned": {
+        "role": "measure",
+        "codes": "1=有退貨；0=無退貨；空白=未知"
+      },
+      "age": {
+        "role": "measure",
+        "unit": "年"
+      },
+      "spend": {
+        "role": "measure",
+        "unit": "TWD"
+      },
+      "score": {
+        "role": "measure",
+        "unit": "分"
+      },
+      "score_twice": {
+        "role": "measure",
+        "unit": "分"
+      },
+      "constant": {
+        "role": "measure",
+        "description": "固定為7"
+      },
+      "all_missing": {
+        "role": "measure",
+        "description": "全部未知，預期數值型別"
+      }
+    }
+  },
+  "customers.csv": {
+    "description": "合成客戶資料。非空id唯一。",
+    "columns": {
+      "id": {
+        "role": "identifier"
+      },
+      "region": {
+        "role": "category"
+      }
+    }
+  },
+  "orders.csv": {
+    "description": "合成訂單；每列一張訂單，amount是該訂單金額。",
+    "columns": {
+      "order_id": {
+        "role": "identifier"
+      },
+      "customer_id": {
+        "role": "identifier"
+      },
+      "amount": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  },
+  "customers_duplicate.csv": {
+    "description": "故意包含重複客戶鍵的錯誤資料。",
+    "columns": {
+      "id": {
+        "role": "identifier"
+      },
+      "region": {
+        "role": "category"
+      }
+    }
+  },
+  "monthly.csv": {
+    "description": "合成月營收；每列一個群組的已觀測月份，二月未觀測。",
+    "columns": {
+      "month": {
+        "dtype": "date"
+      },
+      "group": {
+        "role": "category"
+      },
+      "revenue": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  }
+}

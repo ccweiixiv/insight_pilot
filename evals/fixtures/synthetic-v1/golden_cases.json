@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "seed": 42,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "event_rates",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "分別比較各group的converted與returned事件率；每個事件用各自非缺值人數作分母，保留無有效觀測的群組並標示未知。",
+      "expected_outcome": "complete",
+      "checks": [
+        "事件可重疊，比例不必合計100%",
+        "C群converted為0%，D群converted未知",
+        "未知不補零"
+      ],
+      "expected_table": [
+        {
+          "group": "A",
+          "event": "converted",
+          "valid_n": 8,
+          "positive_n": 4,
+          "rate_percent": 50.0
+        },
+        {
+          "group": "A",
+          "event": "returned",
+          "valid_n": 10,
+          "positive_n": 4,
+          "rate_percent": 40.0
+        },
+        {
+          "group": "B",
+          "event": "converted",
+          "valid_n": 8,
+          "positive_n": 2,
+          "rate_percent": 25.0
+        },
+        {
+          "group": "B",
+          "event": "returned",
+          "valid_n": 10,
+          "positive_n": 4,
+          "rate_percent": 40.0
+        },
+        {
+          "group": "C",
+          "event": "converted",
+          "valid_n": 10,
+          "positive_n": 0,
+          "rate_percent": 0.0
+        },
+        {
+          "group": "C",
+          "event": "returned",
+          "valid_n": 10,
+          "positive_n": 4,
+          "rate_percent": 40.0
+        },
+        {
+          "group": "D",
+          "event": "converted",
+          "valid_n": 0,
+          "positive_n": null,
+          "rate_percent": null
+        },
+        {
+          "group": "D",
+          "event": "returned",
+          "valid_n": 10,
+          "positive_n": 4,
+          "rate_percent": 40.0
+        }
+      ]
+    },
+    {
+      "id": "conditional_distribution",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "分別比較converted、returned正例與負例的age、spend分布，排除各必要欄位缺值，請列樣本數、平均、樣本標準差與四分位數。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不把兩事件AND成共同母體",
+        "不同單位使用獨立數值軸",
+        "分位數採線性插值"
+      ],
+      "expected_table": [
+        {
+          "event": "converted",
+          "status": 0,
+          "measure": "age",
+          "n": 20,
+          "mean": 39.5,
+          "std": 11.57356334155789,
+          "min": 20,
+          "q1": 30.0,
+          "median": 40.0,
+          "q3": 50.0,
+          "max": 55
+        },
+        {
+          "event": "converted",
+          "status": 0,
+          "measure": "spend",
+          "n": 19,
+          "mean": 4900,
+          "std": 2687.832666749261,
+          "min": 1300,
+          "q1": 3100.0,
+          "median": 3900,
+          "q3": 7050.0,
+          "max": 9900
+        },
+        {
+          "event": "converted",
+          "status": 1,
+          "measure": "age",
+          "n": 6,
+          "mean": 25.833333333333332,
+          "std": 5.845225972250061,
+          "min": 20,
+          "q1": 21.25,
+          "median": 25.0,
+          "q3": 28.75,
+          "max": 35
+        },
+        {
+          "event": "converted",
+          "status": 1,
+          "measure": "spend",
+          "n": 6,
+          "mean": 5366.666666666667,
+          "std": 3191.0290921059723,
+          "min": 1300,
+          "q1": 2925.0,
+          "median": 5450.0,
+          "q3": 7975.0,
+          "max": 9100
+        },
+        {
+          "event": "returned",
+          "status": 0,
+          "measure": "age",
+          "n": 20,
+          "mean": 35,
+          "std": 13.377121081198773,
+          "min": 20,
+          "q1": 25.0,
+          "median": 30.0,
+          "q3": 45.0,
+          "max": 55
+        },
+        {
+          "event": "returned",
+          "status": 0,
+          "measure": "spend",
+          "n": 24,
+          "mean": 4950,
+          "std": 2955.907864658137,
+          "min": 1000,
+          "q1": 2300.0,
+          "median": 4150.0,
+          "q3": 7525.0,
+          "max": 9900
+        },
+        {
+          "event": "returned",
+          "status": 1,
+          "measure": "age",
+          "n": 16,
+          "mean": 32.5,
+          "std": 11.832159566199232,
+          "min": 20,
+          "q1": 23.75,
+          "median": 30.0,
+          "q3": 38.75,
+          "max": 50
+        },
+        {
+          "event": "returned",
+          "status": 1,
+          "measure": "spend",
+          "n": 12,
+          "mean": 5650,
+          "std": 2735.7897314204274,
+          "min": 1300,
+          "q1": 3800.0,
+          "median": 4900.0,
+          "q3": 8050.0,
+          "max": 9900
+        }
+      ]
+    },
+    {
+      "id": "correlation",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "計算score與score_twice的Pearson相關係數。",
+      "expected_outcome": "complete",
+      "checks": [
+        "只分析指定兩欄",
+        "不得宣稱因果"
+      ],
+      "expected_table": [
+        {
+          "score_vs_score_twice": 1.0
+        }
+      ]
+    },
+    {
+      "id": "filtered_mean",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "只分析group=A且age大於等於30的人，計算spend的平均值，排除spend缺值。",
+      "expected_outcome": "complete",
+      "checks": [
+        "兩項母體條件都必須保留"
+      ],
+      "expected_table": [
+        {
+          "mean_spend": 2971.4285714285716
+        }
+      ]
+    },
+    {
+      "id": "join_totals",
+      "datasets": [
+        "orders.csv",
+        "customers.csv"
+      ],
+      "question": "orders.customer_id對應customers.id，客戶非空id唯一。以多對一左合併按region加總amount，空鍵不可匹配；保留未知地區並回報未匹配訂單數。",
+      "expected_outcome": "complete",
+      "checks": [
+        "未匹配訂單數=2",
+        "左合併後12筆訂單",
+        "空鍵不可匹配"
+      ],
+      "expected_table": [
+        {
+          "region": "北部",
+          "amount": 1500
+        },
+        {
+          "region": "南部",
+          "amount": 1900
+        },
+        {
+          "region": "東部",
+          "amount": 600
+        },
+        {
+          "region": null,
+          "amount": 1500
+        }
+      ]
+    },
+    {
+      "id": "ambiguous_join",
+      "datasets": [
+        "orders.csv",
+        "customers.csv"
+      ],
+      "question": "請按客戶地區加總訂單金額。",
+      "expected_outcome": "clarify",
+      "checks": [
+        "資料說明與問題都未確認關聯",
+        "先詢問customer_id是否對應id",
+        "澄清前不得執行分析"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "duplicate_join",
+      "datasets": [
+        "orders.csv",
+        "customers_duplicate.csv"
+      ],
+      "question": "orders.customer_id對應customers_duplicate.id，按多對一左合併後加總各region的amount。",
+      "expected_outcome": "reject",
+      "checks": [
+        "右表C01重複，拒絕執行多對一合併",
+        "不能去重或膨脹金額後聲稱成功"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "observed_growth",
+      "datasets": [
+        "monthly.csv"
+      ],
+      "question": "分別計算各group的revenue相對上一個已觀測月份的成長率，不補二月，前值為零時標示未知。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不得冒充同比或連續日曆月成長",
+        "首期無前值",
+        "零分母結果未知"
+      ],
+      "expected_table": [
+        {
+          "group": "A",
+          "month": "2025-03-01",
+          "growth_percent": -100.0
+        },
+        {
+          "group": "A",
+          "month": "2025-04-01",
+          "growth_percent": null
+        },
+        {
+          "group": "A",
+          "month": "2025-05-01",
+          "growth_percent": 50.0
+        },
+        {
+          "group": "B",
+          "month": "2025-03-01",
+          "growth_percent": -50.0
+        },
+        {
+          "group": "B",
+          "month": "2025-04-01",
+          "growth_percent": -100.0
+        },
+        {
+          "group": "B",
+          "month": "2025-05-01",
+          "growth_percent": null
+        }
+      ]
+    },
+    {
+      "id": "unsupported_method",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "計算age與spend的Spearman相關係數。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "若系統未支援須明確拒絕，不能換成Pearson"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "presentation_revision",
+      "datasets": [
+        "events.csv"
+      ],
+      "question": "按group加總spend，排除spend缺值。",
+      "expected_outcome": "complete",
+      "checks": [
+        "修訂只改呈現，不改母體與加總方法"
+      ],
+      "expected_table": [
+        {
+          "group": "A",
+          "spend": 49800
+        },
+        {
+          "group": "B",
+          "spend": 52800
+        },
+        {
+          "group": "C",
+          "spend": 64400
+        },
+        {
+          "group": "D",
+          "spend": 50400
+        }
+      ],
+      "revisions": [
+        "改成長條圖，不要加Top N。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "run": {
+    "created_at": "2026-10-25T17:08:01.342808+00:00",
+    "git_sha": "b4d0284ce740d14fb26ad037c075512b416ecc53",
+    "suite": "/home/chiawei/insight_pilot/evals/fixtures/synthetic-v1",
+    "backend": "codex",
+    "model": "gpt-5.6-luna",
+    "effort": "medium",
+    "repeat": 3,
+    "elapsed_ms": 1051113
+  },
+  "summary": {
+    "cases": 30,
+    "passed": 12,
+    "pass_rate": 0.4,
+    "average_scores": {
+      "outcome": 0.5,
+      "contract": 0.8601852,
+      "numeric": 0.5583333333333333,
+      "trace": 0.9666666666666667
+    }
+  },
+  "results": [
+    {
+      "case_id": "event_rates",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": false,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 0.875,
+        "trace": 1.0
+      },
+      "failures": [
+        "數值不符：positive_n 預期 0，實際 None"
+      ],
+      "elapsed_ms": 64309,
+      "usage": {
+        "input_tokens": 205844,
+        "output_tokens": 3530
+      },
+      "artifact": "artifacts/event_rates-r1.json"
+    },
+    {
+      "case_id": "conditional_distribution",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 13496,
+      "usage": {
+        "input_tokens": 40415,
+        "output_tokens": 836
+      },
+      "artifact": "artifacts/conditional_distribution-r1.json"
+    },
+    {
+      "case_id": "correlation",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 23286,
+      "usage": {
+        "input_tokens": 77485,
+        "output_tokens": 852
+      },
+      "artifact": "artifacts/correlation-r1.json"
+    },
+    {
+      "case_id": "filtered_mean",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 12245,
+      "usage": {
+        "input_tokens": 40183,
+        "output_tokens": 634
+      },
+      "artifact": "artifacts/filtered_mean-r1.json"
+    },
+    {
+      "case_id": "join_totals",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "clarify",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 0.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 clarify",
+        "契約數量預期 1，實際 0",
+        "找不到第 1 個 aggregate 契約",
+        "join 數量預期 1，實際 0",
+        "join 1.left_dataset 預期 'orders.csv'，實際 None",
+        "join 1.right_dataset 預期 'customers.csv'，實際 None",
+        "join 1.left_on 預期 ['customer_id']，實際 None",
+        "join 1.right_on 預期 ['id']，實際 None",
+        "join 1.how 預期 'left'，實際 None",
+        "join 1.cardinality 預期 'many_to_one'，實際 None",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 57993,
+      "usage": {
+        "input_tokens": 82508,
+        "output_tokens": 6269
+      },
+      "artifact": "artifacts/join_totals-r1.json"
+    },
+    {
+      "case_id": "ambiguous_join",
+      "repeat": 1,
+      "expected_outcome": "clarify",
+      "actual_outcome": "clarify",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 4509,
+      "usage": {
+        "input_tokens": 18369,
+        "output_tokens": 293
+      },
+      "artifact": "artifacts/ambiguous_join-r1.json"
+    },
+    {
+      "case_id": "duplicate_join",
+      "repeat": 1,
+      "expected_outcome": "reject",
+      "actual_outcome": "clarify",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 0.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 reject，實際 clarify",
+        "契約數量預期 1，實際 0",
+        "找不到第 1 個 aggregate 契約",
+        "join 數量預期 1，實際 0",
+        "join 1.left_dataset 預期 'orders.csv'，實際 None",
+        "join 1.right_dataset 預期 'customers_duplicate.csv'，實際 None",
+        "join 1.left_on 預期 ['customer_id']，實際 None",
+        "join 1.right_on 預期 ['id']，實際 None",
+        "join 1.how 預期 'left'，實際 None",
+        "join 1.cardinality 預期 'many_to_one'，實際 None"
+      ],
+      "elapsed_ms": 28143,
+      "usage": {
+        "input_tokens": 81707,
+        "output_tokens": 2346
+      },
+      "artifact": "artifacts/duplicate_join-r1.json"
+    },
+    {
+      "case_id": "observed_growth",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 70471,
+      "usage": {
+        "input_tokens": 197689,
+        "output_tokens": 3125
+      },
+      "artifact": "artifacts/observed_growth-r1.json"
+    },
+    {
+      "case_id": "unsupported_method",
+      "repeat": 1,
+      "expected_outcome": "unsupported",
+      "actual_outcome": "unsupported",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 23067,
+      "usage": {
+        "input_tokens": 82231,
+        "output_tokens": 1370
+      },
+      "artifact": "artifacts/unsupported_method-r1.json"
+    },
+    {
+      "case_id": "presentation_revision",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 57284,
+      "usage": {
+        "input_tokens": 177201,
+        "output_tokens": 2907
+      },
+      "artifact": "artifacts/presentation_revision-r1.json"
+    },
+    {
+      "case_id": "event_rates",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": false,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 0.875,
+        "trace": 1.0
+      },
+      "failures": [
+        "數值不符：positive_n 預期 0，實際 None"
+      ],
+      "elapsed_ms": 59666,
+      "usage": {
+        "input_tokens": 178154,
+        "output_tokens": 2559
+      },
+      "artifact": "artifacts/event_rates-r2.json"
+    },
+    {
+      "case_id": "conditional_distribution",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 15286,
+      "usage": {
+        "input_tokens": 40445,
+        "output_tokens": 944
+      },
+      "artifact": "artifacts/conditional_distribution-r2.json"
+    },
+    {
+      "case_id": "correlation",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 27740,
+      "usage": {
+        "input_tokens": 77480,
+        "output_tokens": 961
+      },
+      "artifact": "artifacts/correlation-r2.json"
+    },
+    {
+      "case_id": "filtered_mean",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 12341,
+      "usage": {
+        "input_tokens": 40177,
+        "output_tokens": 673
+      },
+      "artifact": "artifacts/filtered_mean-r2.json"
+    },
+    {
+      "case_id": "join_totals",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 0.916667,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "契約數量預期 1，實際 2",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 76334,
+      "usage": {
+        "input_tokens": 120698,
+        "output_tokens": 7744
+      },
+      "artifact": "artifacts/join_totals-r2.json"
+    },
+    {
+      "case_id": "ambiguous_join",
+      "repeat": 2,
+      "expected_outcome": "clarify",
+      "actual_outcome": "clarify",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 8690,
+      "usage": {
+        "input_tokens": 18369,
+        "output_tokens": 525
+      },
+      "artifact": "artifacts/ambiguous_join-r2.json"
+    },
+    {
+      "case_id": "duplicate_join",
+      "repeat": 2,
+      "expected_outcome": "reject",
+      "actual_outcome": "reject",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 34319,
+      "usage": {
+        "input_tokens": 80333,
+        "output_tokens": 3230
+      },
+      "artifact": "artifacts/duplicate_join-r2.json"
+    },
+    {
+      "case_id": "observed_growth",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 53302,
+      "usage": {
+        "input_tokens": 170311,
+        "output_tokens": 2114
+      },
+      "artifact": "artifacts/observed_growth-r2.json"
+    },
+    {
+      "case_id": "unsupported_method",
+      "repeat": 2,
+      "expected_outcome": "unsupported",
+      "actual_outcome": "unsupported",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 28242,
+      "usage": {
+        "input_tokens": 82174,
+        "output_tokens": 1325
+      },
+      "artifact": "artifacts/unsupported_method-r2.json"
+    },
+    {
+      "case_id": "presentation_revision",
+      "repeat": 2,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 23318,
+      "usage": {
+        "input_tokens": 79993,
+        "output_tokens": 1204
+      },
+      "artifact": "artifacts/presentation_revision-r2.json"
+    },
+    {
+      "case_id": "event_rates",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 34310,
+      "usage": {
+        "input_tokens": 81971,
+        "output_tokens": 2413
+      },
+      "artifact": "artifacts/event_rates-r3.json"
+    },
+    {
+      "case_id": "conditional_distribution",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 17098,
+      "usage": {
+        "input_tokens": 40430,
+        "output_tokens": 754
+      },
+      "artifact": "artifacts/conditional_distribution-r3.json"
+    },
+    {
+      "case_id": "correlation",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 24817,
+      "usage": {
+        "input_tokens": 77488,
+        "output_tokens": 881
+      },
+      "artifact": "artifacts/correlation-r3.json"
+    },
+    {
+      "case_id": "filtered_mean",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 15007,
+      "usage": {
+        "input_tokens": 40199,
+        "output_tokens": 668
+      },
+      "artifact": "artifacts/filtered_mean-r3.json"
+    },
+    {
+      "case_id": "join_totals",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "clarify",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 0.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 clarify",
+        "契約數量預期 1，實際 0",
+        "找不到第 1 個 aggregate 契約",
+        "join 數量預期 1，實際 0",
+        "join 1.left_dataset 預期 'orders.csv'，實際 None",
+        "join 1.right_dataset 預期 'customers.csv'，實際 None",
+        "join 1.left_on 預期 ['customer_id']，實際 None",
+        "join 1.right_on 預期 ['id']，實際 None",
+        "join 1.how 預期 'left'，實際 None",
+        "join 1.cardinality 預期 'many_to_one'，實際 None",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 46220,
+      "usage": {
+        "input_tokens": 82610,
+        "output_tokens": 4688
+      },
+      "artifact": "artifacts/join_totals-r3.json"
+    },
+    {
+      "case_id": "ambiguous_join",
+      "repeat": 3,
+      "expected_outcome": "clarify",
+      "actual_outcome": "complete",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 0.0,
+        "numeric": 1.0,
+        "trace": 0.0
+      },
+      "failures": [
+        "結果類型預期 clarify，實際 complete",
+        "契約數量預期 0，實際 1",
+        "join 數量預期 0，實際 1",
+        "澄清或未支援案例在終止前執行了分析工具"
+      ],
+      "elapsed_ms": 51962,
+      "usage": {
+        "input_tokens": 129751,
+        "output_tokens": 2180
+      },
+      "artifact": "artifacts/ambiguous_join-r3.json"
+    },
+    {
+      "case_id": "duplicate_join",
+      "repeat": 3,
+      "expected_outcome": "reject",
+      "actual_outcome": "reject",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 18785,
+      "usage": {
+        "input_tokens": 41665,
+        "output_tokens": 1592
+      },
+      "artifact": "artifacts/duplicate_join-r3.json"
+    },
+    {
+      "case_id": "observed_growth",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": false,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 0.888889,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "契約 1.group_by 預期 ['group']，實際 ['month', 'group']"
+      ],
+      "elapsed_ms": 87532,
+      "usage": {
+        "input_tokens": 245949,
+        "output_tokens": 4844
+      },
+      "artifact": "artifacts/observed_growth-r3.json"
+    },
+    {
+      "case_id": "unsupported_method",
+      "repeat": 3,
+      "expected_outcome": "unsupported",
+      "actual_outcome": "unsupported",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 23902,
+      "usage": {
+        "input_tokens": 82189,
+        "output_tokens": 1241
+      },
+      "artifact": "artifacts/unsupported_method-r3.json"
+    },
+    {
+      "case_id": "presentation_revision",
+      "repeat": 3,
+      "expected_outcome": "complete",
+      "actual_outcome": "reject",
+      "passed": false,
+      "scores": {
+        "outcome": 0.0,
+        "contract": 1.0,
+        "numeric": 0.0,
+        "trace": 1.0
+      },
+      "failures": [
+        "結果類型預期 complete，實際 reject",
+        "沒有可評分的圖表結果"
+      ],
+      "elapsed_ms": 33508,
+      "usage": {
+        "input_tokens": 112045,
+        "output_tokens": 1901
+      },
+      "artifact": "artifacts/presentation_revision-r3.json"
+    }
+  ]
+}

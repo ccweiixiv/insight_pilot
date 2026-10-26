@@ -412,6 +412,10 @@ def test_data_summary_is_json_safe_for_infinity_and_dates(dataset):
     json.dumps(summary, allow_nan=False)
     date = next(item for item in summary["columns"] if item["name"] == "date")
     assert date["range"] == ["2025-01-01 00:00:00", "2025-03-01 00:00:00"]
+    category = next(item for item in summary["columns"] if item["name"] == "category")
+    assert category["non_null_count"] == 3
+    assert category["non_null_unique"] is False
+    assert category["duplicate_non_null_count"] == 1
 
 
 def test_confirmation_resumes_validated_fallback_and_executes_once(monkeypatch):

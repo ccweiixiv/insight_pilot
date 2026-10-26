@@ -337,6 +337,7 @@ def test_intermediate_review_scopes_pending_operations_to_final_review(rate_case
     assert "事件分子" in instruction and "此步可交給下一步" in instruction
     agent._review_workflow(state, workflow, stage="after_workflow", outputs=[], previous=[])
     assert "所有計算步驟已完成" in captured[1][0]
+    assert "result_limitations" in captured[1][0]
     assert "execution_context" not in captured[1][1]
 
 

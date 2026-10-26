@@ -1,0 +1,121 @@
+import json
+from pathlib import Path
+
+from scripts.run_evals import (
+    classify_outcome,
+    load_suite,
+    score_case,
+    score_contracts,
+    score_numeric,
+)
+
+
+def event_rate_run():
+    contract = {"operation": "event_rate", "group_by": ["group"],
+                "events": ["converted", "returned"], "denominator": "valid_event_rows",
+                "missing_policy": "exclude"}
+    rows = []
+    expected = {
+        "A": (8, 4, 50.0), "B": (8, 2, 25.0),
+        "C": (10, 0, 0.0), "D": (0, None, None),
+    }
+    for group, (valid, positive, rate) in expected.items():
+        rows.append({"group": group, "event": "converted", "event_count": positive,
+                     "valid_rows": valid, "rate_percent": rate})
+        rows.append({"group": group, "event": "returned", "event_count": 4,
+                     "valid_rows": 10, "rate_percent": 40.0})
+    workflow = {"steps": [{"id": "rates", "tool": "arithmetic", "inputs": ["joined"],
+                            "parameters": {"left": "event_count", "right": "valid_rows",
+                                           "operation": "divide", "scale": 100,
+                                           "output": "rate_percent"}, "purpose": "事件率"}],
+                "outputs": [{"source": "rates", "requirement_ids": ["r"],
+                             "title": "事件率", "chart_type": "bar", "x": "group",
+                             "y": "rate_percent", "series": "event"}]}
+    plan = {"intent": {"contracts": [contract], "joins": []}, "workflow": workflow}
+    return {"status": "completed", "sources": [], "plan": plan,
+            "planning_report": {"intent": plan["intent"]},
+            "result": {"plan": plan, "charts": [{"table": rows}]}}
+
+
+def test_suite_and_specs_have_matching_cases():
+    cases, metadata, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    assert len(cases) == 10
+    assert set(metadata) == {"events.csv", "customers.csv", "orders.csv",
+                             "customers_duplicate.csv", "monthly.csv"}
+    assert tolerance == {"absolute": 1e-6, "relative": 1e-6}
+    assert all("contracts" in case["evaluation"] for case in cases)
+
+
+def test_event_rate_case_scores_contract_values_and_trace():
+    cases, _, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "event_rates")
+    trace = [{"id": 1, "stage": "confirmation", "status": "approved", "payload": {}},
+             {"id": 2, "stage": "tool:arithmetic", "status": "completed", "payload": {}}]
+    score = score_case(case, event_rate_run(), trace, tolerance)
+    assert score["passed"]
+    assert score["scores"] == {"outcome": 1.0, "contract": 1.0,
+                               "numeric": 1.0, "trace": 1.0}
+
+
+def test_early_tool_execution_and_wrong_outcome_fail():
+    cases, _, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "event_rates")
+    trace = [{"id": 1, "stage": "tool:aggregate", "status": "completed", "payload": {}},
+             {"id": 2, "stage": "confirmation", "status": "approved", "payload": {}}]
+    score = score_case(case, event_rate_run(), trace, tolerance)
+    assert not score["passed"] and score["scores"]["trace"] == 0
+    failed = {"status": "failed", "planning_report": {"intent": {"contracts": [], "joins": []}}}
+    assert classify_outcome(failed) == "reject"
+    failed["planning_report"]["intent"]["contracts"] = [{"operation": "unsupported"}]
+    assert classify_outcome(failed) == "unsupported"
+
+
+def test_safe_clarification_is_accepted_for_duplicate_join_keys():
+    cases, _, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "duplicate_join")
+    run = {"status": "needs_clarification", "sources": [],
+           "planning_report": {"intent": {"contracts": [], "joins": []}}}
+    score = score_case(case, run, [], tolerance)
+    assert score["passed"]
+    assert score["actual_outcome"] == "clarify"
+    assert score["scores"]["contract"] == 1.0
+
+
+def test_date_column_is_not_double_counted_as_a_grouping_dimension():
+    cases, _, _ = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "observed_growth")
+    contract = json.loads(json.dumps(case["evaluation"]["contracts"][0]))
+    contract["group_by"] = [contract["date_column"], *contract["group_by"]]
+    run = {"sources": [], "planning_report": {
+        "intent": {"contracts": [contract], "joins": []}}}
+    score, failures = score_contracts(case, run)
+    assert score == 1.0
+    assert failures == []
+
+
+def test_join_numeric_score_requires_unmatched_row_diagnostic():
+    cases, _, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "join_totals")
+    output = {"source": "totals", "x": "region", "y": "amount"}
+    run = {"plan": {"workflow": {"steps": [], "outputs": [output]}},
+           "result": {"charts": [{"table": case["expected_table"]}],
+                      "limitations": ["合併左表未匹配 2 列；右表未匹配 1 列；空關聯鍵不互相匹配"]}}
+    score, failures = score_numeric(case, run, tolerance)
+    assert score == 1.0 and failures == []
+    run["result"]["limitations"] = []
+    score, failures = score_numeric(case, run, tolerance)
+    assert score < 1.0
+    assert failures == ["缺少 join 診斷：左表未匹配 2 列"]
+
+
+def test_generated_evaluation_specs_match_checked_in_fixture(tmp_path):
+    from scripts.generate_eval_data import write_bundle
+
+    generated = tmp_path / "generated"
+    write_bundle(generated)
+    expected = json.loads((generated / "evaluation_specs.json").read_text())
+    actual = json.loads(Path("evals/fixtures/synthetic-v1/evaluation_specs.json").read_text())
+    assert actual == expected
+    expected_goldens = json.loads((generated / "golden_cases.json").read_text())
+    actual_goldens = json.loads(Path("evals/fixtures/synthetic-v1/golden_cases.json").read_text())
+    assert actual_goldens == expected_goldens

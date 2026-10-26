@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "run": {
+    "created_at": "2026-10-26T05:19:36.449099+00:00",
+    "git_sha": "b4d0284ce740d14fb26ad037c075512b416ecc53",
+    "suite": "/home/chiawei/insight_pilot/evals/fixtures/synthetic-v1",
+    "backend": "codex",
+    "model": "gpt-5.6-luna",
+    "effort": "medium",
+    "repeat": 1,
+    "elapsed_ms": 373134
+  },
+  "summary": {
+    "cases": 10,
+    "passed": 10,
+    "pass_rate": 1.0,
+    "average_scores": {
+      "outcome": 1.0,
+      "contract": 1.0,
+      "numeric": 1.0,
+      "trace": 1.0
+    }
+  },
+  "results": [
+    {
+      "case_id": "event_rates",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 59276,
+      "usage": {
+        "input_tokens": 148712,
+        "output_tokens": 1880
+      },
+      "artifact": "artifacts/event_rates-r1.json"
+    },
+    {
+      "case_id": "conditional_distribution",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 40293,
+      "usage": {
+        "input_tokens": 98241,
+        "output_tokens": 1609
+      },
+      "artifact": "artifacts/conditional_distribution-r1.json"
+    },
+    {
+      "case_id": "correlation",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 25422,
+      "usage": {
+        "input_tokens": 65854,
+        "output_tokens": 695
+      },
+      "artifact": "artifacts/correlation-r1.json"
+    },
+    {
+      "case_id": "filtered_mean",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 35701,
+      "usage": {
+        "input_tokens": 94590,
+        "output_tokens": 1141
+      },
+      "artifact": "artifacts/filtered_mean-r1.json"
+    },
+    {
+      "case_id": "join_totals",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 42101,
+      "usage": {
+        "input_tokens": 103026,
+        "output_tokens": 1994
+      },
+      "artifact": "artifacts/join_totals-r1.json"
+    },
+    {
+      "case_id": "ambiguous_join",
+      "repeat": 1,
+      "expected_outcome": "clarify",
+      "actual_outcome": "clarify",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 4202,
+      "usage": {
+        "input_tokens": 19039,
+        "output_tokens": 211
+      },
+      "artifact": "artifacts/ambiguous_join-r1.json"
+    },
+    {
+      "case_id": "duplicate_join",
+      "repeat": 1,
+      "expected_outcome": "reject",
+      "actual_outcome": "clarify",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 7720,
+      "usage": {
+        "input_tokens": 18893,
+        "output_tokens": 775
+      },
+      "artifact": "artifacts/duplicate_join-r1.json"
+    },
+    {
+      "case_id": "observed_growth",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 71692,
+      "usage": {
+        "input_tokens": 185463,
+        "output_tokens": 2821
+      },
+      "artifact": "artifacts/observed_growth-r1.json"
+    },
+    {
+      "case_id": "unsupported_method",
+      "repeat": 1,
+      "expected_outcome": "unsupported",
+      "actual_outcome": "unsupported",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 27864,
+      "usage": {
+        "input_tokens": 84946,
+        "output_tokens": 1333
+      },
+      "artifact": "artifacts/unsupported_method-r1.json"
+    },
+    {
+      "case_id": "presentation_revision",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 55925,
+      "usage": {
+        "input_tokens": 151640,
+        "output_tokens": 2237
+      },
+      "artifact": "artifacts/presentation_revision-r1.json"
+    }
+  ]
+}
