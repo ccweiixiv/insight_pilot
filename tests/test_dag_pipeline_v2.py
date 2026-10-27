@@ -1,0 +1,145 @@
+import uuid
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+from fastapi import HTTPException
+
+from backend import agent, contract_pipeline
+from backend import app as app_module
+from backend.models import AgentReview, ConfirmRequest, DagIntentResponse, ToolWorkflow
+from backend.storage import profile_frame
+
+
+def intent_response():
+    return DagIntentResponse.model_validate({"intent": {
+        "goal": "各組平均值",
+        "requirements": [{"id": "q1", "question": "各組平均值", "sources": ["source"],
+                          "required_columns": ["group", "value"], "calculation": "按 group 計算 value 平均"}],
+    }})
+
+
+def workflow():
+    return ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "summary", "tool": "aggregate", "inputs": ["source"],
+                   "parameters": {"by": ["group"], "metrics": [
+                       {"column": "value", "operation": "mean", "output": "mean_value"}]},
+                   "purpose": "按組計算平均值"}],
+        "outputs": [{"source": "summary", "requirement_ids": ["q1"], "title": "各組平均值",
+                     "chart_type": "bar", "x": "group", "y": "mean_value"}],
+        "explanation": "排除 value 缺值後按 group 計算平均值。",
+    })
+
+
+def test_prepare_generates_v2_dag_without_contract_compiler(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "A", "B"], "value": [1.0, 3.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    calls = []
+
+    def structured(schema, _instruction, payload, _metric):
+        calls.append((schema, payload))
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            return workflow()
+        raise AssertionError(f"不應呼叫 {schema}")
+
+    reviewed = []
+
+    def review(state, candidate, **extra):
+        reviewed.append((state, candidate, extra))
+        return AgentReview(approved=True, reason="需求、公式與輸出一致")
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"}, structured, review, [],
+    )
+    assert result["plan"]["workflow"]["workflow_version"] == 2
+    assert result["plan"]["compiler_version"] == 0
+    assert [schema for schema, _ in calls] == [DagIntentResponse, ToolWorkflow]
+    assert reviewed[0][2]["stage"] == "before_confirmation"
+    assert all("contracts" not in payload.get("intent", {}) for _, payload in calls)
+
+
+def test_capability_diagnosis_runs_once_only_after_bounded_failures(monkeypatch):
+    frame = pd.DataFrame({"group": ["A"], "value": [1.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    attempts = 0
+    diagnoses = 0
+
+    def structured(schema, *_args):
+        nonlocal attempts, diagnoses
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            attempts += 1
+            candidate = workflow()
+            candidate.steps[0].parameters["by"] = ["missing"]
+            return candidate
+        diagnoses += 1
+        return contract_pipeline.CapabilityDiagnosis(
+            missing_capability=False, composition=["aggregate"], reason="可由 aggregate 完成",
+        )
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"}, structured,
+        lambda *_args, **_kwargs: AgentReview(approved=True, reason="不會到此"), [],
+    )
+    # The identical DAG and identical error stop the retry loop early.
+    assert attempts == 2
+    assert diagnoses == 1
+    assert "工具目錄缺少" not in result["failure"]
+    assert result["attempts"][-1]["issues"][0]["kind"] == "invalid_plan"
+
+
+def test_old_pending_plan_must_replan_before_confirmation(monkeypatch):
+    monkeypatch.setattr(app_module, "get_run", lambda _id: {
+        "status": "awaiting_confirmation", "plan": {"workflow": {"workflow_version": 1}},
+    })
+    monkeypatch.setattr(app_module, "claim_confirmation",
+                        lambda *_args: pytest.fail("舊計畫不可被 claim"))
+    with pytest.raises(HTTPException) as exc:
+        app_module.confirm("old-run", ConfirmRequest(approved=True))
+    assert exc.value.status_code == 409
+
+
+def test_graph_reaches_confirmation_and_executes_fixed_v2_dag(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "A", "B"], "value": [1.0, 3.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(agent, "DEMO_MODE", False)
+    monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    monkeypatch.setattr(contract_pipeline, "update_run", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(agent, "update_run", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(agent, "_history", lambda _id: [])
+    calls = []
+
+    def structured(schema, *_args):
+        calls.append(schema)
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            return workflow()
+        if schema is AgentReview:
+            return AgentReview(approved=True, reason="整體符合需求")
+        raise AssertionError(schema)
+
+    monkeypatch.setattr(agent, "_structured_call", structured)
+    monkeypatch.setattr(agent, "_model", lambda: SimpleNamespace(invoke=lambda _prompt: SimpleNamespace(
+        content="A組平均2，B組平均2。", usage_metadata={})))
+    run_id = uuid.uuid4().hex
+    try:
+        planned = agent.start_run(run_id, "session", "dataset", "各組平均值")
+        assert planned["__interrupt__"]
+        assert planned["plan"]["workflow"]["workflow_version"] == 2
+        assert calls == [DagIntentResponse, ToolWorkflow, AgentReview]
+        completed = agent.resume_run(run_id, True)
+        assert completed["result"]["charts"][0]["table"] == [
+            {"group": "A", "mean_value": 2.0}, {"group": "B", "mean_value": 2.0},
+        ]
+        assert calls.count(AgentReview) == 2  # plan-wide and final-wide only
+        assert len(completed["result"]["execution_report"]) == 2
+    finally:
+        agent.graph.checkpointer.delete_thread(run_id)

@@ -13,10 +13,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from backend.analysis import execute_plan
 from backend.config import (
-    ANALYTICAL_CONTRACTS_ENABLED,
     CODEX_MODEL,
     CODEX_REASONING_EFFORT,
-    COMPOSABLE_TOOLS,
     DATA_DIR,
     DEMO_MODE,
     JEV_CONFIDENCE,
@@ -25,12 +23,7 @@ from backend.config import (
     OPENAI_MODEL,
 )
 from backend.contract_pipeline import prepare as prepare_contracts
-from backend.contracts import (
-    ContractError,
-    compile_contracts,
-    revise_presentation,
-    semantic_contract,
-)
+from backend.contracts import ContractError
 from backend.correlation import correlation_scope_notes, default_correlation_columns
 from backend.llm import generate_structured, generate_text
 from backend.metrics import timer
@@ -41,18 +34,14 @@ from backend.models import (
     AnalysisRequirement,
     AnalysisResult,
     ChartSpec,
-    ContractDraft,
     DatasetProfile,
     FilterSpec,
     PlanningAttempt,
     PlanningIssue,
-    PresentationRevision,
     ToolProposal,
     ToolSelection,
     ToolWorkflow,
-    parse_analytical_contract,
 )
-from backend.multi_analysis import prepare as prepare_multi
 from backend.plan_compat import upgrade_legacy_survival_rate
 from backend.planning import (
     MAX_ATTEMPTS,
@@ -72,17 +61,19 @@ from backend.semantics import validate_semantics
 from backend.sources import load_sources, run_sources
 from backend.storage import get_dataset, get_session, update_run
 from backend.tracing import event, run_context, span
+from backend.workflow import catalog as workflow_catalog
 from backend.workflow import (
-    WorkflowValidationError,
-    chart_specs,
     execute_workflow,
     rate_workflow_example,
-    repair_wide_aggregate_outputs,
     validate_workflow,
 )
-from backend.workflow import catalog as workflow_catalog
 
 logger = logging.getLogger(__name__)
+
+# Import-compatible no-op names for older integrations.  They are no longer
+# configuration switches and never select a planner.
+ANALYTICAL_CONTRACTS_ENABLED = True
+COMPOSABLE_TOOLS = True
 
 
 class AnalysisState(TypedDict, total=False):
@@ -134,7 +125,8 @@ def _model() -> ChatOpenAI:
 def _demo_plan(prompt: str, profile: DatasetProfile) -> AnalysisPlan:
     intent = _demo_intent(prompt, profile)
     return AnalysisPlan(goal=intent.goal, dataset_version=profile.version, intent=intent,
-                        steps=[req.question for req in intent.requirements], charts=_demo_proposal(intent).charts)
+                        steps=[req.question for req in intent.requirements], charts=_demo_proposal(intent).charts,
+                        compiler_version=-1)
 
 
 def _latest_request(prompt: str) -> str:
@@ -555,12 +547,12 @@ def _demo_intent(prompt: str, profile: DatasetProfile) -> AnalysisIntent:
 
 
 def intent_node(state: AnalysisState) -> dict[str, Any]:
-    if ANALYTICAL_CONTRACTS_ENABLED and COMPOSABLE_TOOLS and not DEMO_MODE:
+    # Every new real analysis uses the same agent-planned v2 DAG.  No feature
+    # switch selects a fixed compiler or a separate multi-source planner.
+    if not DEMO_MODE:
         return prepare_contracts(state, _structured_call, _review_workflow, _history(state["session_id"]))
     if len(state.get("sources", [])) > 1:
-        if DEMO_MODE or not COMPOSABLE_TOOLS:
-            raise ValueError("多表分析需要真實 Agent 與 COMPOSABLE_TOOLS=true")
-        return prepare_multi(state, _structured_call, _review_workflow, _history(state["session_id"]))
+        raise ValueError("示範模式不支援多表分析")
     frame, profile = _load_dataset(state)
     if DEMO_MODE:
         intent = _demo_intent(state["prompt"], profile)
@@ -735,27 +727,7 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
         "無要求時不能添加排名或抽樣。工具沒有預測能力就不能聲稱預測。"
         "只根據摘要作有限審核，不能宣稱看過全部資料。使用繁體中文，reason 簡潔說明具體依據。"
     )
-    if stage == "after_step":
-        scope = (
-            "本次僅審核當前 step 的局部結果：對照其工具、參數、inputs 摘要與輸出欄位、列數、缺值。"
-            "approved=true 代表此步可交給下一步，不代表已確認最終答案。"
-            "execution_context.pending_steps 是尚未執行的合法後續計畫。"
-            "尚未完成後續 join、補零、除法、百分比計算或尚未涵蓋所有輸出，不是當前步驟的錯誤；"
-            "不得以無法確認未來結果、尚未看到最終分母或尚無完整比例欄位為由拒絕。"
-            "例如事件分子步驟只按類別計算正例數，輸出欄位與計畫相符，"
-            "即使後續 join/比例尚未執行，也應通過。全局需求覆蓋由獨立 after_workflow 審核負責。"
-            "空的分子結果可以合法表示沒有事件；若計畫後續有 left join 與補零，不應因此拒絕。"
-            "只有發現當前結果的具體偏差，或缺少驗證當前操作必要的證據，才 approved=false，"
-            "並指出具體欄位、計算或輸入問題；可留待後續的檢查不能當成阻擋理由。"
-        )
-        completed = [item["step_id"] for item in extra.get("previous", [])]
-        current = extra["step"]["id"]
-        extra["execution_context"] = {
-            "completed_steps": completed, "current_step": current,
-            "pending_steps": [s.id for s in workflow.steps if s.id not in {*completed, current}],
-            "final_review_pending": True,
-        }
-    elif stage == "after_workflow":
+    if stage == "after_workflow":
         scope = (
             "所有計算步驟已完成；本次檢查最終輸出是否回答原問題，尚未繪圖或匯出。"
             "對照 outputs 摘要與已執行步驟，核對需求覆蓋、分組、篩選、分子分母、缺值政策及圖型。"
@@ -772,8 +744,8 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
             "檢查各步依賴與計算是否能保留需求；多個事件比例分母應來自原始每組資料列。"
             "獨立事件不能擅自改成所有事件同時成立的交集；"
             "不同單位的原始數值不可共用同一張 bar/box 的 Y 軸。"
-            "對已編譯的分析契約核對是否保留其語意，不以自己偏好的方法替換已明定的統計量。"
-            "計畫語意有具體偏差時 approved=false，target=intent 並指出哪項契約定義須更正；"
+            "對需求中的公式、來源、母體、時間與缺值政策核對 DAG 是否保留其語意，不以偏好的方法替換。"
+            "計畫語意有具體偏差時 approved=false，target=intent 並指出哪項需求定義須更正；"
             "純欄位接線問題target=workflow，呈現問題target=presentation；缺少使用者定義target=clarification，"
             "clarification_question填寫以問號結尾的具體短問題，不能只給審核評語。"
             "無具體偏差就通過，不新增必要分析。"
@@ -781,11 +753,6 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
     else:
         raise ValueError("未知的工作流審核階段")
     intent_data = state.get("intent")
-    if intent_data and intent_data.get("contracts"):
-        intent_data = {"goal": intent_data["goal"], "contracts": [
-            semantic_contract(parse_analytical_contract(task)) for task in intent_data["contracts"]],
-            "joins": intent_data.get("joins", []), "assumptions": intent_data.get("assumptions", []),
-            "data_limitations": intent_data.get("data_limitations", [])}
     return _structured_call(AgentReview, common + scope,
         {"question": state["prompt"], "intent": intent_data,
          "workflow": workflow.model_dump(), "sources": [{k: v for k, v in source.items() if k != "preview"}
@@ -799,14 +766,6 @@ def plan_node(state: AnalysisState) -> dict[str, Any]:
     if len(state.get("attempts", [])) >= MAX_ATTEMPTS:
         raise ValueError("已達方案嘗試上限")
     intent = AnalysisIntent.model_validate(state["intent"])
-    if COMPOSABLE_TOOLS and not DEMO_MODE:
-        try:
-            return _workflow_plan(state, intent, profile)
-        except (InvalidProposal, ValidationError, ValueError) as exc:
-            return {"workflow": getattr(exc, "proposal", None), "workflow_review": None, "proposal": {"charts": []},
-                    "workflow_diagnostics": getattr(exc, "diagnostics", None),
-                    "blocked_by_intent": False,
-                    "issues": [PlanningIssue(kind="invalid_plan", message=str(exc)).model_dump()]}
     issues = intent_issues(intent, profile) if intent.selection_mode == "all" else []
     ids = [req.id for req in intent.requirements]
     if len(ids) != len(set(ids)):
@@ -829,59 +788,6 @@ def validate_node(state: AnalysisState) -> dict[str, Any]:
     if profile.version != state["dataset_version"]:
         raise ValueError("欄位型別已變更，請重新產生分析計畫")
     intent = AnalysisIntent.model_validate(state["intent"])
-    if COMPOSABLE_TOOLS and not DEMO_MODE:
-        issues = [PlanningIssue.model_validate(item) for item in state["issues"]]
-        workflow = None
-        review = None
-        candidate_workflow = state.get("workflow")
-        fingerprints = list(state.get("fingerprints", []))
-        diagnostics = state.get("workflow_diagnostics")
-        if not issues:
-            try:
-                workflow = ToolWorkflow.model_validate(state["workflow"])
-                repaired = repair_wide_aggregate_outputs(workflow)
-                if repaired is not workflow:
-                    candidate_workflow = repaired.model_dump()
-                workflow = repaired
-                validate_workflow(workflow, [c.name for c in profile.columns], intent)
-                fingerprint = workflow.model_dump_json()
-                if fingerprint in fingerprints:
-                    raise ValueError("重複了先前未通過的工具組合")
-                fingerprints.append(fingerprint)
-                if not issues:
-                    review = _review_workflow(state, workflow, stage="before_confirmation",
-                                             data=data_summary(frame, profile))
-                    if not review.approved:
-                        issues.append(PlanningIssue(kind="intent_mismatch", message=review.reason))
-            except (InvalidProposal, ValidationError, ValueError) as exc:
-                diagnostics = exc.diagnostics if isinstance(exc, WorkflowValidationError) else getattr(exc, "diagnostics", None)
-                issues.append(PlanningIssue(kind="invalid_plan", message=str(exc)))
-        # Report coverage even when an earlier step failed; a single retry can fix both problems.
-        candidate = state.get("workflow") or {}
-        if isinstance(candidate, dict):
-            covered = {rid for chart in candidate.get("outputs", []) if isinstance(chart, dict)
-                       for rid in chart.get("requirement_ids", [])}
-            missing = [req.id for req in intent.requirements if req.id not in covered]
-            if missing and intent.selection_mode == "all":
-                issues.append(PlanningIssue(
-                    kind="intent_mismatch",
-                    message="圖表尚未涵蓋必要問題：" + "、".join(
-                        f"{req.id}（{req.question}）" for req in intent.requirements if req.id in missing
-                    ) + "；可讓一張圖涵蓋多個 requirement_ids，但不能省略原需求。",
-                ))
-        attempt = PlanningAttempt(number=len(state.get("attempts", [])) + 1, issues=issues,
-                                  workflow=candidate_workflow, diagnostics=diagnostics,
-                                  presentation=[c.chart_type for c in workflow.outputs] if workflow else [])
-        attempts = [*state.get("attempts", []), attempt.model_dump()]
-        output = {"attempts": attempts, "issues": [i.model_dump() for i in issues], "fingerprints": fingerprints,
-                  "workflow": candidate_workflow}
-        if not issues:
-            plan = AnalysisPlan(goal=intent.goal, dataset_version=profile.version, intent=intent,
-                                **_source_fields(state), steps=[s.purpose for s in workflow.steps], charts=chart_specs(workflow),
-                                attempts=[PlanningAttempt.model_validate(a) for a in attempts],
-                                workflow=workflow, workflow_review=review)
-            output["plan"] = plan.model_dump()
-        return output
     proposal = ToolProposal.model_validate(state["proposal"])
     issues = [PlanningIssue.model_validate(item) for item in state["issues"]]
     fingerprints = list(state.get("fingerprints", []))
@@ -920,7 +826,8 @@ def validate_node(state: AnalysisState) -> dict[str, Any]:
             intent.data_limitations.append(note)
         plan = AnalysisPlan(goal=intent.goal, dataset_version=state["dataset_version"], intent=intent,
                             **_source_fields(state), steps=selected_questions, charts=proposal.charts,
-                            attempts=[PlanningAttempt.model_validate(item) for item in attempts])
+                            attempts=[PlanningAttempt.model_validate(item) for item in attempts],
+                            compiler_version=-1 if DEMO_MODE else 0)
         output["plan"] = plan.model_dump()
     return output
 
@@ -969,28 +876,12 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
             raise ValueError("欄位型別已變更，請重新產生分析計畫")
     execution_report = []
     if plan.workflow:
+        if plan.workflow.workflow_version != 2:
+            raise ValueError("舊版待確認計畫不能執行；請依原始需求重新規劃")
         validate_workflow(plan.workflow, source_columns, plan.intent)
-        if plan.compiler_version:
-            frames = frame if isinstance(frame, dict) else {"source": frame}
-            if plan.compiler_version != 1:
-                raise ValueError("分析編譯器版本已變更，請重新規劃")
-            validate_semantics(plan.workflow, frames)
-            draft = ContractDraft(goal=plan.goal, contracts=plan.intent.contracts, joins=plan.intent.joins)
-            rebuilt = compile_contracts(draft, frames)
-            rebuilt = revise_presentation(rebuilt, draft, PresentationRevision(choices=[
-                {"output_index": index, "chart_type": chart.chart_type, "title": chart.title}
-                for index, chart in enumerate(plan.workflow.outputs)]))
-            # Units are presentation metadata, captured in the immutable confirmed tool parameters.
-            original = plan.workflow.model_dump()
-            for step in original["steps"]:
-                if step["tool"] == "distribution":
-                    step["parameters"]["units"] = {}
-            if rebuilt.model_dump() != original:
-                raise ValueError("已確認計畫與分析契約不一致，請重新規劃")
-
-        def review_step(step, summary, previous):
-            return _review_workflow(state, plan.workflow, stage="after_step", step=step.model_dump(),
-                                    summary=summary, previous=previous)
+        frames = frame if isinstance(frame, dict) else {"source": frame}
+        profiles = None if multiple else {"source": profile}
+        validate_semantics(plan.workflow, frames, profiles)
 
         def progress(report):
             if state.get("run_id"):
@@ -1004,10 +895,10 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
                                     previous=previous)
 
         charts, limitations, execution_report = execute_workflow(
-            frame, plan.workflow, review_step, progress, final_review=review_final,
+            frame, plan.workflow, None, progress, final_review=review_final,
             source_labels={s["source"]: s["name"] + (f"（{s['sheet']}）" if s.get("sheet") else "")
                            for s in state.get("sources", [])})
-        limitations.append("Agent 逐步審核僅依中間結果摘要，不能取代資料與業務定義的人工核對")
+        limitations.append("每一步均通過程式化型別、資料量與執行檢查；最終結果另由 Agent 整體審核")
         if plan.intent:
             limitations.extend(plan.intent.data_limitations)
         if plan.intent and plan.intent.selection_mode == "representative":

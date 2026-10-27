@@ -6,12 +6,20 @@ import pandas as pd
 from backend.contracts import ContractError
 
 
+def _dtype(series):
+    if pd.api.types.is_bool_dtype(series): return "boolean"
+    if pd.api.types.is_datetime64_any_dtype(series): return "date"
+    if pd.api.types.is_numeric_dtype(series): return "number"
+    return "text"
+
+
 def validate_semantics(workflow, frames, profiles=None):
     units = {c.name: c.unit for p in (profiles or {}).values() for c in p.columns if c.unit}
     tables = {}
     for source, frame in frames.items():
-        tables[source] = {"fields": {name: {"type": "number" if pd.api.types.is_numeric_dtype(frame[name]) else "text",
-            "origins": [name], "units": [units[name]] if units.get(name) else [], "expanded_count": False}
+        tables[source] = {"fields": {name: {"type": _dtype(frame[name]),
+            "origins": [name], "units": [units[name]] if units.get(name) else [], "expanded_count": False,
+            "nullable": bool(frame[name].isna().any())}
             for name in frame.columns}, "grain": [], "expanded": {}, "selected": set()}
 
     def fail(code, message, stage="workflow"):
@@ -22,13 +30,80 @@ def validate_semantics(workflow, frames, profiles=None):
             if fields[name]["type"] != "number":
                 fail("numeric_type", f"{where} 的 {name} 需要數值欄位")
 
-    def value(origins=(), unit=(), expanded_count=False):
-        return {"type": "number", "origins": list(origins), "units": list(unit), "expanded_count": expanded_count}
+    def value(origins=(), unit=(), expanded_count=False, nullable=True):
+        return {"type": "number", "origins": list(origins), "units": list(unit),
+                "expanded_count": expanded_count, "nullable": nullable}
+
+    def expression(expr, fields):
+        children = [expression(child, fields) for child in expr.get("args", [])]
+        origins = {origin for child in children for origin in child["origins"]}
+        if expr.get("op") == "column":
+            return deepcopy(fields[expr["column"]])
+        if expr.get("op") == "literal":
+            item = expr.get("value")
+            # A null literal adopts the type of the other case/coalesce branches.
+            # Treating it as text made ordinary ``case_when(cond, number, null)``
+            # unusable by later numeric tools even though Pandas produces a
+            # nullable numeric series at runtime.
+            kind = ("null" if item is None else "boolean" if isinstance(item, bool)
+                    else "number" if isinstance(item, (int, float)) else "text")
+            return {**value(nullable=item is None), "type": kind}
+        if expr.get("op") == "divide" and len(children) > 1 and children[1]["expanded_count"]:
+            fail("expanded_denominator", "比例分母來自展開或一對多合併後的列數；需使用原始粒度的有效觀測數")
+        operation = expr.get("op")
+        if operation in {"add", "subtract", "multiply", "divide"} and any(
+            child["type"] != "number" for child in children
+        ):
+            fail("expression_type", f"{operation} 只接受數值運算元")
+        if operation in {"and", "or", "not"} and any(child["type"] != "boolean" for child in children):
+            fail("expression_type", f"{operation} 只接受布林運算元")
+        if operation == "contains" and children[0]["type"] != "text":
+            fail("expression_type", "contains 的第一個運算元必須是文字")
+        if operation == "case_when" and any(
+            children[index]["type"] != "boolean" for index in range(0, len(children) - 1, 2)
+        ):
+            fail("expression_type", "case_when 每個 condition 都必須是布林值")
+        if expr.get("op") in {"coalesce", "case_when"}:
+            candidates = (children if expr.get("op") == "coalesce"
+                          else [*children[1:-1:2], children[-1]])
+            kinds = {child["type"] for child in candidates if child["type"] != "null"}
+            kind = next(iter(kinds)) if len(kinds) == 1 else "text"
+            return {**value(origins, nullable=any(child["nullable"] for child in candidates)),
+                    "type": kind}
+        kind = "boolean" if expr.get("op") in {"eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not", "is_null", "contains"} else "number"
+        return {**value(origins), "type": kind}
 
     for step in workflow.steps:
         table = deepcopy(tables[step.inputs[0]])
         fields, p = table["fields"], step.parameters
-        if step.tool == "select":
+        if step.tool == "project":
+            mapping = p.get("rename", {})
+            table["fields"] = {mapping.get(name, name): fields[name] for name in p["columns"]}
+            table["grain"] = [mapping.get(name, name) for name in table["grain"] if name in p["columns"]]
+        elif step.tool == "cast":
+            for item in p["casts"]:
+                table["fields"][item["output"]] = {**deepcopy(fields[item["column"]]),
+                    "type": item["dtype"], "nullable": item.get("errors", "error") == "null" or fields[item["column"]].get("nullable", True)}
+        elif step.tool == "derive":
+            for name, expr in p["columns"].items():
+                table["fields"][name] = expression(expr, fields)
+        elif step.tool == "date":
+            for item in p["operations"]:
+                if fields[item["column"]]["type"] != "date":
+                    fail("date_type", f"步驟 {step.id} 的 {item['column']} 必須先 cast 為日期")
+                if item.get("other_column") and fields[item["other_column"]]["type"] != "date":
+                    fail("date_type", f"步驟 {step.id} 的 {item['other_column']} 必須先 cast 為日期")
+                kind = "date" if item["operation"] == "bucket" else "number"
+                if item["operation"] == "shift":
+                    kind = "date"
+                origins = set(fields[item["column"]]["origins"])
+                if item.get("other_column"):
+                    origins |= set(fields[item["other_column"]]["origins"])
+                table["fields"][item["output"]] = {
+                    **deepcopy(fields[item["column"]]), "type": kind,
+                    "origins": list(origins), "units": [],
+                }
+        elif step.tool == "select":
             table["fields"] = {name: fields[name] for name in p["columns"]}
         elif step.tool == "rename":
             mapping = p["columns"]
@@ -38,7 +113,9 @@ def validate_semantics(workflow, frames, profiles=None):
                                  for name, meta in table["expanded"].items()}
             table["selected"] = {mapping.get(name, name) for name in table["selected"]}
         elif step.tool == "filter":
-            for condition in p["filters"]:
+            if "condition" in p and expression(p["condition"], fields)["type"] != "boolean":
+                fail("expression_type", f"步驟 {step.id} 的 filter condition 必須是布林值")
+            for condition in p.get("filters", []):
                 if condition.get("op", "eq") == "eq":
                     table["selected"].add(condition["column"])
         elif step.tool == "melt":
@@ -63,10 +140,10 @@ def validate_semantics(workflow, frames, profiles=None):
                 result[p["output"]] = value(expanded_count=pooled_count)
             elif step.tool == "aggregate":
                 for metric in p["metrics"]:
-                    if metric["operation"] not in ("count", "nunique"):
+                    if metric["operation"] not in ("count", "nunique", "row_count"):
                         numeric(fields, [metric["column"]], step.id)
-                    field = fields[metric["column"]]
-                    counting = metric["operation"] in ("count", "nunique")
+                    field = fields[metric["column"]] if metric.get("column") else value()
+                    counting = metric["operation"] in ("count", "nunique", "row_count")
                     result[metric["output"]] = value(field["origins"], [] if counting else field["units"],
                         expanded_count=counting and pooled_count)
             else:
@@ -79,6 +156,20 @@ def validate_semantics(workflow, frames, profiles=None):
             table["fields"], table["grain"], table["expanded"] = result, by, {}
         elif step.tool in ("join", "broadcast"):
             table["fields"].update(deepcopy(tables[step.inputs[1]]["fields"]))
+            if step.tool == "join" and p.get("cardinality") == "one_to_many":
+                table["expanded"]["__join__"] = {"value": "__rows__", "multiple": True}
+        elif step.tool == "union":
+            table["fields"] = {name: fields[name] for name in p["columns"]}
+        elif step.tool == "reshape":
+            if p["operation"] == "melt":
+                selected = [fields[name] for name in p["value_vars"]]
+                origins = {origin for field in selected for origin in field["origins"]}
+                result = {name: fields[name] for name in p["id_vars"]}
+                result[p.get("variable", "variable")] = {**value(origins), "type": "text"}
+                result[p.get("value", "value")] = value(origins, {unit for field in selected for unit in field["units"]})
+                table["fields"] = result
+            else:
+                table["fields"] = {name: fields[name] for name in p["index"]}
         elif step.tool == "arithmetic":
             numeric(fields, [p["left"], p["right"]], step.id)
             if p["operation"] == "divide" and fields[p["right"]]["expanded_count"]:
@@ -95,13 +186,22 @@ def validate_semantics(workflow, frames, profiles=None):
                                for name in ("variable_x", "variable_y")}
             table["fields"]["correlation"] = value(origins)
             table["grain"], table["expanded"] = ["variable_x", "variable_y"], {}
-        elif step.tool == "numeric_bucket":
+        elif step.tool in ("numeric_bucket", "bin"):
             numeric(fields, [p["column"]], step.id)
             table["fields"][p["output"]] = {**fields[p["column"]], "type": "text", "units": []}
+        elif step.tool == "window":
+            numeric(fields, [p["column"]], step.id)
+            if p.get("require_consecutive") and fields[p["order_by"]]["type"] != "date":
+                fail("date_type", f"步驟 {step.id} 的連續期間排序欄位必須是日期")
+            table["fields"][p["output"]] = deepcopy(fields[p["column"]])
+            if p["operation"] == "growth":
+                table["fields"][p["output"]]["units"] = []
         elif step.tool in ("date_bucket", "shift"):
             table["fields"][p["output"]] = deepcopy(fields[p["column"]])
         elif step.tool == "fill_null":
             numeric(fields, p["columns"], step.id)
+        elif step.tool in ("filter", "sort", "limit", "assert"):
+            pass
         tables[step.id] = table
     for chart in workflow.outputs:
         fields = tables[chart.source]["fields"]

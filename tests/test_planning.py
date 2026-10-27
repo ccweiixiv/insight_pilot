@@ -44,6 +44,14 @@ def proposal(intent: AnalysisIntent, kind: str, **changes) -> ToolProposal:
     return ToolProposal(charts=[chart])
 
 
+def test_legacy_intent_allows_text_date_for_runtime_conversion():
+    frame = pd.DataFrame({"period": ["2025Q1", "2025Q2"], "revenue": [10, 20]})
+    profile = profile_frame(frame, "test", "test", None)
+    intent = comparison(dimensions=["period"], kind="trend", date_grain="quarter",
+                        transform="growth")
+    assert not intent_issues(intent, profile)
+
+
 class ScriptedModel:
     """Exercise both structured model boundaries without network calls."""
 

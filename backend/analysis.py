@@ -41,8 +41,34 @@ def _filter(frame: pd.DataFrame, spec: FilterSpec) -> pd.DataFrame:
     return frame.loc[mask]
 
 
+def parse_dates(series: pd.Series) -> tuple[pd.Series, int]:
+    """Try stored date values without requiring a pre-converted dataset column."""
+    if pd.api.types.is_datetime64_any_dtype(series):
+        parsed = pd.to_datetime(series, errors="coerce")
+        present = series.notna()
+    else:
+        text = series.astype("string").str.strip()
+        present = text.notna() & text.ne("")
+        parsed = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
+        quarters = text.str.fullmatch(r"\d{4}Q[1-4]", case=False, na=False)
+        if quarters.any():
+            values = pd.PeriodIndex(text.loc[quarters].str.upper(), freq="Q").to_timestamp()
+            parsed.loc[quarters] = values.to_numpy()
+        remaining = present & ~quarters
+        if remaining.any():
+            parsed.loc[remaining] = pd.to_datetime(
+                text.loc[remaining], errors="coerce", format="mixed").to_numpy()
+    if not present.any():
+        raise ValueError("時間欄位沒有可轉換的非空值")
+    invalid = present & parsed.isna()
+    if parsed.notna().sum() == 0:
+        samples = "、".join(str(value) for value in series.loc[invalid].drop_duplicates().head(3))
+        raise ValueError(f"時間欄位無法轉成日期；無法解析的值例如：{samples}")
+    return parsed, int(invalid.sum())
+
+
 def _date_bucket(series: pd.Series, grain: str) -> pd.Series:
-    values = pd.to_datetime(series, errors="coerce")
+    values, _ = parse_dates(series)
     periods = {"day": "D", "week": "W", "month": "M", "quarter": "Q", "year": "Y"}
     return values.dt.to_period(periods[grain]).dt.start_time
 
@@ -86,7 +112,11 @@ def _prepare(frame: pd.DataFrame, spec: ChartSpec) -> tuple[pd.DataFrame, list[s
         working = _filter(working, filt)
     limitations: list[str] = []
     if spec.date_grain:
-        working[spec.x] = _date_bucket(working[spec.x], spec.date_grain)
+        converted, invalid = parse_dates(working[spec.x])
+        periods = {"day": "D", "week": "W", "month": "M", "quarter": "Q", "year": "Y"}
+        working[spec.x] = converted.dt.to_period(periods[spec.date_grain]).dt.start_time
+        if invalid:
+            limitations.append(f"{spec.x} 有 {invalid} 筆非空值無法轉成日期，已排除")
     before = len(working)
     working = working.dropna(subset=required)
     if before != len(working):

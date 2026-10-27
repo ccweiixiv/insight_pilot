@@ -477,6 +477,31 @@ def test_growth_and_share_keep_statistical_definitions():
     assert grouped_plan.outputs[0].series == "group"
 
 
+def test_contract_growth_converts_quarter_text_without_dataset_mutation():
+    frame = pd.DataFrame({"period": ["2025Q1", "2025Q2", "2025Q3"],
+                          "revenue": [10., 20., 30.]})
+    task = {"id": "growth", "question": "每季成長", "source_quote": "每季成長",
+            "source": "source", "operation": "aggregate", "date_column": "period",
+            "date_grain": "quarter", "measures": ["revenue"], "aggregation": "sum",
+            "transform": "growth"}
+    plan, tables, _ = compute(ContractDraft(goal="每季成長", contracts=[task]), {"source": frame})
+    growth = tables[plan.outputs[0].source][plan.outputs[0].y].tolist()
+    assert pd.isna(growth[0]) and growth[1:] == [100, 50]
+    assert frame.period.tolist() == ["2025Q1", "2025Q2", "2025Q3"]
+
+
+def test_contract_date_conversion_fails_only_after_trying_values():
+    frame = pd.DataFrame({"period": ["本季", "下季"], "revenue": [10., 20.]})
+    task = {"id": "growth", "question": "每季成長", "source_quote": "每季成長",
+            "source": "source", "operation": "aggregate", "date_column": "period",
+            "date_grain": "quarter", "measures": ["revenue"], "aggregation": "sum",
+            "transform": "growth"}
+    draft = ContractDraft(goal="每季成長", contracts=[task])
+    with pytest.raises(ContractError, match="無法轉成日期") as error:
+        validate_contracts(draft, {"source": frame}, request_context("每季成長"))
+    assert error.value.code == "date_parse"
+
+
 def test_numeric_bucket_rates_use_each_original_observation_once():
     frame = pd.DataFrame({"x": [1, 2, 11, 12], "event": [0, 1, 1, 1]})
     draft = ContractDraft(goal="區間事件率", contracts=[{"id": "r", "question": "區間事件率", "source_quote": "區間事件率",
@@ -506,6 +531,11 @@ def test_unsupported_method_is_not_replaced_by_different_statistics(contract_api
     failed = wait_status(client, run["id"], "failed")
     assert failed["status"] == "failed" and "spearman" in failed["error"].lower()
     assert sum(schema == "ContractDraft" for schema, _ in model.calls) == 1
+    assert not any(schema == "ContractAssessment" for schema, _ in model.calls)
+    assert len(failed["planning_report"]["contract_attempts"]) == 1
+    assert len(failed["planning_report"]["attempts"]) == 1
+    issue = failed["planning_report"]["attempts"][0]["issues"][0]
+    assert issue["code"] == "missing_tool" and issue["kind"] == "missing_tool"
 
 
 def test_repeated_invalid_contract_is_bounded_and_keeps_all_diagnostics(contract_api, monkeypatch):

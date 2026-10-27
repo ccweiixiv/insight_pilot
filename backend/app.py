@@ -14,7 +14,6 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from backend.agent import _structured_call, delete_run_checkpoints, resume_run, start_run
 from backend.config import (
     COLUMN_AI_SUGGESTIONS_ENABLED,
-    COMPOSABLE_TOOLS,
     DATA_DIR,
     DEMO_MODE,
     LLM_CONFIGURED,
@@ -54,6 +53,9 @@ from backend.storage import (
 )
 from backend.tracing import get_events
 
+# No-op compatibility attribute; v2 routing no longer reads this switch.
+COMPOSABLE_TOOLS = True
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -84,7 +86,7 @@ def health() -> dict[str, Any]:
     return {"ok": True, "demo_mode": DEMO_MODE, "llm_configured": status.configured,
             "llm_backend": status.backend, "llm_model": status.model,
             "llm_effort": status.effort, "llm_error": status.error,
-            "multi_dataset_analysis": not DEMO_MODE and COMPOSABLE_TOOLS and status.configured,
+            "multi_dataset_analysis": not DEMO_MODE and status.configured,
             "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and status.configured}
 
 
@@ -266,8 +268,7 @@ def new_run(payload: MessageRequest) -> dict[str, Any]:
         session_info = get_session(payload.session_id)
         if any(r["status"] in ("planning", "awaiting_confirmation", "running") for r in session_info["runs"]):
             raise HTTPException(409, "請先完成或取消目前的分析計畫")
-        run_id = create_run(payload.session_id, payload.text,
-                            allow_multiple=not DEMO_MODE and COMPOSABLE_TOOLS)
+        run_id = create_run(payload.session_id, payload.text, allow_multiple=not DEMO_MODE)
         threading.Thread(target=_plan_worker, args=(run_id, payload.session_id,
                          session_info["dataset_id"], payload.text), daemon=True).start()
         return get_run(run_id)
@@ -298,6 +299,12 @@ def run_trace(run_id: str, after_id: int = Query(default=0, ge=0),
 @app.post("/api/runs/{run_id}/confirm", status_code=202)
 def confirm(run_id: str, payload: ConfirmRequest) -> dict[str, Any]:
     try:
+        current = get_run(run_id)
+        plan = current.get("plan") or {}
+        workflow = plan.get("workflow") or {}
+        if (payload.approved and plan.get("compiler_version") != -1
+                and workflow.get("workflow_version", 1) != 2):
+            raise HTTPException(409, "舊版分析計畫需要依原始需求重新規劃")
         claim_confirmation(run_id, payload.approved)
         if not payload.approved:
             resume_run(run_id, False)
@@ -321,7 +328,7 @@ def revise(run_id: str, payload: ReviseRequest) -> dict[str, Any]:
                   + "\n".join(f"{index}. {item}" for index, item in enumerate(revisions, 1)))
         new_id = create_run(current["session_id"], prompt, root_prompt=root, revisions=revisions,
                             supersede=run_id if current["status"] != "failed" else None,
-                            allow_multiple=not DEMO_MODE and COMPOSABLE_TOOLS)
+                            allow_multiple=not DEMO_MODE)
         threading.Thread(target=_plan_worker, args=(new_id, current["session_id"],
                          session_info["dataset_id"], prompt), daemon=True).start()
         return get_run(new_id)

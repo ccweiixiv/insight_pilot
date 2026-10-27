@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 import pandas as pd
 from pydantic import Field, create_model
 
+from backend.analysis import parse_dates
 from backend.models import (
     CONTRACT_TYPES,
     AnalysisIntent,
@@ -282,8 +283,10 @@ def validate_contracts(draft: ContractDraft, frames, request, profiles=None):
             fail("date_definition", "時間粒度需要指定日期欄位")
         if date_column:
             source, original = columns[date_column]
-            if not pd.api.types.is_datetime64_any_dtype(frames[source][original]):
-                fail("date_type", "時間欄位須先在資料管理中確認日期型別")
+            try:
+                parse_dates(frames[source][original])
+            except ValueError as exc:
+                fail("date_parse", f"{original}：{exc}")
         if task.operation == "aggregate" and task.transform == "growth" and not date_column:
             fail("growth_order", "成長率需明確日期欄位，不能猜測排序")
         if not set(share_within) <= set(group_by):

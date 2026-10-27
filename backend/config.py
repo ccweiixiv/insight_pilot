@@ -16,8 +16,6 @@ configure_environment()
 DATA_DIR = Path(os.getenv("DATA_DIR", ".data")).resolve()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
-COMPOSABLE_TOOLS = os.getenv("COMPOSABLE_TOOLS", "true").lower() == "true"
-ANALYTICAL_CONTRACTS_ENABLED = os.getenv("ANALYTICAL_CONTRACTS_ENABLED", "true").lower() == "true"
 JEV_ENABLED = os.getenv("JEV_ENABLED", "false").lower() == "true"
 JEV_CONFIDENCE = float(os.getenv("JEV_CONFIDENCE", "0.8"))
 LLM_BACKEND = os.getenv("LLM_BACKEND", "openai").strip().lower()

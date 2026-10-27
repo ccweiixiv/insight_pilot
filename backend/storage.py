@@ -431,7 +431,7 @@ def create_run(session_id: str, prompt: str, root_prompt: str | None = None,
         if any(s["archived"] for s in sources):
             raise ConflictError("對話含已封存資料，請先移除該來源")
         if len(sources) > 1 and not allow_multiple:
-            raise ValueError("多表分析需要真實 Agent 與 COMPOSABLE_TOOLS=true")
+            raise ValueError("多表分析需要真實 Agent 模式")
         if supersede:
             row = conn.execute("SELECT status, session_id FROM runs WHERE id=?", (supersede,)).fetchone()
             if not row or row["session_id"] != session_id or row["status"] not in ("awaiting_confirmation", "needs_clarification"):

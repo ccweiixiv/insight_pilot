@@ -16,9 +16,9 @@ export type AnalyticalContract = ContractBase & (
   | ({ operation: 'correlation'; events: string[]; measures: string[]; method: 'pearson' } & Presentation)
   | { operation: 'unsupported' }
 )
-export type AnalysisIntent = { goal: string; selection_mode?: 'all' | 'representative'; requirements: { id: string; question: string }[]; assumptions: string[]; data_limitations: string[]; contracts?: AnalyticalContract[] }
+export type AnalysisIntent = { goal: string; selection_mode?: 'all' | 'representative'; requirements: { id: string; question: string; sources?: string[]; required_columns?: string[]; calculation?: string; population?: string; time_policy?: string | null; missing_policy?: string; requested_presentation?: string | null }[]; assumptions: string[]; data_limitations: string[]; contracts?: AnalyticalContract[] }
 export type PlanningAttempt = { number: number; issues: {kind: string; requirement_id: string | null; message: string}[]; presentation: string[] }
-export type Workflow = { steps: {id: string; tool: string; inputs: string[]; parameters: Record<string, unknown>; purpose: string}[]; outputs: {source: string; title: string; requirement_ids: string[]}[]; explanation: string }
+export type Workflow = { workflow_version?: 1 | 2; steps: {id: string; tool: string; inputs: string[]; parameters: Record<string, unknown>; purpose: string}[]; outputs: {source: string; title: string; requirement_ids: string[]}[]; explanation: string }
 export type Review = { approved: boolean; reason: string }
 export type ExecutionRecord = {step_id: string; tool: string; status: 'running' | 'reviewing' | 'completed' | 'failed'; summary: {rows?: number}; review?: Review | null; error?: string | null}
 export type Plan = { sources?: Dataset[]; dataset_versions?: Record<string, number>; goal: string; steps: string[]; charts: ChartSpec[]; clarification: string | null; intent?: AnalysisIntent | null; attempts?: PlanningAttempt[]; workflow?: Workflow | null; workflow_review?: Review | null }

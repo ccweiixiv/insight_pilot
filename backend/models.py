@@ -1,6 +1,6 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter
+from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter, model_validator
 
 
 class ColumnProfile(BaseModel):
@@ -256,6 +256,43 @@ class AnalysisIntent(BaseModel):
     joins: list[SourceJoin] = Field(default_factory=list)
 
 
+class DagRequirement(BaseModel):
+    """Business requirement for a DAG; deliberately independent of tool recipes."""
+
+    model_config = {"extra": "forbid"}
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+    question: str = Field(min_length=1)
+    evidence_quotes: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    required_columns: list[str] = Field(default_factory=list)
+    calculation: str = Field(min_length=1)
+    population: str = "全部來源資料列"
+    time_policy: str | None = None
+    missing_policy: str = "排除計算必要欄位的缺值並揭露數量"
+    requested_presentation: str | None = None
+
+
+class DagIntent(BaseModel):
+    model_config = {"extra": "forbid"}
+    goal: str = Field(min_length=1)
+    selection_mode: Literal["all", "representative"] = "all"
+    requirements: list[DagRequirement] = Field(min_length=1, max_length=12)
+    assumptions: list[str] = Field(default_factory=list)
+    data_limitations: list[str] = Field(default_factory=list)
+
+
+class DagIntentResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+    intent: DagIntent | None = None
+    clarification: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def one_answer(self):
+        if bool(self.intent) == bool(self.clarification and self.clarification.strip()):
+            raise ValueError("請提供分析需求或一個具體補充問題")
+        return self
+
+
 class PlanningIssue(BaseModel):
     kind: Literal["missing_tool", "data", "invalid_plan", "intent_mismatch", "no_alternative"]
     requirement_id: str | None = None
@@ -275,7 +312,7 @@ class PlanningAttempt(BaseModel):
 class ChartSpec(BaseModel):
     requirement_id: str | None = None
     title: str
-    chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie", "pivot"]
+    chart_type: Literal["line", "bar", "scatter", "histogram", "box", "heatmap", "pie", "pivot", "table"]
     x: str | None = None
     y: str | None = None
     series: str | None = None
@@ -294,9 +331,12 @@ class ChartSpec(BaseModel):
 class ToolStep(BaseModel):
     model_config = {"extra": "forbid"}
     id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
-    tool: Literal["filter", "select", "group_count", "aggregate", "melt", "join",
-                  "arithmetic", "fill_null", "sort", "limit", "date_bucket", "correlation",
-                  "shift", "broadcast", "numeric_bucket", "distribution", "drop_null", "rename", "check_data"]
+    tool: Literal["filter", "project", "cast", "derive", "date", "aggregate", "window",
+                  "join", "broadcast", "union", "reshape", "sort", "limit", "bin",
+                  "distribution", "correlation", "assert",
+                  "select", "group_count", "melt",
+                  "arithmetic", "fill_null", "date_bucket", "shift", "numeric_bucket",
+                  "drop_null", "rename", "check_data"]
     inputs: list[str] = Field(min_length=1, max_length=2)
     parameters: dict[str, Any]
     purpose: str = Field(min_length=1)
@@ -307,7 +347,7 @@ class WorkflowChart(BaseModel):
     source: str
     requirement_ids: list[str] = Field(min_length=1)
     title: str
-    chart_type: Literal["bar", "line", "scatter", "histogram", "box", "pie", "pivot"]
+    chart_type: Literal["bar", "line", "scatter", "histogram", "box", "pie", "pivot", "table"]
     x: str
     y: str | None = None
     series: str | None = None
@@ -318,7 +358,8 @@ class WorkflowChart(BaseModel):
 
 class ToolWorkflow(BaseModel):
     model_config = {"extra": "forbid"}
-    steps: list[ToolStep] = Field(min_length=1, max_length=24)
+    workflow_version: Literal[1, 2] = 1
+    steps: list[ToolStep] = Field(min_length=1, max_length=48)
     outputs: list[WorkflowChart] = Field(min_length=1, max_length=12)
     explanation: str = Field(min_length=1)
 
@@ -349,7 +390,7 @@ class AnalysisPlan(BaseModel):
     steps: list[str]
     charts: list[ChartSpec] = Field(min_length=1, max_length=12)
     clarification: str | None = None
-    intent: AnalysisIntent | None = None
+    intent: AnalysisIntent | DagIntent | None = None
     attempts: list[PlanningAttempt] = Field(default_factory=list)
     workflow: ToolWorkflow | None = None
     workflow_review: AgentReview | None = None

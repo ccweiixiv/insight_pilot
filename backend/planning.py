@@ -174,9 +174,8 @@ def intent_issues(intent: AnalysisIntent, profile: DatasetProfile) -> list[Plann
             add("missing_tool", f"缺少雙維度分組後計算「{req.transform}」的工具；換圖型無法補足計算能力")
         if req.date_grain and req.date_grain not in DATE_GRAINS:
             add("missing_tool", f"缺少「{req.date_grain}」時間彙總工具")
-        if req.date_grain and (not req.dimensions or req.dimensions[0] not in names
-                               or names[req.dimensions[0]].dtype != "date"):
-            add("data", "時間彙總需要第一個分組欄位為日期")
+        if req.date_grain and (not req.dimensions or req.dimensions[0] not in names):
+            add("data", "時間彙總需要第一個分組欄位作為可轉換的日期來源")
         if req.top_n and req.top_n > 50:
             add("missing_tool", "目前排名呈現最多支援前 50 項")
         requested = presentation_name(req.requested_presentation)

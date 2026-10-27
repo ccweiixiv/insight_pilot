@@ -450,7 +450,6 @@ def _write_runtime_env(path: Path, args, data_dir: Path) -> None:
     source = args.env_file or (ROOT / ".env")
     values = dict(dotenv_values(source)) if source.exists() else {}
     values.update({"DATA_DIR": str(data_dir), "DEMO_MODE": "false",
-                   "COMPOSABLE_TOOLS": "true", "ANALYTICAL_CONTRACTS_ENABLED": "true",
                    "JEV_ENABLED": "true" if args.jev else "false",
                    "COLUMN_AI_SUGGESTIONS_ENABLED": "false"})
     if args.backend:

@@ -28,6 +28,16 @@ def test_date_bucket_and_filter() -> None:
     assert charts[0].table[0]["value"] == 11
 
 
+def test_date_bucket_accepts_quarter_text_and_reports_invalid_values() -> None:
+    frame = pd.DataFrame({"period": ["2025Q1", "bad", "2025Q2"], "value": [10, 99, 20]})
+    plan = AnalysisPlan(goal="季度趨勢", steps=[], charts=[ChartSpec(
+        title="趨勢", chart_type="line", x="period", y="value", aggregation="sum",
+        date_grain="quarter")])
+    charts, limitations = execute_plan(frame, plan)
+    assert [row["value"] for row in charts[0].table] == [10, 20]
+    assert any("1 筆非空值無法轉成日期" in note for note in limitations)
+
+
 def test_missing_column_fails() -> None:
     frame = pd.DataFrame({"a": [1]})
     plan = AnalysisPlan(goal="test", steps=[], charts=[ChartSpec(title="test", chart_type="bar", x="missing")])

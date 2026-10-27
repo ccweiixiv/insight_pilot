@@ -32,12 +32,23 @@ export default function PlanContext({ plan }: { plan: Plan }) {
   if (!plan.intent) return null
   const previous = (plan.attempts || []).filter(attempt => attempt.issues.length > 0)
   return <div className="plan-context">
+    {plan.workflow?.workflow_version !== 2 && <p className="clarification">這是舊版待確認計畫；開始分析時會依原始需求建立新版 DAG，且不覆寫歷史紀錄。</p>}
     {!!plan.intent.contracts?.length && <details><summary>分析定義與比較方式</summary>
       {plan.intent.contracts.map(contract => <ContractContext key={contract.id} contract={contract} sources={plan.sources}/>)}
     </details>}
+    {!plan.intent.contracts?.length && <details open><summary>需求、公式與政策</summary>
+      {plan.intent.requirements.map(requirement => <div key={requirement.id}>
+        <strong>{requirement.question}</strong>
+        {requirement.calculation && <p>計算：{displaySourceText(requirement.calculation, plan.sources)}</p>}
+        {requirement.population && <p>母體：{requirement.population}</p>}
+        {requirement.time_policy && <p>時間：{requirement.time_policy}</p>}
+        {requirement.missing_policy && <p>缺值：{requirement.missing_policy}</p>}
+        {!!requirement.sources?.length && <p>來源：{displaySourceText(requirement.sources.join('、'), plan.sources)}</p>}
+      </div>)}
+    </details>}
     {plan.workflow && <div>
       <strong>計算方式</strong><p>{plan.workflow.explanation}</p>
-      <p>每一步完成後由 Agent 檢查結果摘要；若未通過會停止，修改計畫後需重新確認。</p>
+      <p>每一步執行程式化型別與資料檢查；完成後由 Agent 整體審核結果。修改計畫後需重新確認。</p>
       {plan.workflow_review && <p>計畫檢查：{plan.workflow_review.reason}</p>}
       {plan.workflow.steps.filter(step => step.tool === 'join').map(step => <div className="join-summary" key={step.id}>
         <strong>跨表合併：{step.inputs.map(ref => plan.sources?.find(d => d.source === ref)?.name || ref).join(' → ')}</strong>

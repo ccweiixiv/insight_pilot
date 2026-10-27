@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from backend.analysis import _date_bucket, _filter
+from backend.analysis import _date_bucket, _filter, parse_dates
 from backend.config import DATA_DIR
 from backend.models import (
     AnalysisIntent,
@@ -36,6 +36,86 @@ class Params(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Expr(Params):
+    op: Literal["column", "literal", "add", "subtract", "multiply", "divide",
+                "eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not",
+                "is_null", "contains", "coalesce", "case_when"]
+    column: str | None = None
+    value: Any = None
+    args: list["Expr"] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.op == "column" and (not self.column or self.args):
+            raise ValueError("column expression 需要 column 且不可有 args")
+        if self.op == "literal" and self.args:
+            raise ValueError("literal expression 不可有 args")
+        arity = {"not": 1, "is_null": 1, "contains": 2}
+        if self.op in arity and len(self.args) != arity[self.op]:
+            raise ValueError(f"{self.op} 需要 {arity[self.op]} 個 args")
+        if self.op in {"and", "or"} and len(self.args) < 2:
+            raise ValueError(f"{self.op} 至少需要兩個 args")
+        if self.op == "case_when" and (len(self.args) < 3 or len(self.args) % 2 == 0):
+            raise ValueError("case_when 需要 condition/value 配對及最後一個 else（奇數個 args）")
+        if self.op == "coalesce" and not self.args:
+            raise ValueError("coalesce 至少需要一個 arg")
+        if self.op not in {"column", "literal", "coalesce", "case_when", "and", "or", *arity} and len(self.args) != 2:
+            raise ValueError(f"{self.op} 需要兩個 args")
+        return self
+
+
+class FilterV2Params(Params):
+    condition: Expr
+
+
+class ProjectParams(Params):
+    columns: list[str] = Field(min_length=1)
+    rename: dict[str, str] = Field(default_factory=dict)
+
+
+class CastItem(Params):
+    column: str
+    dtype: Literal["number", "date", "text", "boolean"]
+    output: str
+    format: str | None = None
+    errors: Literal["error", "null"] = "error"
+
+    @model_validator(mode="after")
+    def format_scope(self):
+        if self.format and self.dtype != "date":
+            raise ValueError("format 只適用於日期轉換")
+        return self
+
+
+class CastParams(Params):
+    casts: list[CastItem] = Field(min_length=1, max_length=30)
+
+
+class DeriveParams(Params):
+    columns: dict[str, Expr] = Field(min_length=1, max_length=30)
+
+
+class DateOperation(Params):
+    column: str
+    operation: Literal["bucket", "year", "quarter", "month", "period_ordinal", "shift", "distance"]
+    output: str
+    grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+    periods: int = Field(default=1, ge=-1200, le=1200)
+    other_column: str | None = None
+
+    @model_validator(mode="after")
+    def operation_fields(self):
+        if self.operation in ("bucket", "period_ordinal", "shift", "distance") and not self.grain:
+            raise ValueError(f"date {self.operation} 需要 grain")
+        if self.operation == "distance" and not self.other_column:
+            raise ValueError("date distance 需要 other_column")
+        return self
+
+
+class DateV2Params(Params):
+    operations: list[DateOperation] = Field(min_length=1, max_length=20)
+
+
 class FilterParams(Params):
     filters: list[FilterSpec] = Field(min_length=1)
 
@@ -50,14 +130,43 @@ class CountParams(Params):
 
 
 class Metric(Params):
-    column: str
-    operation: Literal["sum", "mean", "median", "min", "max", "count", "nunique"]
+    column: str | None = None
+    operation: Literal["sum", "mean", "median", "min", "max", "std", "count", "nunique", "row_count"]
     output: str
 
 
 class AggregateParams(Params):
     by: list[str]
     metrics: list[Metric] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def metric_columns(self):
+        for metric in self.metrics:
+            if metric.operation == "row_count" and metric.column is not None:
+                raise ValueError("row_count 不指定 column")
+            if metric.operation != "row_count" and not metric.column:
+                raise ValueError(f"{metric.operation} 需要 column")
+        return self
+
+
+class WindowParams(Params):
+    column: str
+    operation: Literal["lag", "lead", "diff", "growth", "cumsum", "rolling_sum", "rolling_mean"]
+    by: list[str] = Field(default_factory=list)
+    order_by: str
+    output: str
+    periods: int = Field(default=1, ge=1, le=12)
+    window: int = Field(default=3, ge=1, le=100)
+    min_periods: int = Field(default=1, ge=1, le=100)
+    first: Literal["null"] = "null"
+    require_consecutive: bool = False
+    period_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
+
+    @model_validator(mode="after")
+    def window_policy(self):
+        if self.min_periods > self.window:
+            raise ValueError("min_periods 不可大於 window")
+        return self
 
 
 class MeltParams(Params):
@@ -71,8 +180,8 @@ class JoinParams(Params):
     on: list[str] | None = Field(default=None, min_length=1)
     left_on: list[str] | None = Field(default=None, min_length=1)
     right_on: list[str] | None = Field(default=None, min_length=1)
-    how: Literal["left", "inner"] = "left"
-    cardinality: Literal["one_to_one", "many_to_one"] = "many_to_one"
+    how: Literal["left", "inner", "full"] = "left"
+    cardinality: Literal["one_to_one", "many_to_one", "one_to_many"] = "many_to_one"
 
     @model_validator(mode="after")
     def keys(self):
@@ -92,6 +201,43 @@ class JoinParams(Params):
 
 class BroadcastParams(Params):
     """Attach a single totals row, never allow arbitrary cross joins."""
+
+
+class UnionParams(Params):
+    columns: list[str] = Field(min_length=1)
+
+
+class ReshapeParams(Params):
+    operation: Literal["melt", "pivot"]
+    id_vars: list[str] = Field(default_factory=list)
+    value_vars: list[str] = Field(default_factory=list)
+    variable: str = "variable"
+    value: str = "value"
+    index: list[str] = Field(default_factory=list)
+    columns: str | None = None
+    values: str | None = None
+
+    @model_validator(mode="after")
+    def reshape_fields(self):
+        if self.operation == "melt" and not self.value_vars:
+            raise ValueError("melt 需要 value_vars")
+        if self.operation == "pivot" and (not self.index or not self.columns or not self.values):
+            raise ValueError("pivot 需要 index、columns、values")
+        return self
+
+
+class ConsecutiveCheck(Params):
+    column: str
+    by: list[str] = Field(default_factory=list)
+    grain: Literal["day", "week", "month", "quarter", "year"]
+
+
+class AssertParams(Params):
+    unique: list[list[str]] = Field(default_factory=list)
+    non_null: list[str] = Field(default_factory=list)
+    binary: list[str] = Field(default_factory=list)
+    ranges: dict[str, tuple[float | None, float | None]] = Field(default_factory=dict)
+    consecutive: list[ConsecutiveCheck] = Field(default_factory=list)
 
 
 class ShiftParams(Params):
@@ -183,7 +329,7 @@ TOOLS = {
     "fill_null": (FillParams, "明確補數值空值；不得把未知觀測擅自當成正常或零事件"),
     "sort": (SortParams, "排序資料列"),
     "limit": (LimitParams, "只保留前 count 列；僅用於使用者要求的排名或抽樣"),
-    "date_bucket": (DateParams, "將日期轉成指定期間起始日期"),
+    "date_bucket": (DateParams, "嘗試將日期或日期文字轉成指定期間起始日期；YYYYQn 會依季度解析"),
     "correlation": (CorrelationParams, "Pearson 成對有效觀測；輸出 variable_x/variable_y/correlation"),
     "shift": (ShiftParams, "依 order_by 排序後，取每組前 periods 筆值；是相鄰觀測，不保證相鄰日曆期間"),
     "broadcast": (BroadcastParams, "第二輸入必須恰好一列，將全體彙總值附加到第一輸入每列；兩表欄名不能重複，產生總計時須使用不同的 output 名稱"),
@@ -194,11 +340,32 @@ TOOLS = {
     "check_data": (CheckDataParams, "在已套用母體與合併後核對數值型別、二元事件與禁止缺值條件；不改變資料列"),
 }
 
+TOOLS_V2 = {
+    "filter": (FilterV2Params, "依型別化條件樹篩選；支援 AND、OR、NOT、比較、空值與文字包含"),
+    "project": (ProjectParams, "選欄並改名；輸出欄名必須唯一"),
+    "cast": (CastParams, "轉換數值、日期、文字或布林；失敗可報錯或保留空值"),
+    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、case_when、coalesce"),
+    "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
+    "aggregate": (AggregateParams, "分組彙總；row_count 與非空 count 明確區分"),
+    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計"),
+    "join": (JoinParams, "按明確鍵與基數 inner/left/full 合併；空鍵不匹配且拒絕未聲明多對多"),
+    "broadcast": (BroadcastParams, "將一列總計附加至另一表"),
+    "union": (UnionParams, "依指定同名且型別相容欄位合併資料列"),
+    "reshape": (ReshapeParams, "melt 或無重複鍵的 pivot"),
+    "sort": (SortParams, "明確排序資料列"),
+    "limit": (LimitParams, "只用於使用者要求的排名或抽樣"),
+    "bin": (BucketParams, "固定邊界或分位數分箱"),
+    "distribution": (DistributionParams, "依分組產生全量資料的描述統計摘要"),
+    "correlation": (CorrelationParams, "計算 Pearson 成對有效觀測相關係數"),
+    "assert": (AssertParams, "核對唯一、非空、二元、範圍及連續期間；不修改資料"),
+}
 
-def catalog() -> dict[str, Any]:
+
+def catalog(version: int = 2) -> dict[str, Any]:
+    tools = TOOLS_V2 if version == 2 else TOOLS
     return {name: {"description": description, "parameters": schema.model_json_schema(),
-                   "input_tables": 2 if name in ("join", "broadcast") else 1}
-            for name, (schema, description) in TOOLS.items()}
+                   "input_tables": 2 if name in ("join", "broadcast", "union") else 1}
+            for name, (schema, description) in tools.items()}
 
 
 def rate_workflow_example(intent: AnalysisIntent, frame: pd.DataFrame) -> ToolWorkflow | None:
@@ -294,6 +461,13 @@ def _new(columns: set[str], names: list[str]) -> None:
         raise ValueError("輸出欄位不可空白、重複或覆寫既有欄位")
 
 
+def _expr_columns(expr: Expr) -> set[str]:
+    found = {expr.column} if expr.op == "column" and expr.column else set()
+    for child in expr.args:
+        found |= _expr_columns(child)
+    return found
+
+
 class WorkflowValidationError(ValueError):
     def __init__(self, message: str, diagnostics: dict):
         self.diagnostics = diagnostics
@@ -373,20 +547,23 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
                        diagnostics: dict) -> None:
     sources = source_columns if isinstance(source_columns, dict) else {"source": source_columns}
     tables = {k: set(v) for k, v in sources.items()}
+    registry = TOOLS_V2 if workflow.workflow_version == 2 else TOOLS
     ancestors: dict[str, set[str]] = {k: set() for k in sources}
     for step in workflow.steps:
         diagnostics.update(location=f"步驟 {step.id} ({step.tool})", step=step.model_dump(),
                            input_columns={ref: sorted(tables.get(ref, set())) for ref in step.inputs})
         if step.id in tables:
             raise ValueError(f"步驟 ID 重複或使用保留名稱：{step.id}")
-        if len(step.inputs) != (2 if step.tool in ("join", "broadcast") else 1):
-            expected = 2 if step.tool in ("join", "broadcast") else 1
+        if step.tool not in registry:
+            raise ValueError(f"workflow v{workflow.workflow_version} 不支援工具：{step.tool}")
+        if len(step.inputs) != (2 if step.tool in ("join", "broadcast", "union") else 1):
+            expected = 2 if step.tool in ("join", "broadcast", "union") else 1
             raise ValueError(f"{step.tool} 的輸入數量不正確：需要 {expected} 張表，實際 {len(step.inputs)}；"
                              "arithmetic 的 left/right 是同一張輸入表的欄位，不是兩張表")
         if any(ref not in tables for ref in step.inputs):
             raise ValueError(f"{step.id} 引用了不存在、尚未執行或循環依賴的輸入")
         try:
-            p = TOOLS[step.tool][0].model_validate(step.parameters)
+            p = registry[step.tool][0].model_validate(step.parameters)
         except ValueError as exc:
             if step.tool == "join" and not any(
                 step.parameters.get(name) for name in ("on", "left_on", "right_on")
@@ -401,8 +578,34 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
                 raise WorkflowValidationError(f"{step.tool} 參數無效：{reasons}", diagnostics) from exc
             raise
         cols = tables[step.inputs[0]].copy()
-        if isinstance(p, FilterParams):
+        if isinstance(p, FilterV2Params):
+            _require(cols, list(_expr_columns(p.condition)))
+        elif isinstance(p, FilterParams):
             _require(cols, list(dict.fromkeys(f.column for f in p.filters)))
+        elif isinstance(p, ProjectParams):
+            _require(cols, p.columns)
+            _require(cols, list(p.rename))
+            if not set(p.rename) <= set(p.columns):
+                raise ValueError("project 只能改名已選取的欄位")
+            names = [p.rename.get(name, name) for name in p.columns]
+            if len(names) != len(set(names)):
+                raise ValueError("project 輸出欄名不可重複")
+            cols = set(names)
+        elif isinstance(p, CastParams):
+            _require(cols, list(dict.fromkeys(item.column for item in p.casts)))
+            _new(cols, [item.output for item in p.casts])
+            cols |= {item.output for item in p.casts}
+        elif isinstance(p, DeriveParams):
+            _require(cols, list(set().union(*(_expr_columns(expr) for expr in p.columns.values()))))
+            _new(cols, list(p.columns))
+            cols |= set(p.columns)
+        elif isinstance(p, DateV2Params):
+            _require(cols, list(dict.fromkeys(
+                [item.column for item in p.operations]
+                + [item.other_column for item in p.operations if item.other_column]
+            )))
+            _new(cols, [item.output for item in p.operations])
+            cols |= {item.output for item in p.operations}
         elif isinstance(p, SelectParams):
             _require(cols, p.columns)
             cols = set(p.columns)
@@ -412,7 +615,7 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             cols = set(p.by + [p.output])
         elif isinstance(p, AggregateParams):
             _require(cols, p.by)
-            _require(cols, list(dict.fromkeys(m.column for m in p.metrics)))
+            _require(cols, list(dict.fromkeys(m.column for m in p.metrics if m.column)))
             _new(set(p.by), [m.output for m in p.metrics])
             cols = set(p.by + [m.output for m in p.metrics])
         elif isinstance(p, MeltParams):
@@ -428,9 +631,24 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             if (cols & other) - shared_keys:
                 conflict = sorted((cols & other) - shared_keys)
                 raise ValueError(f"合併輸入含同名非鍵欄位：{', '.join(conflict)}；"
-                                 "請用 select 移除不需要的重複欄位，或為各 aggregate/group_count 輸出設定不同名稱。"
+                                 "請用 project 移除或改名不需要的重複欄位。"
                                  "不可把指標改成 join 鍵來避開衝突")
             cols |= other
+        elif isinstance(p, UnionParams):
+            other = tables[step.inputs[1]]
+            _require(cols, p.columns)
+            _require(other, p.columns)
+            cols = set(p.columns)
+        elif isinstance(p, ReshapeParams):
+            if p.operation == "melt":
+                _require(cols, p.id_vars + p.value_vars)
+                _new(cols, [p.variable, p.value])
+                cols = set(p.id_vars + [p.variable, p.value])
+            else:
+                if not p.index or not p.columns or not p.values:
+                    raise ValueError("pivot 需要 index、columns、values")
+                _require(cols, p.index + [p.columns, p.values])
+                cols = set(p.index + [p.columns, p.values])
         elif isinstance(p, ArithmeticParams):
             _require(cols, list(dict.fromkeys([p.left, p.right])))
             _new(cols, [p.output])
@@ -441,6 +659,12 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             cols |= other
         elif isinstance(p, ShiftParams):
             _require(cols, list(dict.fromkeys([p.column, p.order_by, *p.by])))
+            _new(cols, [p.output])
+            cols.add(p.output)
+        elif isinstance(p, WindowParams):
+            _require(cols, list(dict.fromkeys([p.column, p.order_by, *p.by])))
+            if p.require_consecutive and not p.period_grain:
+                raise ValueError("require_consecutive=true 時必須指定 period_grain")
             _new(cols, [p.output])
             cols.add(p.output)
         elif isinstance(p, FillParams):
@@ -466,6 +690,12 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             _require(cols, [p.column])
             _new(cols, [p.output])
             cols.add(p.output)
+        elif isinstance(p, AssertParams):
+            names = [name for group in p.unique for name in group]
+            names += p.non_null + p.binary + list(p.ranges)
+            for item in p.consecutive:
+                names += [item.column, *item.by]
+            _require(cols, [name for name in names if name])
         elif isinstance(p, DistributionParams):
             _require(cols, p.by + p.columns)
             _require(set(p.by), p.panel_by)
@@ -495,7 +725,7 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
                 error = (f"{exc}。若多個指標目前各佔一欄，先加 melt 步驟，"
                          "value_vars 列出指標欄，variable 產生 series，value 產生 y；"
                          "輸出 source 必須引用該 melt 結果。圖表不會自動建立 indicator 欄位")
-        if error is None and chart.chart_type != "histogram" and not chart.y:
+        if error is None and chart.chart_type not in ("histogram", "table") and not chart.y:
             error = "圖表需要指定數值 Y 欄位"
         if error is None and chart.chart_type == "pivot" and not chart.series:
             error = "交叉表需要 series 欄位"
@@ -532,11 +762,174 @@ def _bounded(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple[pd.DataFrame, list[str]]:
-    p = TOOLS[tool][0].model_validate(parameters)
+def _eval_expr(expr: Expr, frame: pd.DataFrame):
+    if expr.op == "column":
+        if not expr.column:
+            raise ValueError("column expression 缺少 column")
+        return frame[expr.column]
+    if expr.op == "literal":
+        return expr.value
+    args = [_eval_expr(child, frame) for child in expr.args]
+    arity = {"not": 1, "is_null": 1, "contains": 2}
+    if expr.op in arity and len(args) != arity[expr.op]:
+        raise ValueError(f"{expr.op} 需要 {arity[expr.op]} 個 args")
+    if expr.op == "coalesce" and not args:
+        raise ValueError("coalesce 至少需要一個 arg")
+    if expr.op in ("and", "or") and len(args) < 2:
+        raise ValueError(f"{expr.op} 至少需要兩個 args")
+    if expr.op == "case_when" and (len(args) < 3 or len(args) % 2 == 0):
+        raise ValueError("case_when 需要 condition/value 配對及最後一個 else")
+    if expr.op not in {*arity, "coalesce", "case_when", "and", "or"} and len(args) != 2:
+        raise ValueError(f"{expr.op} 需要兩個 args")
+    if expr.op == "add": return args[0] + args[1]
+    if expr.op == "subtract": return args[0] - args[1]
+    if expr.op == "multiply": return args[0] * args[1]
+    if expr.op == "divide":
+        right = args[1].replace(0, np.nan) if isinstance(args[1], pd.Series) else np.nan if args[1] == 0 else args[1]
+        return args[0] / right
+    if expr.op == "eq": return args[0] == args[1]
+    if expr.op == "ne": return args[0] != args[1]
+    if expr.op == "gt": return args[0] > args[1]
+    if expr.op == "ge": return args[0] >= args[1]
+    if expr.op == "lt": return args[0] < args[1]
+    if expr.op == "le": return args[0] <= args[1]
+    def boolean(value):
+        if isinstance(value, pd.Series):
+            return value.fillna(False).astype(bool)
+        return pd.Series(bool(value), index=frame.index)
+
+    if expr.op == "and":
+        result = boolean(args[0])
+        for value in args[1:]:
+            result &= boolean(value)
+        return result
+    if expr.op == "or":
+        result = boolean(args[0])
+        for value in args[1:]:
+            result |= boolean(value)
+        return result
+    if expr.op == "not": return ~boolean(args[0])
+    if expr.op == "is_null": return pd.isna(args[0])
+    if expr.op == "contains":
+        text = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
+        return text.astype("string").str.contains(str(args[1]), regex=False, na=False)
+    if expr.op == "coalesce":
+        result = args[0].copy() if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
+        for value in args[1:]:
+            result = result.fillna(value)
+        return result
+    if expr.op == "case_when":
+        result = args[-1] if isinstance(args[-1], pd.Series) else pd.Series(args[-1], index=frame.index)
+        for index in range(len(args) - 3, -1, -2):
+            yes = args[index + 1] if isinstance(args[index + 1], pd.Series) else pd.Series(
+                args[index + 1], index=frame.index
+            )
+            result = yes.where(boolean(args[index]), result)
+        return result
+    raise ValueError(f"未知 expression：{expr.op}")
+
+
+def _period_ordinals(series: pd.Series, grain: str) -> pd.Series:
+    values, _ = parse_dates(series)
+    aliases = {"day": "D", "week": "W", "month": "M", "quarter": "Q", "year": "Y"}
+    result = pd.Series(values.dt.to_period(aliases[grain]).astype("int64"), index=series.index)
+    return result.mask(values.isna()).astype("Int64")
+
+
+def _has_ambiguous_calendar_text(series: pd.Series) -> bool:
+    """Reject day/month text that cannot be interpreted without a declared format."""
+    text = series.dropna().astype(str).str.strip()
+    matches = text.str.extract(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$")
+    if matches.empty:
+        return False
+    first = pd.to_numeric(matches[0], errors="coerce")
+    second = pd.to_numeric(matches[1], errors="coerce")
+    return bool(((first <= 12) & (second <= 12)).any())
+
+
+def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version: int = 1) -> tuple[pd.DataFrame, list[str]]:
+    registry = TOOLS_V2 if version == 2 else TOOLS
+    p = registry[tool][0].model_validate(parameters)
     df = inputs[0]
     notes: list[str] = []
-    if isinstance(p, FilterParams):
+    if isinstance(p, FilterV2Params):
+        mask = _eval_expr(p.condition, df)
+        if not isinstance(mask, pd.Series) or not pd.api.types.is_bool_dtype(mask):
+            raise ValueError("filter condition 必須產生布林欄位")
+        out = df.loc[mask.fillna(False)]
+    elif isinstance(p, ProjectParams):
+        out = df[p.columns].rename(columns=p.rename)
+    elif isinstance(p, CastParams):
+        out = df.copy()
+        for item in p.casts:
+            source = df[item.column]
+            if item.dtype == "number":
+                converted = pd.to_numeric(source, errors="coerce")
+            elif item.dtype == "date":
+                if item.format in {"YYYYQn", "YYYYQq"}:
+                    quarter_text = source.astype("string").str.strip()
+                    parts = quarter_text.str.extract(r"^(\d{4})Q([1-4])$", flags=0)
+                    converted = pd.to_datetime(
+                        parts[0] + "-" + ((pd.to_numeric(parts[1], errors="coerce") - 1) * 3 + 1)
+                        .astype("Int64").astype("string") + "-01",
+                        errors="coerce",
+                    )
+                elif item.format:
+                    converted = pd.to_datetime(source, format=item.format, errors="coerce")
+                else:
+                    if _has_ambiguous_calendar_text(source):
+                        raise ValueError(f"{item.column} 日期順序有歧義；請在 cast 明列 format")
+                    converted, _ = parse_dates(source)
+            elif item.dtype == "boolean":
+                mapping = {True: True, False: False, "1": True, "0": False,
+                           "true": True, "false": False, "yes": True, "no": False}
+                converted = source.map(
+                    lambda value, choices=mapping: choices.get(
+                        value if not isinstance(value, str) else value.strip().lower()
+                    )
+                )
+            else:
+                converted = source.astype("string")
+            invalid = int((source.notna() & pd.isna(converted)).sum())
+            if source.notna().any() and pd.Series(converted).notna().sum() == 0:
+                raise ValueError(f"{item.column} 全部非空值都無法轉成 {item.dtype}")
+            if invalid and item.errors == "error":
+                raise ValueError(f"{item.column} 有 {invalid} 筆無法轉成 {item.dtype}")
+            if invalid:
+                notes.append(f"{item.column} 有 {invalid} 筆無法轉成 {item.dtype}，保留空值")
+            out[item.output] = converted
+    elif isinstance(p, DeriveParams):
+        out = df.copy()
+        for name, expr in p.columns.items():
+            result = _eval_expr(expr, out)
+            out[name] = result.replace([np.inf, -np.inf], np.nan) if isinstance(result, pd.Series) else result
+    elif isinstance(p, DateV2Params):
+        out = df.copy()
+        for item in p.operations:
+            values, invalid = parse_dates(out[item.column])
+            if invalid:
+                notes.append(f"{item.column} 有 {invalid} 筆非空值無法解析日期，保留空值")
+            if item.operation == "bucket":
+                if not item.grain: raise ValueError("date bucket 需要 grain")
+                aliases = {"day": "D", "week": "W", "month": "M", "quarter": "Q", "year": "Y"}
+                result = values.dt.to_period(aliases[item.grain]).dt.start_time
+            elif item.operation == "year": result = values.dt.year.astype("Int64")
+            elif item.operation == "quarter": result = values.dt.quarter.astype("Int64")
+            elif item.operation == "month": result = values.dt.month.astype("Int64")
+            elif item.operation == "period_ordinal":
+                result = _period_ordinals(values, item.grain)
+            elif item.operation == "shift":
+                offsets = {"day": pd.DateOffset(days=item.periods),
+                           "week": pd.DateOffset(weeks=item.periods),
+                           "month": pd.DateOffset(months=item.periods),
+                           "quarter": pd.DateOffset(months=3 * item.periods),
+                           "year": pd.DateOffset(years=item.periods)}
+                result = values + offsets[item.grain]
+            else:
+                result = (_period_ordinals(values, item.grain)
+                          - _period_ordinals(out[item.other_column], item.grain)).astype("Int64")
+            out[item.output] = result
+    elif isinstance(p, FilterParams):
         out = df
         for condition in p.filters:
             out = _filter(out, condition)
@@ -600,6 +993,11 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         grouped = df.groupby(p.by, dropna=False, observed=True) if p.by else df
         columns = []
         for metric in p.metrics:
+            if metric.operation == "row_count":
+                result = grouped.size() if p.by else len(df)
+                if not p.by: result = pd.Series([result])
+                columns.append(pd.Series(result).rename(metric.output))
+                continue
             values = grouped[metric.column]
             if metric.operation not in ("count", "nunique") and not pd.api.types.is_numeric_dtype(df[metric.column]):
                 raise ValueError(f"{metric.column} 必須是數值欄位")
@@ -619,9 +1017,13 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
     elif isinstance(p, JoinParams):
         left_keys, right_keys = p.key_pair()
         # SQL-style null keys never match. Validate cardinality only for joinable keys.
+        right_null = inputs[1][inputs[1][right_keys].isna().any(axis=1)]
         right = inputs[1].dropna(subset=right_keys)
         valid_left = df.dropna(subset=left_keys)
-        if right.duplicated(right_keys).any() or (p.cardinality == "one_to_one" and valid_left.duplicated(left_keys).any()):
+        right_unique = not right.duplicated(right_keys).any()
+        left_unique = not valid_left.duplicated(left_keys).any()
+        if ((p.cardinality in ("many_to_one", "one_to_one") and not right_unique)
+                or (p.cardinality in ("one_to_many", "one_to_one") and not left_unique)):
             raise ValueError("合併鍵不符合唯一性要求；拒絕造成重複計數的合併")
         shared_keys = {left for left, right_key in zip(left_keys, right_keys) if left == right_key}
         if (set(df.columns) & set(right.columns)) - shared_keys:
@@ -635,8 +1037,38 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         right_matched = right_index.isin(pd.MultiIndex.from_frame(valid_left[left_keys]))
         notes.append(f"合併左表未匹配 {int((~matched).sum())} 列；右表未匹配 "
                      f"{int((~right_matched).sum()) + len(inputs[1]) - len(right)} 列；空關聯鍵不互相匹配")
-        out = df.merge(right, left_on=left_keys, right_on=right_keys, how=p.how,
-                       validate="many_to_one")
+        out = df.merge(right, left_on=left_keys, right_on=right_keys,
+                       how="outer" if p.how == "full" else p.how, validate=p.cardinality)
+        if p.how == "full" and not right_null.empty:
+            unmatched_nulls = pd.DataFrame(index=right_null.index, columns=out.columns)
+            for column in right_null.columns:
+                unmatched_nulls[column] = right_null[column]
+            out = pd.concat([out, unmatched_nulls], ignore_index=True)
+    elif isinstance(p, UnionParams):
+        other = inputs[1]
+        for column in p.columns:
+            left_kind = ("boolean" if pd.api.types.is_bool_dtype(df[column]) else
+                         "number" if pd.api.types.is_numeric_dtype(df[column]) else
+                         "date" if pd.api.types.is_datetime64_any_dtype(df[column]) else "text")
+            right_kind = ("boolean" if pd.api.types.is_bool_dtype(other[column]) else
+                          "number" if pd.api.types.is_numeric_dtype(other[column]) else
+                          "date" if pd.api.types.is_datetime64_any_dtype(other[column]) else "text")
+            if left_kind != right_kind:
+                raise ValueError(f"union 欄位型別不相容：{column}")
+        out = pd.concat([df[p.columns], other[p.columns]], ignore_index=True)
+    elif isinstance(p, ReshapeParams):
+        if p.operation == "melt":
+            rows = len(df) * len(p.value_vars)
+            if rows > MAX_ROWS or rows * (len(p.id_vars) + 2) > MAX_CELLS:
+                raise ValueError("melt 超過中間結果資源限制")
+            out = df.melt(id_vars=p.id_vars, value_vars=p.value_vars,
+                          var_name=p.variable, value_name=p.value)
+        else:
+            keys = p.index + [p.columns]
+            if df.duplicated(keys).any():
+                raise ValueError("pivot 鍵重複；請先明確彙總")
+            out = df.pivot(index=p.index, columns=p.columns, values=p.values).reset_index()
+            out.columns = [str(name) for name in out.columns]
     elif isinstance(p, BroadcastParams):
         if len(inputs[1]) != 1:
             raise ValueError("broadcast 的第二輸入必須恰好一列")
@@ -650,6 +1082,39 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         grouped = out.groupby(p.by, dropna=False, observed=True) if p.by else out
         out[p.output] = grouped[p.column].shift(p.periods)
         notes.append(f"前 {p.periods} 筆依 {p.order_by} 排序的觀測；缺少期間不會自動補齊")
+    elif isinstance(p, WindowParams):
+        keys = [*p.by, p.order_by]
+        if df.duplicated(keys).any():
+            raise ValueError("同組排序鍵重複，window 無法確定順序；請先彙總")
+        out = df.sort_values(keys).copy()
+        grouped = out.groupby(p.by, dropna=False, observed=True) if p.by else None
+        values = grouped[p.column] if grouped is not None else out[p.column]
+        if p.operation in ("lag", "diff", "growth"):
+            previous = values.shift(p.periods)
+            if p.require_consecutive:
+                ordinal = _period_ordinals(out[p.order_by], p.period_grain)
+                prior_ordinal = (out.assign(__period=ordinal).groupby(p.by, dropna=False, observed=True)["__period"].shift(p.periods)
+                                 if p.by else ordinal.shift(p.periods))
+                previous = previous.where(ordinal - prior_ordinal == p.periods)
+            if p.operation == "lag": result = previous
+            elif p.operation == "diff": result = out[p.column] - previous
+            else: result = (out[p.column] - previous) / previous.replace(0, np.nan) * 100
+        elif p.operation == "lead":
+            result = values.shift(-p.periods)
+            if p.require_consecutive:
+                ordinal = _period_ordinals(out[p.order_by], p.period_grain)
+                next_ordinal = (out.assign(__period=ordinal)
+                                .groupby(p.by, dropna=False, observed=True)["__period"].shift(-p.periods)
+                                if p.by else ordinal.shift(-p.periods))
+                result = result.where(next_ordinal - ordinal == p.periods)
+        elif p.operation == "cumsum": result = values.cumsum()
+        else:
+            roller = values.rolling(p.window, min_periods=p.min_periods)
+            result = roller.sum() if p.operation == "rolling_sum" else roller.mean()
+            if p.by:
+                result = result.reset_index(level=p.by, drop=True)
+        out[p.output] = pd.Series(result, index=out.index).replace([np.inf, -np.inf], np.nan)
+        notes.append(f"window 依 {', '.join(p.by) or '全表'} 分組、{p.order_by} 排序執行 {p.operation}")
     elif isinstance(p, ArithmeticParams):
         if any(not pd.api.types.is_numeric_dtype(df[col]) for col in (p.left, p.right)):
             raise ValueError("四則運算只接受數值欄位")
@@ -678,9 +1143,13 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         if len(out) < len(df):
             notes.append(f"依計畫只保留前 {p.count} 列（原為 {len(df)} 列）")
     elif isinstance(p, DateParams):
+        _, invalid = parse_dates(df[p.column])
         out = df.assign(**{p.output: _date_bucket(df[p.column], p.grain)})
-        if out[p.output].isna().any():
-            notes.append("無效或缺少日期保留為空值分組")
+        missing = int(df[p.column].isna().sum())
+        if invalid:
+            notes.append(f"{p.column} 有 {invalid} 筆非空值無法轉成日期，保留為空值分組")
+        if missing:
+            notes.append(f"{p.column} 有 {missing} 筆缺值，保留為空值分組")
     elif isinstance(p, CorrelationParams):
         if any(not pd.api.types.is_numeric_dtype(df[col]) for col in p.columns):
             raise ValueError("相關分析只接受數值欄位")
@@ -688,6 +1157,25 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict) -> tuple
         out = matrix.rename_axis("variable_x").reset_index().melt(
             id_vars="variable_x", var_name="variable_y", value_name="correlation")
         notes.append("Pearson 使用成對有效觀測；常數或共同觀測不足的配對保留空值；相關不代表因果")
+    elif isinstance(p, AssertParams):
+        for keys in p.unique:
+            if df.duplicated(keys).any(): raise ValueError(f"唯一鍵重複：{keys}")
+        for name in p.non_null:
+            if df[name].isna().any(): raise ValueError(f"{name} 含空值")
+        for name in p.binary:
+            if not df[name].dropna().isin([0, 1, True, False]).all(): raise ValueError(f"{name} 不是二元值")
+        for name, (low, high) in p.ranges.items():
+            if low is not None and (df[name].dropna() < low).any(): raise ValueError(f"{name} 小於允許範圍")
+            if high is not None and (df[name].dropna() > high).any(): raise ValueError(f"{name} 大於允許範圍")
+        for check in p.consecutive:
+            column, by, grain = check.column, check.by, check.grain
+            ordinal = _period_ordinals(df[column], grain)
+            if ordinal.isna().any():
+                raise ValueError(f"{column} 含空值或無法解析的期間")
+            ordered = df.assign(__ordinal=ordinal).sort_values([*by, "__ordinal"])
+            diffs = ordered.groupby(by, dropna=False)["__ordinal"].diff() if by else ordered["__ordinal"].diff()
+            if not diffs.dropna().eq(1).all(): raise ValueError(f"{column} 存在不連續期間")
+        out = df
     else:
         raise TypeError("未知工具")
     return _bounded(out.copy()), notes
@@ -729,7 +1217,7 @@ def distribution_figure(data, output):
     return fig
 
 
-def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: ToolWorkflow, review, progress=None, *, final_review=None, source_labels: dict[str, str] | None = None):
+def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: ToolWorkflow, review=None, progress=None, *, final_review=None, source_labels: dict[str, str] | None = None):
     sources = frame if isinstance(frame, dict) else {"source": frame}
     tables = {name: _bounded(data) for name, data in sources.items()}
     if sum(data.size for data in tables.values()) > 12_000_000:
@@ -739,6 +1227,12 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
     lineage = {name: {name} for name in sources}
     report: list[ExecutionRecord] = []
     notes: list[str] = []
+    remaining = {name: 0 for name in [*sources, *(step.id for step in workflow.steps)]}
+    for step in workflow.steps:
+        for ref in step.inputs:
+            remaining[ref] = remaining.get(ref, 0) + 1
+    for output in workflow.outputs:
+        remaining[output.source] = remaining.get(output.source, 0) + 1
 
     def publish():
         if progress:
@@ -751,9 +1245,15 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
         try:
             with span("tool:" + step.tool, {"step_id": step.id, "inputs": step.inputs,
                                              "parameters": step.parameters}) as trace:
-                result, warnings = apply_tool(step.tool, [tables[i] for i in step.inputs], step.parameters)
+                result, warnings = apply_tool(step.tool, [tables[i] for i in step.inputs], step.parameters,
+                                              workflow.workflow_version)
                 trace.update(table_summary(result, step.tool in ("aggregate", "group_count", "correlation", "distribution")))
-            if sum(table.size for table in tables.values()) + result.size > 12_000_000:
+            consumed = {ref: step.inputs.count(ref) for ref in set(step.inputs)}
+            retained_size = sum(
+                table.size for ref, table in tables.items()
+                if remaining.get(ref, 0) - consumed.get(ref, 0) > 0
+            )
+            if retained_size + result.size > 12_000_000:
                 raise ValueError("計畫保留的中間結果超過 1,200 萬儲存格，請簡化計畫")
             aggregated[step.id] = (step.tool in ("aggregate", "group_count", "correlation", "distribution")
                                    or all(aggregated[i] for i in step.inputs))
@@ -761,13 +1261,20 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             entry.summary["inputs"] = {
                 ref: table_summary(tables[ref], aggregated[ref]) for ref in step.inputs}
             entry.summary["limitations"] = warnings
-            entry.status = "reviewing"
-            publish()
-            entry.review = review(step, entry.summary, [item.model_dump(mode="json") for item in report[:-1]])
-            if not entry.review.approved:
-                raise ValueError(f"Agent 未確認步驟 {step.id}：{entry.review.reason}。請修改需求並重新確認計畫")
+            # Stored v1 workflows retain their historical execution behavior.
+            # New v2 DAGs deliberately have no per-step model calls.
+            if workflow.workflow_version == 1 and review is not None:
+                entry.status = "reviewing"
+                publish()
+                entry.review = review(step, entry.summary, [item.model_dump(mode="json") for item in report[:-1]])
+                if not entry.review.approved:
+                    raise ValueError(f"Agent 未確認步驟 {step.id}：{entry.review.reason}。請修改需求並重新確認計畫")
             tables[step.id] = result
             lineage[step.id] = set().union(*(lineage[ref] for ref in step.inputs))
+            for ref in step.inputs:
+                remaining[ref] -= 1
+                if remaining[ref] == 0:
+                    tables.pop(ref, None)
             notes.extend(warnings)
             entry.status = "completed"
             publish()
@@ -814,6 +1321,12 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             fig = px.imshow(matrix, text_auto=True, title=output.title)
         elif output.chart_type == "pie":
             fig = px.pie(data, names=output.x, values=output.y, title=output.title)
+        elif output.chart_type == "table":
+            fig = go.Figure(data=[go.Table(
+                header={"values": [str(column) for column in data.columns]},
+                cells={"values": [data[column].tolist() for column in data.columns]},
+            )])
+            fig.update_layout(title=output.title)
         else:
             renderer = getattr(px, output.chart_type)
             kwargs = {"x": output.x, "y": output.y, "color": output.series, "title": output.title}
@@ -837,10 +1350,10 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
         if fig.layout.legend.title.text:
             fig.layout.legend.title.text = display_label(fig.layout.legend.title.text)
         for trace in fig.data:
-            if trace.hovertemplate:
+            if getattr(trace, "hovertemplate", None):
                 trace.hovertemplate = display_label(trace.hovertemplate)
         fig.update_layout(template="plotly_white")
-        if output.percent and output.chart_type not in ("pivot", "pie"):
+        if output.percent and output.chart_type not in ("pivot", "pie", "table"):
             fig.update_yaxes(ticksuffix="%")
         identifier = uuid.uuid4().hex
         data.to_csv(DATA_DIR / f"chart-{identifier}.csv", index=False, encoding="utf-8-sig")
