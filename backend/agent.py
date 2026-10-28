@@ -80,6 +80,8 @@ class AnalysisState(TypedDict, total=False):
     run_id: str
     sources: list[dict[str, Any]]
     clarification: str
+    clarification_options: list[str]
+    clarification_questions: list[dict[str, Any]]
     dataset_id: str
     session_id: str
     prompt: str
@@ -757,7 +759,9 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
             "對需求中的公式、來源、母體、時間與缺值政策核對 DAG 是否保留其語意，不以偏好的方法替換。"
             "計畫語意有具體偏差時 approved=false，target=intent 並指出哪項需求定義須更正；"
             "純欄位接線問題target=workflow，呈現問題target=presentation；缺少使用者定義target=clarification，"
-            "clarification_question填寫以問號結尾的具體短問題，不能只給審核評語。"
+            "需要使用者定義時，target=clarification 並用 clarification_questions 提出1至4個釐清問題；"
+            "每題提供2至4個簡短、互斥且可直接回答的選項，不要加『其他』。"
+            "不能只給審核評語。"
             "無具體偏差就通過，不新增必要分析。"
         )
     else:

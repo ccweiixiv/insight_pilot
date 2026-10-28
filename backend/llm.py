@@ -119,6 +119,31 @@ def _codex_output_schema(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     }, True
 
 
+def _repair_json_object_boundary(encoded: str, error: json.JSONDecodeError) -> str | None:
+    """Repair a repeated model error that leaves parameters open before purpose.
+
+    In a workflow step the model sometimes emits ``...,"purpose":...},{"id":...``
+    while the ``parameters`` object is still open.  The parser then encounters the
+    next step object where it expects another property name.  Only accept the
+    repair when inserting one closing brace before the nearest purpose makes the
+    complete payload valid JSON.
+    """
+    if (error.msg != "Expecting property name enclosed in double quotes"
+            or error.pos >= len(encoded) or encoded[error.pos] != "{"):
+        return None
+    marker = encoded.rfind(',"purpose"', 0, error.pos)
+    step = encoded.rfind('{"id"', 0, error.pos)
+    parameters = encoded.rfind(',"parameters":{', step, error.pos)
+    if marker < 0 or step < 0 or parameters < 0 or not step < parameters < marker:
+        return None
+    candidate = encoded[:marker] + "}" + encoded[marker:]
+    try:
+        json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+    return candidate
+
+
 class OpenAIProvider:
     def __init__(self, model_factory: ModelFactory) -> None:
         self._model_factory = model_factory
@@ -339,7 +364,30 @@ class CodexProvider:
                 # Preserve malformed inner JSON so the bounded planning retry can
                 # show the exact previous proposal and parser location to the model.
                 proposal = {"payload_json": encoded}
-                data = json.loads(encoded)
+                try:
+                    data = json.loads(encoded)
+                except json.JSONDecodeError as parse_error:
+                    repaired_encoded = _repair_json_object_boundary(encoded, parse_error)
+                    if repaired_encoded is None:
+                        repair_prompt = (
+                            "上一個 payload_json 不是合法 JSON，解析器錯誤為："
+                            f"{parse_error}。請只修正 JSON 語法，保留所有原始字段與語意；"
+                            "不得加註解、Markdown、尾隨逗號或未加雙引號的鍵。"
+                            "將修正後的完整 JSON 字串放入 payload_json。\n"
+                            f"待修正內容：\n{encoded}"
+                        )
+                        repaired_result = self._run_turn(thread, repair_prompt, output_schema=output_schema)
+                        repaired_raw = repaired_result.final_response
+                        if not repaired_raw:
+                            raise
+                        repaired_outer = json.loads(repaired_raw)
+                        repaired_encoded = (repaired_outer.get("payload_json")
+                                            if isinstance(repaired_outer, dict) else None)
+                        if not isinstance(repaired_encoded, str):
+                            raise TypeError("Codex JSON 修復回合未回傳 payload_json 字串")
+                        result = repaired_result
+                    proposal = {"payload_json": repaired_encoded}
+                    data = json.loads(repaired_encoded)
             proposal = data if isinstance(data, dict) else None
             parsed = schema.model_validate(data)
             error = None

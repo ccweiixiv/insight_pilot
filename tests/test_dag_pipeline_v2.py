@@ -62,6 +62,34 @@ def test_prepare_generates_v2_dag_without_contract_compiler(monkeypatch):
     assert all("contracts" not in payload.get("intent", {}) for _, payload in calls)
 
 
+def test_prepare_returns_multiple_structured_clarification_questions(monkeypatch):
+    frame = pd.DataFrame({"period": ["2025Q1"], "value": [1.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+
+    def structured(schema, _instruction, _payload, _metric):
+        assert schema is DagIntentResponse
+        return DagIntentResponse(
+            clarification="請確認期間與缺值政策？",
+            clarification_options=["使用預設", "自行定義"],
+            clarification_questions=[
+                {"question": "2025Q1 代表會計季還是曆年季？", "options": ["會計季", "曆年季"]},
+                {"question": "缺值如何處理？", "options": ["排除缺值", "缺值視為零"]},
+            ],
+        )
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "比較每季數值"}, structured,
+        lambda *_args, **_kwargs: AgentReview(approved=True, reason="不應執行"), [],
+    )
+    assert result["clarification"] == "2025Q1 代表會計季還是曆年季？\n缺值如何處理？"
+    assert result["clarification_questions"] == [
+        {"question": "2025Q1 代表會計季還是曆年季？", "options": ["會計季", "曆年季"]},
+        {"question": "缺值如何處理？", "options": ["排除缺值", "缺值視為零"]},
+    ]
+    assert result["clarification_options"] == []
+
+
 def test_intent_schema_failure_retries_with_proposal_and_diagnostics(monkeypatch):
     frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
     profile = profile_frame(frame, "dataset", "data.csv", None)

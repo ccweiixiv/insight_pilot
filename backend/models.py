@@ -281,19 +281,46 @@ class DagIntent(BaseModel):
     data_limitations: list[str] = Field(default_factory=list)
 
 
+class ClarificationPrompt(BaseModel):
+    model_config = {"extra": "forbid"}
+    question: str = Field(min_length=1, max_length=300)
+    options: list[str] = Field(min_length=2, max_length=4)
+
+    @model_validator(mode="after")
+    def unique_options(self):
+        self.options = list(dict.fromkeys(option.strip() for option in self.options if option.strip()))
+        if len(self.options) < 2:
+            raise ValueError("每個釐清問題必須提供 2 至 4 個不同選項")
+        return self
+
+
 class DagIntentResponse(BaseModel):
     model_config = {"extra": "forbid"}
     intent: DagIntent | None = None
     clarification: str | None = Field(default=None, max_length=500)
+    clarification_options: list[str] = Field(default_factory=list, max_length=4)
+    clarification_questions: list[ClarificationPrompt] = Field(default_factory=list, max_length=4)
 
     @model_validator(mode="after")
     def one_answer(self):
+        # Some structured-output models populate both generations of the schema.
+        # The richer multi-question representation is authoritative.
+        if self.clarification_questions:
+            self.clarification = None
+            self.clarification_options = []
         has_intent = self.intent is not None
-        has_clarification = bool(self.clarification and self.clarification.strip())
+        has_clarification = bool(self.clarification and self.clarification.strip()) or bool(self.clarification_questions)
         if has_intent and has_clarification:
             raise ValueError("intent 與 clarification 只能提供其中一個，不可同時提供")
         if not has_intent and not has_clarification:
             raise ValueError("intent 與 clarification 必須提供其中一個")
+        if has_intent and (self.clarification_options or self.clarification_questions):
+            raise ValueError("已能定義需求時不可提供釐清選項")
+        self.clarification_options = list(dict.fromkeys(
+            option.strip() for option in self.clarification_options if option.strip()
+        ))
+        if self.clarification and not self.clarification_questions and len(self.clarification_options) < 2:
+            raise ValueError("需要釐清時必須提供 2 至 4 個可直接回答的選項")
         return self
 
 
@@ -375,6 +402,21 @@ class AgentReview(BaseModel):
     target: Literal["intent", "workflow", "presentation", "clarification"] = "workflow"
     requirement_id: str | None = None
     clarification_question: str | None = Field(default=None, max_length=300)
+    clarification_options: list[str] = Field(default_factory=list, max_length=4)
+    clarification_questions: list[ClarificationPrompt] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode="after")
+    def valid_clarification_choices(self):
+        if self.clarification_questions:
+            self.clarification_question = None
+            self.clarification_options = []
+        self.clarification_options = list(dict.fromkeys(
+            option.strip() for option in self.clarification_options if option.strip()
+        ))
+        if (self.target == "clarification" and self.clarification_question
+                and not self.clarification_questions and len(self.clarification_options) < 2):
+            raise ValueError("需要使用者釐清時必須提供 2 至 4 個選項")
+        return self
 
 
 class ExecutionRecord(BaseModel):

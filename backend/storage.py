@@ -413,6 +413,9 @@ def _run_record(row: sqlite3.Row) -> dict[str, Any]:
     record["root_prompt"] = root
     record["revisions"] = revisions
     record["display_prompt"] = f"修改要求：{revisions[-1]}" if revisions else root
+    report = record.get("planning_report") or {}
+    record["clarification_options"] = report.get("clarification_options", [])
+    record["clarification_questions"] = report.get("clarification_questions", [])
     if record["plan"]:
         record["plan"] = upgrade_legacy_survival_rate(AnalysisPlan.model_validate(record["plan"])).model_dump()
     return record

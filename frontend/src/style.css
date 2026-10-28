@@ -59,3 +59,14 @@
 .run-trace li > span { color: #64748b; }
 .run-trace pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #f4f7f9; padding: 12px; }
 .run-trace .trace-failed { color: #b42318; }
+.clarification-box { display: grid; gap: 12px; padding-top: 14px; }
+.clarification-box > .clarification-questions { display: flex; flex-direction: column; align-items: stretch; gap: 16px; justify-content: flex-start; padding: 0; border-top: 0; }
+.clarification-questions fieldset { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid #dfe9ed; border-radius: 10px; }
+.clarification-questions legend { padding: 0 6px; color: #334e5c; font-size: 12px; font-weight: 700; }
+.clarification-questions legend span { margin-right: 9px; color: #27ae9a; font-size: 10px; }
+.clarification-options { display: grid; gap: 8px; }
+.clarification-options label { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #dfe9ed; border-radius: 8px; background: #fff; color: #405a68; font-size: 12px; cursor: pointer; }
+.clarification-options label:has(input:checked) { border-color: #27b99f; background: #edf9f6; color: #176f62; }
+.clarification-options input { accent-color: #27b99f; }
+.clarification-box textarea { margin: 0; width: 100%; min-height: 62px; }
+.clarification-box > .primary-button { justify-self: end; }

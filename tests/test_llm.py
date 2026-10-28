@@ -24,6 +24,10 @@ class DynamicOutput(BaseModel):
     parameters: dict[str, object]
 
 
+class DynamicStepsOutput(BaseModel):
+    steps: list[dict[str, object]]
+
+
 class FakeTurn:
     def __init__(self, result=None, error=None, wait: threading.Event | None = None):
         self.result = result
@@ -54,6 +58,16 @@ class FakeThread:
     def turn(self, prompt, **kwargs):
         self.turn_calls.append((prompt, kwargs))
         return self.fake_turn
+
+
+class SequencedThread(FakeThread):
+    def __init__(self, turns: list[FakeTurn]):
+        self.turns = list(turns)
+        self.turn_calls = []
+
+    def turn(self, prompt, **kwargs):
+        self.turn_calls.append((prompt, kwargs))
+        return self.turns.pop(0)
 
 
 class FakeClient:
@@ -164,6 +178,41 @@ def test_codex_preserves_malformed_dynamic_payload_for_retry() -> None:
         assert generated.parsed is None
         assert isinstance(generated.parsing_error, json.JSONDecodeError)
         assert generated.proposal == {"payload_json": malformed}
+    finally:
+        provider.close()
+
+
+def test_codex_repairs_malformed_dynamic_payload_once() -> None:
+    malformed = '{"parameters":{limit:10}}'
+    repaired = '{"parameters":{"limit":10}}'
+    thread = SequencedThread([
+        FakeTurn(result(json.dumps({"payload_json": malformed}))),
+        FakeTurn(result(json.dumps({"payload_json": repaired}))),
+    ])
+    provider = llm.CodexProvider(client_factory=lambda: FakeClient(thread))
+    try:
+        generated = provider.generate_structured(DynamicOutput, "Return parameters", {})
+        assert generated.parsed == DynamicOutput(parameters={"limit": 10})
+        assert generated.parsing_error is None
+        assert len(thread.turn_calls) == 2
+        assert "只修正 JSON 語法" in thread.turn_calls[1][0]
+    finally:
+        provider.close()
+
+
+def test_codex_deterministically_closes_parameters_before_step_purpose() -> None:
+    malformed = ('{"steps":[{"id":"derive_rates","parameters":{"columns":{"rate":1},'
+                 '"purpose":"calculate"},{"id":"sort","parameters":{},"purpose":"order"}]}')
+    thread = FakeThread(FakeTurn(result(json.dumps({"payload_json": malformed}))))
+    provider = llm.CodexProvider(client_factory=lambda: FakeClient(thread))
+    try:
+        generated = provider.generate_structured(DynamicStepsOutput, "Return steps", {})
+        assert generated.parsing_error is None
+        assert generated.parsed == DynamicStepsOutput(steps=[
+            {"id": "derive_rates", "parameters": {"columns": {"rate": 1}}, "purpose": "calculate"},
+            {"id": "sort", "parameters": {}, "purpose": "order"},
+        ])
+        assert len(thread.turn_calls) == 1
     finally:
         provider.close()
 

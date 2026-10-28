@@ -48,13 +48,15 @@ INTENT_RULES = (
     "『重新規劃』『依原問題重試』『修正前次驗證』是流程操作要求，不是新的分析需求，"
     "不得用它們覆蓋先前已確認的業務定義。"
     "每項需求給唯一 id 與逐字 evidence_quotes。來源欄位使用 source handle。"
-    "若日期文字或業務期間意義無法由問題與欄位說明唯一決定，回傳一個具體 clarification。"
+    "若日期文字或業務期間意義無法由問題與欄位說明唯一決定，使用 clarification_questions 釐清。"
     "使用者未另定缺值政策時，採工具的標準有效觀測語意並在 intent 揭露，不要為不影響答案的選擇澄清。"
     "例如 sum 忽略缺值且全空組保留空值；對 sum 而言，將單筆缺值排除或視為零若結果相同，不需詢問使用者。"
     "能在分析內做型別轉換時不可要求使用者修改檔案。不要因需求不符合既有模板而拒絕。"
     "開放探索可 selection_mode=representative；逐項指定或要求完整分析時使用 all。"
-    "回應必須恰好二選一：能定義需求時填 intent 且 clarification=null；"
-    "確實缺少無法推定的業務定義時填 clarification 且 intent=null。"
+    "回應必須恰好二選一：能定義需求時填 intent；"
+    "確實缺少無法推定的業務定義時 intent=null，並在 clarification_questions 提出1至4個必要問題。"
+    "使用 clarification_questions 時，clarification=null 且 clarification_options=[]。"
+    "每題提供2至4個簡短、互斥且可直接回答的選項；不要加『其他』，介面會另外保留自行輸入。"
 )
 
 WORKFLOW_RULES = (
@@ -144,10 +146,16 @@ def prepare(state, structured_call, review_workflow, history):
             )
             intent_attempts.append({"number": number, "status": "valid",
                                     "response": response.model_dump(mode="json")})
-            if response.clarification:
+            if response.clarification or response.clarification_questions:
+                questions = [item.model_dump() for item in response.clarification_questions]
+                if not questions:
+                    questions = [{"question": response.clarification, "options": response.clarification_options}]
+                message = "\n".join(item["question"] for item in questions)
                 persist()
-                event("routing", "needs_clarification", {"question": response.clarification})
-                return {"clarification": response.clarification, "request_context": request,
+                event("routing", "needs_clarification", {"questions": questions})
+                return {"clarification": message, "request_context": request,
+                        "clarification_options": response.clarification_options,
+                        "clarification_questions": questions,
                         "attempts": attempts, "intent_attempts": intent_attempts,
                         "contract_attempts": []}
             intent = response.intent
@@ -195,9 +203,16 @@ def prepare(state, structured_call, review_workflow, history):
                 stage="before_confirmation", table_schemas=schemas,
             )
             if not review.approved:
-                if review.target == "clarification" and review.clarification_question:
+                if review.target == "clarification" and (review.clarification_question or review.clarification_questions):
+                    questions = [item.model_dump() for item in review.clarification_questions]
+                    if not questions:
+                        questions = [{"question": review.clarification_question,
+                                      "options": review.clarification_options}]
                     persist()
-                    return {"intent": intent.model_dump(), "clarification": review.clarification_question,
+                    return {"intent": intent.model_dump(),
+                            "clarification": "\n".join(item["question"] for item in questions),
+                            "clarification_options": review.clarification_options,
+                            "clarification_questions": questions,
                             "attempts": attempts, "intent_attempts": intent_attempts,
                             "contract_attempts": [], "request_context": request}
                 raise ContractError("semantic_review", review.reason, stage="workflow",

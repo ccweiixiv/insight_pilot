@@ -73,6 +73,49 @@ test('old planning failure is readable and can retry the original question', asy
   await expect(page.locator('.run-block').first()).toContainText('分析計畫未通過驗證')
 })
 
+test('clarification stacks multiple questions and preserves custom input while switching', async ({page}) => {
+  const dataset = {id: 'd', name: 'quarters.csv', version: 1, description: '', archived: false,
+    rows: 2, columns: [], preview: [], sheet: null}
+  const run = {id: 'clarify-run', session_id: 's', prompt: '比較每季數值', root_prompt: '比較每季數值',
+    display_prompt: '比較每季數值', revisions: [], status: 'needs_clarification', plan: null, result: null,
+    error: '2025Q1 代表會計季還是曆年季？\n缺值如何處理？', clarification_options: [],
+    clarification_questions: [
+      {question: '2025Q1 代表會計季還是曆年季？', options: ['會計季', '曆年季']},
+      {question: '缺值如何處理？', options: ['排除缺值', '缺值視為零']},
+    ]}
+  const session = {id: 's', dataset_id: 'd', dataset_ids: ['d'], datasets: [dataset], runs: [run]}
+  let submitted = ''
+  await page.addInitScript(() => {localStorage.setItem('insight-view', 'analysis'); localStorage.setItem('insight-session', 's')})
+  await page.route('**/api/health', route => route.fulfill({json: {demo_mode: false, llm_configured: true}}))
+  await page.route('**/api/datasets', route => route.fulfill({json: [dataset]}))
+  await page.route('**/api/sessions', route => route.fulfill({json: [{id: 's', title: run.prompt, dataset_ids: ['d']}]}))
+  await page.route('**/api/sessions/s', route => route.fulfill({json: session}))
+  await page.route('**/api/runs/clarify-run/revise', async route => {
+    submitted = route.request().postDataJSON().instructions
+    await route.fulfill({json: {...run, id: 'next-run', status: 'planning', error: null,
+      clarification_options: [], revisions: [submitted], display_prompt: `修改要求：${submitted}`}})
+  })
+  await page.route('**/api/runs/next-run/events', route => route.fulfill({
+    contentType: 'text/event-stream', body: '',
+  }))
+
+  await page.goto('/')
+  const questionCards = page.locator('.clarification-questions fieldset')
+  await expect(questionCards).toHaveCount(2)
+  const firstBox = await questionCards.nth(0).boundingBox()
+  const secondBox = await questionCards.nth(1).boundingBox()
+  expect(secondBox!.y).toBeGreaterThan(firstBox!.y + firstBox!.height)
+  const custom = page.getByLabel('第 1 題自行輸入')
+  await custom.fill('公司的4-4-5會計季')
+  await page.getByRole('radiogroup', {name: '第 1 題選項'}).getByLabel('會計季', {exact: true}).check()
+  await page.getByRole('radiogroup', {name: '第 1 題選項'}).getByLabel('自行輸入', {exact: true}).check()
+  await expect(custom).toHaveValue('公司的4-4-5會計季')
+  await page.getByRole('radiogroup', {name: '第 2 題選項'}).getByLabel('排除缺值', {exact: true}).check()
+  await page.getByRole('button', {name: '送出回答並重新規劃'}).click()
+  expect(submitted).toContain('回答：公司的4-4-5會計季')
+  expect(submitted).toContain('回答：排除缺值')
+})
+
 test('operation-specific contracts render without blanking the conversation', async ({page}) => {
   const dataset = {id: 'd', name: 'sales.csv', version: 1, description: '', archived: false,
     rows: 2, columns: [], preview: [], sheet: null}
