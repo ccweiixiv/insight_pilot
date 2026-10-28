@@ -1,4 +1,5 @@
 import importlib
+import json
 import threading
 from types import SimpleNamespace
 
@@ -150,6 +151,19 @@ def test_codex_decodes_dynamic_mapping_envelope() -> None:
         generated = provider.generate_structured(DynamicOutput, "Return parameters", {})
         assert generated.parsed == DynamicOutput(parameters={"limit": 10})
         assert thread.turn_calls[0][1]["output_schema"]["required"] == ["payload_json"]
+    finally:
+        provider.close()
+
+
+def test_codex_preserves_malformed_dynamic_payload_for_retry() -> None:
+    malformed = '{"parameters":{"limit":10,}}'
+    response = json.dumps({"payload_json": malformed})
+    provider = llm.CodexProvider(client_factory=lambda: FakeClient(FakeThread(FakeTurn(result(response)))))
+    try:
+        generated = provider.generate_structured(DynamicOutput, "Return parameters", {})
+        assert generated.parsed is None
+        assert isinstance(generated.parsing_error, json.JSONDecodeError)
+        assert generated.proposal == {"payload_json": malformed}
     finally:
         provider.close()
 

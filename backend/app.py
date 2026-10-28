@@ -243,6 +243,7 @@ def _plan_worker(run_id: str, session_id: str, dataset_id: str, prompt: str) -> 
         state = start_run(run_id, session_id, dataset_id, prompt)
         report = {"intent": state.get("intent"), "attempts": state.get("attempts", []),
                   "contract_attempts": state.get("contract_attempts", []),
+                  "intent_attempts": state.get("intent_attempts", []),
                   "request": state.get("request_context"), "table_schemas": state.get("table_schemas", {})}
         if state.get("clarification"):
             update_run(run_id, status="needs_clarification", error=state["clarification"], planning_report=report)

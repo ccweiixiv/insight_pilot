@@ -288,8 +288,12 @@ class DagIntentResponse(BaseModel):
 
     @model_validator(mode="after")
     def one_answer(self):
-        if bool(self.intent) == bool(self.clarification and self.clarification.strip()):
-            raise ValueError("請提供分析需求或一個具體補充問題")
+        has_intent = self.intent is not None
+        has_clarification = bool(self.clarification and self.clarification.strip())
+        if has_intent and has_clarification:
+            raise ValueError("intent 與 clarification 只能提供其中一個，不可同時提供")
+        if not has_intent and not has_clarification:
+            raise ValueError("intent 與 clarification 必須提供其中一個")
         return self
 
 

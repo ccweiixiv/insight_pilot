@@ -1,0 +1,147 @@
+{
+  "sales_north.csv": {
+    "description": "北區來源的合成銷售明細；每列一筆交易，amount 單位為 TWD。",
+    "columns": {
+      "sale_id": {
+        "role": "identifier"
+      },
+      "sold_at": {
+        "dtype": "date"
+      },
+      "region": {
+        "role": "category"
+      },
+      "channel": {
+        "role": "category"
+      },
+      "amount": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  },
+  "sales_south.csv": {
+    "description": "南區來源的合成銷售明細；schema 與 sales_north 相同。",
+    "columns": {
+      "sale_id": {
+        "role": "identifier"
+      },
+      "sold_at": {
+        "dtype": "date"
+      },
+      "region": {
+        "role": "category"
+      },
+      "channel": {
+        "role": "category"
+      },
+      "amount": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  },
+  "quarterly_financial.csv": {
+    "description": "倒序且跨年度的季度財務資料；revenue_ytd 為每年自 Q1 起累計，inventory 為季末餘額。",
+    "columns": {
+      "period": {
+        "role": "category",
+        "description": "YYYYQn 曆年季度"
+      },
+      "revenue_ytd": {
+        "role": "measure",
+        "unit": "億元"
+      },
+      "inventory": {
+        "role": "measure",
+        "unit": "億元"
+      }
+    }
+  },
+  "inventory_actual.csv": {
+    "description": "實際存貨；非空 sku 唯一，空鍵不可與其他表空鍵匹配。",
+    "columns": {
+      "sku": {
+        "role": "identifier"
+      },
+      "actual_qty": {
+        "role": "measure",
+        "unit": "件"
+      }
+    }
+  },
+  "inventory_target.csv": {
+    "description": "目標存貨；非空 sku 唯一，空鍵不可與其他表空鍵匹配。",
+    "columns": {
+      "sku": {
+        "role": "identifier"
+      },
+      "target_qty": {
+        "role": "measure",
+        "unit": "件"
+      }
+    }
+  },
+  "scores.csv": {
+    "description": "固定邊界分箱測試；score 空白為未知。",
+    "columns": {
+      "student_id": {
+        "role": "identifier"
+      },
+      "score": {
+        "role": "measure",
+        "unit": "分"
+      }
+    }
+  },
+  "defects.csv": {
+    "description": "每列一批產品；三種缺陷旗標可重疊，1 表示發生、0 表示未發生。",
+    "columns": {
+      "batch_id": {
+        "role": "identifier"
+      },
+      "plant": {
+        "role": "category"
+      },
+      "scratch": {
+        "role": "measure",
+        "codes": "1=刮傷；0=無刮傷"
+      },
+      "dent": {
+        "role": "measure",
+        "codes": "1=凹痕；0=無凹痕"
+      },
+      "stain": {
+        "role": "measure",
+        "codes": "1=污漬；0=無污漬"
+      }
+    }
+  },
+  "mixed_dates.csv": {
+    "description": "日期文字故意混用 ISO、斜線與中文格式；03/04/2025 的月日順序不明。",
+    "columns": {
+      "event_id": {
+        "role": "identifier"
+      },
+      "date_text": {
+        "role": "category",
+        "description": "混合格式且含歧義的日期文字"
+      },
+      "value": {
+        "role": "measure"
+      }
+    }
+  },
+  "duplicate_accounts.csv": {
+    "description": "account_id 故意重複，用於唯一鍵 assert 診斷。",
+    "columns": {
+      "account_id": {
+        "role": "identifier"
+      },
+      "balance": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  }
+}

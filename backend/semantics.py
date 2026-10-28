@@ -59,6 +59,9 @@ def validate_semantics(workflow, frames, profiles=None):
             fail("expression_type", f"{operation} 只接受布林運算元")
         if operation == "contains" and children[0]["type"] != "text":
             fail("expression_type", "contains 的第一個運算元必須是文字")
+        if operation == "concat":
+            return {**value(origins, nullable=any(child["nullable"] for child in children)),
+                    "type": "text"}
         if operation == "case_when" and any(
             children[index]["type"] != "boolean" for index in range(0, len(children) - 1, 2)
         ):
@@ -159,7 +162,22 @@ def validate_semantics(workflow, frames, profiles=None):
             if step.tool == "join" and p.get("cardinality") == "one_to_many":
                 table["expanded"]["__join__"] = {"value": "__rows__", "multiple": True}
         elif step.tool == "union":
-            table["fields"] = {name: fields[name] for name in p["columns"]}
+            other_fields = tables[step.inputs[1]]["fields"]
+            merged_fields = {}
+            for name in p["columns"]:
+                left, right = fields[name], other_fields[name]
+                kinds = {left["type"], right["type"]} - {"null"}
+                if len(kinds) > 1:
+                    fail("union_type", f"步驟 {step.id} 的 union 欄位 {name} 型別不相容")
+                merged_fields[name] = {
+                    **deepcopy(left),
+                    "type": next(iter(kinds), "null"),
+                    "origins": sorted(set(left["origins"]) | set(right["origins"])),
+                    "units": sorted(set(left["units"]) | set(right["units"])),
+                    "expanded_count": left["expanded_count"] or right["expanded_count"],
+                    "nullable": left.get("nullable", True) or right.get("nullable", True),
+                }
+            table["fields"] = merged_fields
         elif step.tool == "reshape":
             if p["operation"] == "melt":
                 selected = [fields[name] for name in p["value_vars"]]

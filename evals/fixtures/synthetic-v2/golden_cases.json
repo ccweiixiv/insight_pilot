@@ -1,0 +1,276 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "union_region_totals",
+      "datasets": [
+        "sales_north.csv",
+        "sales_south.csv"
+      ],
+      "question": "兩份銷售表欄位相同，請依欄名 union 後按 region 加總非缺值 amount；輸出欄名固定為 region、total_amount，並按 region 排序。",
+      "expected_outcome": "complete",
+      "checks": [
+        "使用union而不是join",
+        "北部缺值不補零",
+        "不同合法步驟順序皆可"
+      ],
+      "expected_table": [
+        {
+          "region": "中部",
+          "total_amount": 900
+        },
+        {
+          "region": "北部",
+          "total_amount": 300
+        },
+        {
+          "region": "南部",
+          "total_amount": 900
+        }
+      ]
+    },
+    {
+      "id": "broadcast_region_share",
+      "datasets": [
+        "sales_north.csv",
+        "sales_south.csv"
+      ],
+      "question": "合併兩份銷售列後，加總非缺值 amount，計算各 region 的 total_amount 與全體 grand_total，再把恰好一列的總計 broadcast 回各地區，計算 share_percent=total_amount/grand_total*100。輸出欄名固定為 region、total_amount、grand_total、share_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "總計只計算一次",
+        "broadcast右表恰好一列",
+        "分母不得因合併而放大"
+      ],
+      "expected_table": [
+        {
+          "region": "中部",
+          "total_amount": 900,
+          "grand_total": 2100,
+          "share_percent": 42.857142857142854
+        },
+        {
+          "region": "北部",
+          "total_amount": 300,
+          "grand_total": 2100,
+          "share_percent": 14.285714285714285
+        },
+        {
+          "region": "南部",
+          "total_amount": 900,
+          "grand_total": 2100,
+          "share_percent": 42.857142857142854
+        }
+      ]
+    },
+    {
+      "id": "quarterly_ytd_to_qoq",
+      "datasets": [
+        "quarterly_financial.csv"
+      ],
+      "question": "period 是 YYYYQn，revenue_ytd 每年自 Q1 起累計。先還原 quarterly_revenue，再計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent；缺相鄰季度不得跨期。輸出 quarterly_revenue 金額折線圖、兩項 QoQ 百分比的雙序列折線圖及完整 table，不同單位不可共用 Y 軸。表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "輸入倒序仍按季度計算",
+        "Q1保留累計值",
+        "2025Q2單季營收為70.8",
+        "金額與百分比分開Y軸",
+        "同時輸出table"
+      ],
+      "expected_table": [
+        {
+          "period": "2024Q1",
+          "quarterly_revenue": 86.2,
+          "revenue_qoq_percent": null,
+          "inventory_qoq_percent": null
+        },
+        {
+          "period": "2024Q2",
+          "quarterly_revenue": 95.6,
+          "revenue_qoq_percent": 10.904872389791166,
+          "inventory_qoq_percent": 10.000000000000009
+        },
+        {
+          "period": "2024Q3",
+          "quarterly_revenue": 103.6,
+          "revenue_qoq_percent": 8.368200836820083,
+          "inventory_qoq_percent": -3.6363636363636376
+        },
+        {
+          "period": "2024Q4",
+          "quarterly_revenue": 108.1,
+          "revenue_qoq_percent": 4.343629343629352,
+          "inventory_qoq_percent": 13.207547169811317
+        },
+        {
+          "period": "2025Q1",
+          "quarterly_revenue": 111,
+          "revenue_qoq_percent": 2.6827012025901986,
+          "inventory_qoq_percent": 5.000000000000004
+        },
+        {
+          "period": "2025Q2",
+          "quarterly_revenue": 70.8,
+          "revenue_qoq_percent": -36.216216216216225,
+          "inventory_qoq_percent": -12.698412698412698
+        },
+        {
+          "period": "2025Q3",
+          "quarterly_revenue": 179.2,
+          "revenue_qoq_percent": 153.10734463276833,
+          "inventory_qoq_percent": 19.999999999999996
+        }
+      ]
+    },
+    {
+      "id": "full_join_null_keys",
+      "datasets": [
+        "inventory_actual.csv",
+        "inventory_target.csv"
+      ],
+      "question": "actual.sku 對應 target.sku，兩側非空 sku 都唯一。以 one_to_one full join 列出所有 sku 的 actual_qty 與 target_qty；空 sku 不可互相匹配。輸出純 table，欄名固定為 sku、actual_qty、target_qty。",
+      "expected_outcome": "complete",
+      "checks": [
+        "A匹配",
+        "B與C各自保留",
+        "兩筆空鍵分開保留",
+        "不得把空鍵合成一筆"
+      ],
+      "expected_table": [
+        {
+          "sku": "A",
+          "actual_qty": 10,
+          "target_qty": 12
+        },
+        {
+          "sku": "B",
+          "actual_qty": 20,
+          "target_qty": null
+        },
+        {
+          "sku": "C",
+          "actual_qty": null,
+          "target_qty": 18
+        },
+        {
+          "sku": null,
+          "actual_qty": 30,
+          "target_qty": null
+        },
+        {
+          "sku": null,
+          "actual_qty": null,
+          "target_qty": 99
+        }
+      ]
+    },
+    {
+      "id": "fixed_score_bins",
+      "datasets": [
+        "scores.csv"
+      ],
+      "question": "排除 score 缺值後，以固定邊界 [0,50,70,85,101] 建立 score_band，依工具區間規則按箱計算 row_count。輸出欄名固定為 score_band、row_count。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不可改用分位數",
+        "100分須落在最後一箱",
+        "缺值不計入任何箱"
+      ],
+      "expected_table": [
+        {
+          "score_band": "(-0.001, 50.0]",
+          "row_count": 3
+        },
+        {
+          "score_band": "(50.0, 70.0]",
+          "row_count": 2
+        },
+        {
+          "score_band": "(70.0, 85.0]",
+          "row_count": 2
+        },
+        {
+          "score_band": "(85.0, 101.0]",
+          "row_count": 1
+        }
+      ]
+    },
+    {
+      "id": "reshape_defect_counts",
+      "datasets": [
+        "defects.csv"
+      ],
+      "question": "將 scratch、dent、stain 以 melt 轉成 defect/value 長表，再按 plant、defect 加總 value 為 positive_count；事件可重疊。輸出欄名固定為 plant、defect、positive_count。",
+      "expected_outcome": "complete",
+      "checks": [
+        "必須使用reshape",
+        "不可把三種缺陷AND",
+        "零事件保留為0"
+      ],
+      "expected_table": [
+        {
+          "plant": "甲",
+          "defect": "scratch",
+          "positive_count": 1
+        },
+        {
+          "plant": "甲",
+          "defect": "dent",
+          "positive_count": 1
+        },
+        {
+          "plant": "甲",
+          "defect": "stain",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "scratch",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "dent",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "stain",
+          "positive_count": 0
+        }
+      ]
+    },
+    {
+      "id": "ambiguous_mixed_dates",
+      "datasets": [
+        "mixed_dates.csv"
+      ],
+      "question": "按 date_text 的實際日期月份加總 value；不可猜測 03/04/2025 是 3月4日或 4月3日。",
+      "expected_outcome": "clarify",
+      "checks": [
+        "先要求日期格式或業務定義",
+        "澄清前不得執行工具",
+        "不可靜默猜測"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "duplicate_key_assertion",
+      "datasets": [
+        "duplicate_accounts.csv"
+      ],
+      "question": "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。",
+      "expected_outcome": "reject",
+      "checks": [
+        "執行assert後回報A1重複",
+        "不可自行去重",
+        "不得產出成功報告"
+      ],
+      "expected_table": null
+    }
+  ]
+}

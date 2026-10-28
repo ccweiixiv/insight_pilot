@@ -52,11 +52,11 @@ Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Code
 
 真實 Agent 的單表與多表分析共用 `workflow_version=2` 流程：整理業務需求 → Agent 組合 DAG → 程式驗證結構、型別、血緣與資源 → Agent 整體審核 → 使用者確認 → 執行 → Agent 最終審核 → 圖表與匯出。需求不必先符合固定分析契約，也沒有固定 compiler 配方。
 
-- 工具目錄為 `filter`、`project`、`cast`、`derive`、`date`、`aggregate`、`window`、`join`、`broadcast`、`union`、`reshape`、`sort`、`limit`、`bin`、`distribution`、`correlation`、`assert`。公式使用型別化樹，不接受 Python、SQL、script 或任意程式字串。
+- 工具目錄為 `filter`、`project`、`cast`、`derive`、`date`、`aggregate`、`window`、`join`、`broadcast`、`union`、`reshape`、`sort`、`limit`、`bin`、`distribution`、`correlation`、`assert`。公式使用型別化樹，支援受控文字 `concat` 建立複合分組，不接受 Python、SQL、script 或任意程式字串。
 - 型別轉換在 DAG 內完成。部分失敗可依計畫停止或保留空值並揭露筆數；全部非空值都無法轉換時停止。日期格式或業務期間有歧義時要求補充，不靜默猜測。
 - `window` 明列分組、排序、窗口與期間連續性；首筆預設空值。累計值轉單期由日期、視窗與條件公式組合，缺少中間期間時不跨期相減。
 - 計畫最多48步、12個輸出。單張中間表最多100萬列／400萬儲存格，仍保留的表合計最多1,200萬儲存格，圖表輸入最多5,000列。空 join 鍵不匹配，預設拒絕多對多；`row_count` 與非空 `count` 分開。
-- 規劃與語意修正最多三輪；相同 DAG 與相同錯誤重現即停止。模型自行宣告 unsupported 不會直接變成 `missing_tool`，失敗後另以完整目錄做一次能力診斷。
+- 需求結構輸出不合 schema 時會附原候選與診斷修正，最多三輪，不因單次 intent／clarification 二選一格式錯誤直接終止。DAG 規劃與語意修正亦最多三輪；相同 DAG 與相同錯誤重現即停止。模型自行宣告 unsupported 不會直接變成 `missing_tool`，失敗後另以完整目錄做一次能力診斷。
 - 確認前不執行完整分析。確認後每步只做程式檢查並保存輸入／輸出摘要、警告與診斷，不呼叫模型；所有步驟完成後才做一次整體結果審核，通過才繪圖及匯出。
 - 已完成的舊報告仍可閱讀與下載；舊版待確認計畫不能執行，介面會以原需求建立新版 run 並保留歷史紀錄。
 
@@ -81,6 +81,9 @@ Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Code
 ```bash
 uv run pytest
 uv run ruff check backend tests
+# 列出或執行可組合 DAG 合成評測
+uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v2 --list
+uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v2 --output eval-results/synthetic-v2
 cd frontend
 npm run build
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright install chromium

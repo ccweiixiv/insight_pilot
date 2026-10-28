@@ -4,7 +4,8 @@ import pandas as pd
 import pytest
 
 from backend.models import AgentReview, DagIntent, ToolWorkflow
-from backend.workflow import apply_tool, execute_workflow, validate_workflow
+from backend.semantics import validate_semantics
+from backend.workflow import apply_tool, catalog, execute_workflow, validate_workflow
 
 
 def financial_workflow():
@@ -59,6 +60,83 @@ def financial_workflow():
         "explanation": "按連續季度計算；營收先於年度內將累計值差分，Q1保留原值。",
     })
     return intent, workflow
+
+
+def test_union_semantics_combines_both_sources_lineage():
+    north = pd.DataFrame({"north::region": ["北部"], "north::amount": [300.0]})
+    south = pd.DataFrame({"south::region": ["南部"], "south::amount": [900.0]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "north_project", "tool": "project", "inputs": ["north"],
+             "parameters": {"columns": ["north::region", "north::amount"],
+                            "rename": {"north::region": "region", "north::amount": "amount"}},
+             "purpose": "統一北區欄名"},
+            {"id": "south_project", "tool": "project", "inputs": ["south"],
+             "parameters": {"columns": ["south::region", "south::amount"],
+                            "rename": {"south::region": "region", "south::amount": "amount"}},
+             "purpose": "統一南區欄名"},
+            {"id": "combined", "tool": "union", "inputs": ["north_project", "south_project"],
+             "parameters": {"columns": ["region", "amount"]}, "purpose": "合併兩區"},
+            {"id": "totals", "tool": "aggregate", "inputs": ["combined"],
+             "parameters": {"by": ["region"], "metrics": [
+                 {"column": "amount", "operation": "sum", "output": "total_amount"}
+             ]}, "purpose": "依區域加總"},
+        ],
+        "outputs": [{"source": "totals", "requirement_ids": ["q1"], "title": "各區總額",
+                     "chart_type": "table", "x": "region"}],
+        "explanation": "統一欄名後合併並加總。",
+    })
+    schemas = validate_semantics(workflow, {"north": north, "south": south})
+    assert set(schemas["totals"]["fields"]["region"]["origins"]) == {
+        "north::region", "south::region"
+    }
+    assert set(schemas["totals"]["fields"]["total_amount"]["origins"]) == {
+        "north::amount", "south::amount"
+    }
+
+
+def test_full_join_always_keeps_null_keys_unmatched_without_extra_parameter():
+    actual = pd.DataFrame({"sku": ["A", None], "actual_qty": [10.0, 30.0]})
+    target = pd.DataFrame({"target_sku": ["A", None], "target_qty": [12.0, 99.0]})
+    joined, notes = apply_tool("join", [actual, target], {
+        "left_on": ["sku"], "right_on": ["target_sku"],
+        "how": "full", "cardinality": "one_to_one",
+    }, version=2)
+    null_rows = joined[joined["sku"].isna() & joined["target_sku"].isna()]
+    assert len(null_rows) == 2
+    assert any("空關聯鍵不互相匹配" in note for note in notes)
+
+
+def test_union_all_null_column_adopts_compatible_numeric_type():
+    numeric = pd.DataFrame({"value": [1.0, 2.0]})
+    missing = pd.DataFrame({"value": [None]})
+    combined, _ = apply_tool(
+        "union", [numeric, missing], {"columns": ["value"]}, version=2
+    )
+    assert combined["value"].tolist()[:2] == [1.0, 2.0]
+    assert pd.isna(combined["value"].iloc[2])
+
+
+def test_filter_null_comparison_matches_explicit_null_semantics():
+    frame = pd.DataFrame({"sku": ["A", None]})
+    nonnull, _ = apply_tool("filter", [frame], {"condition": {
+        "op": "ne", "args": [
+            {"op": "column", "column": "sku"}, {"op": "literal", "value": None}
+        ]
+    }}, version=2)
+    assert nonnull["sku"].tolist() == ["A"]
+
+
+def test_bin_preserves_missing_rows_and_catalog_requires_explicit_filter():
+    frame = pd.DataFrame({"score": [20.0, None]})
+    binned, notes = apply_tool("bin", [frame], {
+        "column": "score", "output": "score_band", "method": "fixed", "edges": [0, 50, 101]
+    }, version=2)
+    assert len(binned) == 2
+    assert pd.isna(binned["score_band"].iloc[1])
+    assert any("缺值保留為空" in note for note in notes)
+    assert "另用 filter" in catalog(version=2)["bin"]["description"]
 
 
 def test_v2_financial_dag_converts_ytd_and_has_no_per_step_model_review():
@@ -206,6 +284,50 @@ def test_v2_variadic_boolean_and_case_when_match_natural_planner_output():
     assert result["normalized"].iloc[:2].tolist() == [200_000_000, 3]
     assert pd.isna(result["normalized"].iloc[2])
     assert result["invalid"].tolist() == [False, False, True]
+
+
+def test_v2_concat_builds_composite_series_and_assert_reuses_columns():
+    frame = pd.DataFrame({
+        "item": ["營業收入", "營業收入"], "year": [2025, 2026],
+        "period": pd.to_datetime(["2025-10-01", "2026-01-01"]),
+    })
+    result, _ = apply_tool("derive", [frame], {"columns": {
+        "item_year": {"op": "concat", "args": [
+            {"op": "column", "column": "item"},
+            {"op": "literal", "value": "｜"},
+            {"op": "column", "column": "year"},
+        ]},
+    }}, version=2)
+    assert result["item_year"].tolist() == ["營業收入｜2025", "營業收入｜2026"]
+
+    intent = DagIntent.model_validate({
+        "goal": "按年度呈現累計趨勢", "requirements": [{
+            "id": "trend", "question": "按年度呈現累計趨勢", "sources": ["source"],
+            "required_columns": ["item", "year", "period"], "calculation": "同項目按年度分線",
+        }],
+    })
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "checks", "tool": "assert", "inputs": ["source"], "parameters": {
+                "unique": [["item", "period"]], "non_null": ["item", "period"],
+                "consecutive": [{"column": "period", "by": ["item"], "grain": "quarter"}],
+            }, "purpose": "同一欄位可接受多種獨立核對"},
+            {"id": "series", "tool": "derive", "inputs": ["checks"], "parameters": {"columns": {
+                "item_year": {"op": "concat", "args": [
+                    {"op": "column", "column": "item"}, {"op": "literal", "value": "｜"},
+                    {"op": "column", "column": "year"},
+                ]},
+            }}, "purpose": "建立項目與年度的複合系列"},
+        ],
+        "outputs": [{"source": "series", "requirement_ids": ["trend"], "title": "累計趨勢",
+                     "chart_type": "line", "x": "period", "y": "year", "series": "item_year"}],
+        "explanation": "以項目及年度分線，避免跨年度連線。",
+    })
+    validate_workflow(workflow, list(frame.columns), intent)
+    from backend.semantics import validate_semantics
+    schemas = validate_semantics(workflow, {"source": frame})
+    assert schemas["series"]["fields"]["item_year"]["type"] == "text"
 
 
 def test_v2_numeric_case_when_with_null_remains_numeric_and_table_needs_no_y(tmp_path, monkeypatch):

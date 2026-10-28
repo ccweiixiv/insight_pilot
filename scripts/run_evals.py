@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,9 @@ def load_suite(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[s
     specs = _json(path / "evaluation_specs.json")
     metadata = _json(path / "metadata.json")
     manifest = _json(path / "manifest.json")
-    if golden.get("schema_version") != 1 or specs.get("schema_version") != 1:
-        raise ValueError("目前 runner 只支援 schema_version=1")
+    schema_version = golden.get("schema_version")
+    if schema_version not in (1, 2) or specs.get("schema_version") != schema_version:
+        raise ValueError("runner 只支援相同版本的 schema_version=1 或 2")
     cases = golden.get("cases", [])
     case_ids = [case.get("id") for case in cases]
     if len(case_ids) != len(set(case_ids)) or any(not item for item in case_ids):
@@ -46,7 +48,8 @@ def load_suite(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[s
         digest = hashlib.sha256(data).hexdigest()
         if digest != expected["sha256"]:
             raise ValueError(f"資料集雜湊不符：{filename}")
-    merged = [{**case, "evaluation": specs["cases"][case["id"]]} for case in cases]
+    merged = [{**case, "evaluation": specs["cases"][case["id"]],
+               "schema_version": schema_version} for case in cases]
     return merged, metadata, golden["numeric_tolerance"]
 
 
@@ -91,6 +94,44 @@ def _intent(run: dict[str, Any]) -> dict[str, Any]:
 
 
 def score_contracts(case: dict[str, Any], run: dict[str, Any]) -> tuple[float, list[str]]:
+    if case["evaluation"].get("workflow_version") == 2:
+        plan = run.get("plan") or (run.get("result") or {}).get("plan") or {}
+        workflow = plan.get("workflow")
+        if not workflow:
+            attempts = (run.get("planning_report") or {}).get("attempts") or []
+            workflow = next((item.get("workflow") for item in reversed(attempts)
+                             if item.get("workflow")), None)
+        if not workflow:
+            if run.get("status") == "needs_clarification":
+                return 1.0, []
+            return 0.0, ["沒有可評分的 v2 DAG"]
+        checks: list[bool] = []
+        failures: list[str] = []
+        checks.append(workflow.get("workflow_version") == 2)
+        if not checks[-1]:
+            failures.append("workflow_version 不是 2")
+        steps = workflow.get("steps") or []
+        tools = [step.get("tool") for step in steps]
+        for tool in case["evaluation"].get("required_tools", []):
+            checks.append(tool in tools)
+            if not checks[-1]:
+                failures.append(f"DAG 缺少必要工具：{tool}")
+        required_join = case["evaluation"].get("required_join")
+        if required_join:
+            joins = [step.get("parameters") or {} for step in steps if step.get("tool") == "join"]
+            for key, value in required_join.items():
+                checks.append(any(item.get(key) == value for item in joins))
+                if not checks[-1]:
+                    failures.append(f"join.{key} 預期 {value!r}")
+        actual_types = Counter(item.get("chart_type") for item in workflow.get("outputs") or [])
+        required_types = Counter(case["evaluation"].get("output_chart_types", []))
+        for chart_type, required_count in required_types.items():
+            checks.append(actual_types[chart_type] >= required_count)
+            if not checks[-1]:
+                failures.append(
+                    f"{chart_type} 輸出至少需要 {required_count} 個，實際 {actual_types[chart_type]} 個"
+                )
+        return sum(checks) / len(checks), failures
     intent = _intent(run)
     actual_contracts = intent.get("contracts", [])
     actual_joins = intent.get("joins", [])
@@ -193,6 +234,29 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
     scorer = case["evaluation"].get("numeric_scorer")
     if not scorer:
         return 1.0, []
+    if scorer == "records":
+        charts = (run.get("result") or {}).get("charts") or []
+        rows = [row for chart in charts for row in chart.get("table", [])]
+        expected_rows = case.get("expected_table") or []
+        row_keys = case["evaluation"].get("row_keys") or []
+        output_columns = case["evaluation"].get("output_columns") or []
+        failures: list[str] = []
+        passed = 0
+        for expected in expected_rows:
+            selectors = [(key, expected.get(key)) for key in row_keys]
+            actual = _find_row(rows, selectors, tolerance)
+            if actual is None:
+                failures.append(f"找不到預期資料列：{expected}")
+                continue
+            mismatches = [(key, _row_value(actual, key), expected.get(key))
+                          for key in output_columns
+                          if not _equivalent(_row_value(actual, key), expected.get(key), tolerance)]
+            if mismatches:
+                failures.append("數值不符：" + "；".join(
+                    f"{key} 預期 {wanted!r}，實際 {got!r}" for key, got, wanted in mismatches))
+            else:
+                passed += 1
+        return (passed / len(expected_rows) if expected_rows else 1.0), failures
     try:
         output, rows, steps = _chart_context(run)
     except ValueError as exc:
@@ -324,6 +388,7 @@ def score_case(case: dict[str, Any], run: dict[str, Any], trace: list[dict[str, 
 def _persist_planning(storage, run_id: str, state: dict[str, Any]) -> dict[str, Any]:
     report = {"intent": state.get("intent"), "attempts": state.get("attempts", []),
               "contract_attempts": state.get("contract_attempts", []),
+              "intent_attempts": state.get("intent_attempts", []),
               "request": state.get("request_context"),
               "table_schemas": state.get("table_schemas", {})}
     if state.get("clarification"):
@@ -420,7 +485,8 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
     (output / "results.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     lines = ["# Insight Pilot 真實模型評測", "", f"- 模型：{metadata['backend']} / {metadata['model']}",
-             f"- Git：{metadata['git_sha']}", f"- 案例：{passed}/{cases} 通過",
+             f"- Git：{metadata['git_sha']}" + ("（dirty worktree）" if metadata.get("git_dirty") else ""),
+             f"- 案例：{passed}/{cases} 通過",
              f"- 總耗時：{metadata['elapsed_ms'] / 1000:.1f} 秒", "",
              "| 案例 | 輪次 | 預期 | 實際 | 契約 | 數值 | Trace | 結果 |",
              "| --- | ---: | --- | --- | ---: | ---: | ---: | --- |"]
@@ -438,10 +504,12 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
     (output / "report.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
-def _git_sha() -> str:
-    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+def _git_state() -> tuple[str, bool]:
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+                              capture_output=True, check=False)
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True,
                             capture_output=True, check=False)
-    return result.stdout.strip() or "unknown"
+    return revision.stdout.strip() or "unknown", bool(status.stdout.strip())
 
 
 def _write_runtime_env(path: Path, args, data_dir: Path) -> None:
@@ -469,6 +537,7 @@ def _write_runtime_env(path: Path, args, data_dir: Path) -> None:
 
 def run(args) -> Path:
     cases, metadata, tolerance = load_suite(args.suite)
+    git_sha, git_dirty = _git_state()
     selected = set(args.case or [])
     if selected - {case["id"] for case in cases}:
         raise ValueError("未知案例：" + "、".join(sorted(selected - {case["id"] for case in cases})))
@@ -508,7 +577,8 @@ def run(args) -> Path:
                                 "elapsed_ms": round((time.perf_counter() - case_started) * 1000),
                                 "usage": _usage(trace), "artifact": f"artifacts/{artifact_name}"})
         llm.close_provider()
-        run_metadata = {"created_at": datetime.now(UTC).isoformat(), "git_sha": _git_sha(),
+        run_metadata = {"created_at": datetime.now(UTC).isoformat(), "git_sha": git_sha,
+                        "git_dirty": git_dirty,
                         "suite": str(args.suite), "backend": status.backend,
                         "model": status.model, "effort": status.effort, "repeat": args.repeat,
                         "elapsed_ms": round((time.perf_counter() - started) * 1000)}

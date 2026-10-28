@@ -62,14 +62,79 @@ def test_prepare_generates_v2_dag_without_contract_compiler(monkeypatch):
     assert all("contracts" not in payload.get("intent", {}) for _, payload in calls)
 
 
+def test_intent_schema_failure_retries_with_proposal_and_diagnostics(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    intent_payloads = []
+
+    def structured(schema, _instruction, payload, _metric):
+        if schema is DagIntentResponse:
+            intent_payloads.append(payload)
+            if len(intent_payloads) == 1:
+                raise agent.InvalidProposal(
+                    "intent 與 clarification 必須提供其中一個",
+                    proposal={"intent": None, "clarification": None},
+                    diagnostics={"schema_errors": [{"loc": (), "msg": "必須二選一"}]},
+                )
+            return intent_response()
+        if schema is ToolWorkflow:
+            return workflow()
+        raise AssertionError(schema)
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "依原問題重新規劃"}, structured,
+        lambda *_args, **_kwargs: AgentReview(approved=True, reason="整體符合需求"), [],
+    )
+    assert result["plan"]["workflow"]["workflow_version"] == 2
+    assert len(result["intent_attempts"]) == 2
+    assert result["intent_attempts"][0]["proposal"] == {"intent": None, "clarification": None}
+    assert intent_payloads[1]["feedback"][0]["stage"] == "intent"
+    assert intent_payloads[1]["previous_intent_attempts"][0]["diagnostics"]["schema_errors"]
+
+
+def test_workflow_schema_failure_retries_with_proposal_and_diagnostics(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    workflow_payloads = []
+
+    def structured(schema, _instruction, payload, _metric):
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            workflow_payloads.append(payload)
+            if len(workflow_payloads) == 1:
+                raise agent.InvalidProposal(
+                    "steps.0.parameters（case_when 參數格式不符）",
+                    proposal={"workflow_version": 2, "steps": [{"tool": "derive"}]},
+                    diagnostics={"schema_errors": [{"loc": ("steps", 0, "parameters")}]},
+                )
+            return workflow()
+        raise AssertionError(schema)
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"}, structured,
+        lambda *_args, **_kwargs: AgentReview(approved=True, reason="整體符合需求"), [],
+    )
+    assert result["plan"]["workflow"]["workflow_version"] == 2
+    first = result["attempts"][0]
+    assert first["diagnostics"]["proposal"]["steps"][0]["tool"] == "derive"
+    assert first["diagnostics"]["schema"]["schema_errors"][0]["loc"] == (
+        "steps", 0, "parameters"
+    )
+    assert workflow_payloads[1]["previous_attempts"][0]["diagnostics"] == first["diagnostics"]
+
+
 def test_capability_diagnosis_runs_once_only_after_bounded_failures(monkeypatch):
     frame = pd.DataFrame({"group": ["A"], "value": [1.0]})
     profile = profile_frame(frame, "dataset", "data.csv", None)
     monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
     attempts = 0
     diagnoses = 0
+    diagnosis_prompt = {}
 
-    def structured(schema, *_args):
+    def structured(schema, instruction, payload, _metric):
         nonlocal attempts, diagnoses
         if schema is DagIntentResponse:
             return intent_response()
@@ -79,6 +144,7 @@ def test_capability_diagnosis_runs_once_only_after_bounded_failures(monkeypatch)
             candidate.steps[0].parameters["by"] = ["missing"]
             return candidate
         diagnoses += 1
+        diagnosis_prompt.update(instruction=instruction, payload=payload)
         return contract_pipeline.CapabilityDiagnosis(
             missing_capability=False, composition=["aggregate"], reason="可由 aggregate 完成",
         )
@@ -90,6 +156,9 @@ def test_capability_diagnosis_runs_once_only_after_bounded_failures(monkeypatch)
     # The identical DAG and identical error stop the retry loop early.
     assert attempts == 2
     assert diagnoses == 1
+    assert "圖表與 table" in diagnosis_prompt["instruction"]
+    assert "output_capabilities" in diagnosis_prompt["payload"]
+    assert "line" in diagnosis_prompt["payload"]["output_capabilities"]["properties"]["chart_type"]["enum"]
     assert "工具目錄缺少" not in result["failure"]
     assert result["attempts"][-1]["issues"][0]["kind"] == "invalid_plan"
 

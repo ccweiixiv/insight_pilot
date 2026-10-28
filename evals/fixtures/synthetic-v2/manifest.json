@@ -1,0 +1,42 @@
+{
+  "generator_version": 2,
+  "synthetic": true,
+  "datasets": {
+    "sales_north.csv": {
+      "rows": 4,
+      "sha256": "d5ebc803cd9e2151daaaa24d09d155c337b450c7d49ae5a716f9b50d4e4fd9dc"
+    },
+    "sales_south.csv": {
+      "rows": 3,
+      "sha256": "1538d348913808bd030a54b1d984e6567bc34c9c1f303cfa38c8bd08b495caab"
+    },
+    "quarterly_financial.csv": {
+      "rows": 7,
+      "sha256": "22e26b73fa2eaa7544dc6028e7838074097d25a1aab514d3402ff2aa6e3b291e"
+    },
+    "inventory_actual.csv": {
+      "rows": 3,
+      "sha256": "dd636747825c1b89114335a3c962a1fc5bd67f20db523ed264798f26d9d7c31f"
+    },
+    "inventory_target.csv": {
+      "rows": 3,
+      "sha256": "a9800ebc9abee86f7f1e9158db36728f0007d71b60afef013ad910b3c67efb7b"
+    },
+    "scores.csv": {
+      "rows": 9,
+      "sha256": "ced706a0ae9f65fb8e82d02a681d9a08ebf9034e56a46a23f80f6a5ffd72127c"
+    },
+    "defects.csv": {
+      "rows": 4,
+      "sha256": "fd1bf8da5bf8f2eb5b20666f2c0ee68b70fadaa0ff6d6cedaa20557cbe95f831"
+    },
+    "mixed_dates.csv": {
+      "rows": 3,
+      "sha256": "da5c2254f29bfc6684580a0a2df4eafa7a3904ee2e82a2c6e8224c6cd4356d53"
+    },
+    "duplicate_accounts.csv": {
+      "rows": 3,
+      "sha256": "31fed2f6de83aa613127510675f704216d4b16d864e7490b832a6ab6edb69c67"
+    }
+  }
+}

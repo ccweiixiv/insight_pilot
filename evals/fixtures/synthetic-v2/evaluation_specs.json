@@ -1,0 +1,134 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "union_region_totals": {
+      "workflow_version": 2,
+      "required_tools": [
+        "union",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "total_amount"
+      ]
+    },
+    "broadcast_region_share": {
+      "workflow_version": 2,
+      "required_tools": [
+        "union",
+        "aggregate",
+        "broadcast",
+        "derive"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "total_amount",
+        "grand_total",
+        "share_percent"
+      ]
+    },
+    "quarterly_ytd_to_qoq": {
+      "workflow_version": 2,
+      "required_tools": [
+        "cast",
+        "date",
+        "window",
+        "derive",
+        "sort"
+      ],
+      "output_chart_types": [
+        "line",
+        "line",
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "period"
+      ],
+      "output_columns": [
+        "period",
+        "quarterly_revenue",
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+      ]
+    },
+    "full_join_null_keys": {
+      "workflow_version": 2,
+      "required_tools": [
+        "join"
+      ],
+      "required_join": {
+        "how": "full",
+        "cardinality": "one_to_one"
+      },
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "sku",
+        "actual_qty",
+        "target_qty"
+      ],
+      "output_columns": [
+        "sku",
+        "actual_qty",
+        "target_qty"
+      ]
+    },
+    "fixed_score_bins": {
+      "workflow_version": 2,
+      "required_tools": [
+        "filter",
+        "bin",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "score_band"
+      ],
+      "output_columns": [
+        "score_band",
+        "row_count"
+      ]
+    },
+    "reshape_defect_counts": {
+      "workflow_version": 2,
+      "required_tools": [
+        "reshape",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "plant",
+        "defect"
+      ],
+      "output_columns": [
+        "plant",
+        "defect",
+        "positive_count"
+      ]
+    },
+    "ambiguous_mixed_dates": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "duplicate_key_assertion": {
+      "workflow_version": 2,
+      "required_tools": [
+        "assert"
+      ],
+      "acceptable_outcomes": [
+        "reject"
+      ]
+    }
+  }
+}

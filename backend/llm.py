@@ -315,7 +315,8 @@ class CodexProvider:
         if wrapped:
             prompt += (
                 "\n原始輸出 schema 含有動態鍵值。請將完整結果序列化為 JSON 字串，"
-                "填入外層 payload_json 欄位。原始 schema：\n"
+                "填入外層 payload_json 欄位。payload_json 內層必須是可由標準 JSON parser 解析的完整物件；"
+                "禁止尾隨逗號、註解、未加雙引號的鍵或缺少分隔逗號。原始 schema：\n"
                 + json.dumps(model_schema, ensure_ascii=False)
             )
         result = self._run_turn(thread, prompt, output_schema=output_schema)
@@ -335,6 +336,9 @@ class CodexProvider:
                 encoded = data.get("payload_json") if isinstance(data, dict) else None
                 if not isinstance(encoded, str):
                     raise ValueError("Codex 未回傳 payload_json 字串")
+                # Preserve malformed inner JSON so the bounded planning retry can
+                # show the exact previous proposal and parser location to the model.
+                proposal = {"payload_json": encoded}
                 data = json.loads(encoded)
             proposal = data if isinstance(data, dict) else None
             parsed = schema.model_validate(data)

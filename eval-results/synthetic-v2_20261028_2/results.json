@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "run": {
+    "created_at": "2026-10-28T04:58:30.005734+00:00",
+    "git_sha": "5087c4c858fa030f584a7196137199b88fafec97",
+    "git_dirty": true,
+    "suite": "evals/fixtures/synthetic-v2",
+    "backend": "codex",
+    "model": "gpt-5.6-luna",
+    "effort": "medium",
+    "repeat": 1,
+    "elapsed_ms": 247659
+  },
+  "summary": {
+    "cases": 8,
+    "passed": 8,
+    "pass_rate": 1.0,
+    "average_scores": {
+      "outcome": 1.0,
+      "contract": 1.0,
+      "numeric": 1.0,
+      "trace": 1.0
+    }
+  },
+  "results": [
+    {
+      "case_id": "union_region_totals",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 37850,
+      "usage": {
+        "input_tokens": 58690,
+        "output_tokens": 1883
+      },
+      "artifact": "artifacts/union_region_totals-r1.json"
+    },
+    {
+      "case_id": "broadcast_region_share",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 34023,
+      "usage": {
+        "input_tokens": 61914,
+        "output_tokens": 2489
+      },
+      "artifact": "artifacts/broadcast_region_share-r1.json"
+    },
+    {
+      "case_id": "quarterly_ytd_to_qoq",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 54531,
+      "usage": {
+        "input_tokens": 61641,
+        "output_tokens": 4442
+      },
+      "artifact": "artifacts/quarterly_ytd_to_qoq-r1.json"
+    },
+    {
+      "case_id": "full_join_null_keys",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 32357,
+      "usage": {
+        "input_tokens": 55288,
+        "output_tokens": 2086
+      },
+      "artifact": "artifacts/full_join_null_keys-r1.json"
+    },
+    {
+      "case_id": "fixed_score_bins",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 33647,
+      "usage": {
+        "input_tokens": 52322,
+        "output_tokens": 1567
+      },
+      "artifact": "artifacts/fixed_score_bins-r1.json"
+    },
+    {
+      "case_id": "reshape_defect_counts",
+      "repeat": 1,
+      "expected_outcome": "complete",
+      "actual_outcome": "complete",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 26146,
+      "usage": {
+        "input_tokens": 53343,
+        "output_tokens": 1367
+      },
+      "artifact": "artifacts/reshape_defect_counts-r1.json"
+    },
+    {
+      "case_id": "ambiguous_mixed_dates",
+      "repeat": 1,
+      "expected_outcome": "clarify",
+      "actual_outcome": "clarify",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 3779,
+      "usage": {
+        "input_tokens": 11190,
+        "output_tokens": 99
+      },
+      "artifact": "artifacts/ambiguous_mixed_dates-r1.json"
+    },
+    {
+      "case_id": "duplicate_key_assertion",
+      "repeat": 1,
+      "expected_outcome": "reject",
+      "actual_outcome": "reject",
+      "passed": true,
+      "scores": {
+        "outcome": 1.0,
+        "contract": 1.0,
+        "numeric": 1.0,
+        "trace": 1.0
+      },
+      "failures": [],
+      "elapsed_ms": 22436,
+      "usage": {
+        "input_tokens": 38892,
+        "output_tokens": 1808
+      },
+      "artifact": "artifacts/duplicate_key_assertion-r1.json"
+    }
+  ]
+}

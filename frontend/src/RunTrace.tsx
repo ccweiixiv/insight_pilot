@@ -10,7 +10,7 @@ const stages: Record<string, string> = {
   llm_presentation_repair: '調整呈現方式', presentation_repair: '呈現調整結果',
 }
 const statuses: Record<string, string> = { started: '開始', completed: '完成', failed: '失敗',
-  retry: '重新理解需求', review_retry: '重新檢查審核意見', stopped: '停止', received: '已收到', approved: '已確認', cancelled: '已取消',
+  retry: '重新規劃', intent_retry: '修正需求結構', review_retry: '重新檢查審核意見', stopped: '停止', received: '已收到', approved: '已確認', cancelled: '已取消',
   awaiting_confirmation: '等待確認', needs_clarification: '需要補充' }
 
 export default function RunTrace({ runId, status }: { runId: string; status: string }) {

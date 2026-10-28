@@ -39,7 +39,7 @@ class Params(BaseModel):
 class Expr(Params):
     op: Literal["column", "literal", "add", "subtract", "multiply", "divide",
                 "eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not",
-                "is_null", "contains", "coalesce", "case_when"]
+                "is_null", "contains", "concat", "coalesce", "case_when"]
     column: str | None = None
     value: Any = None
     args: list["Expr"] = Field(default_factory=list, max_length=20)
@@ -55,11 +55,13 @@ class Expr(Params):
             raise ValueError(f"{self.op} 需要 {arity[self.op]} 個 args")
         if self.op in {"and", "or"} and len(self.args) < 2:
             raise ValueError(f"{self.op} 至少需要兩個 args")
+        if self.op == "concat" and len(self.args) < 2:
+            raise ValueError("concat 至少需要兩個 args")
         if self.op == "case_when" and (len(self.args) < 3 or len(self.args) % 2 == 0):
             raise ValueError("case_when 需要 condition/value 配對及最後一個 else（奇數個 args）")
         if self.op == "coalesce" and not self.args:
             raise ValueError("coalesce 至少需要一個 arg")
-        if self.op not in {"column", "literal", "coalesce", "case_when", "and", "or", *arity} and len(self.args) != 2:
+        if self.op not in {"column", "literal", "coalesce", "case_when", "and", "or", "concat", *arity} and len(self.args) != 2:
             raise ValueError(f"{self.op} 需要兩個 args")
         return self
 
@@ -344,7 +346,7 @@ TOOLS_V2 = {
     "filter": (FilterV2Params, "依型別化條件樹篩選；支援 AND、OR、NOT、比較、空值與文字包含"),
     "project": (ProjectParams, "選欄並改名；輸出欄名必須唯一"),
     "cast": (CastParams, "轉換數值、日期、文字或布林；失敗可報錯或保留空值"),
-    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、case_when、coalesce"),
+    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 concat、case_when、coalesce"),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
     "aggregate": (AggregateParams, "分組彙總；row_count 與非空 count 明確區分"),
     "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計"),
@@ -354,7 +356,7 @@ TOOLS_V2 = {
     "reshape": (ReshapeParams, "melt 或無重複鍵的 pivot"),
     "sort": (SortParams, "明確排序資料列"),
     "limit": (LimitParams, "只用於使用者要求的排名或抽樣"),
-    "bin": (BucketParams, "固定邊界或分位數分箱"),
+    "bin": (BucketParams, "固定邊界或分位數分箱；保留所有資料列，來源缺值或固定邊界外的分箱結果為空，需排除時另用 filter"),
     "distribution": (DistributionParams, "依分組產生全量資料的描述統計摘要"),
     "correlation": (CorrelationParams, "計算 Pearson 成對有效觀測相關係數"),
     "assert": (AssertParams, "核對唯一、非空、二元、範圍及連續期間；不修改資料"),
@@ -695,7 +697,9 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             names += p.non_null + p.binary + list(p.ranges)
             for item in p.consecutive:
                 names += [item.column, *item.by]
-            _require(cols, [name for name in names if name])
+            # The same column may legitimately participate in several
+            # independent assertions (for example unique + non-null).
+            _require(cols, list(dict.fromkeys(name for name in names if name)))
         elif isinstance(p, DistributionParams):
             _require(cols, p.by + p.columns)
             _require(set(p.by), p.panel_by)
@@ -779,7 +783,7 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
         raise ValueError(f"{expr.op} 至少需要兩個 args")
     if expr.op == "case_when" and (len(args) < 3 or len(args) % 2 == 0):
         raise ValueError("case_when 需要 condition/value 配對及最後一個 else")
-    if expr.op not in {*arity, "coalesce", "case_when", "and", "or"} and len(args) != 2:
+    if expr.op not in {*arity, "coalesce", "case_when", "and", "or", "concat"} and len(args) != 2:
         raise ValueError(f"{expr.op} 需要兩個 args")
     if expr.op == "add": return args[0] + args[1]
     if expr.op == "subtract": return args[0] - args[1]
@@ -787,6 +791,12 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "divide":
         right = args[1].replace(0, np.nan) if isinstance(args[1], pd.Series) else np.nan if args[1] == 0 else args[1]
         return args[0] / right
+    if expr.op in ("eq", "ne") and (args[0] is None or args[1] is None):
+        other = args[1] if args[0] is None else args[0]
+        nulls = pd.isna(other)
+        if expr.op == "eq":
+            return nulls
+        return ~nulls if isinstance(nulls, pd.Series) else not bool(nulls)
     if expr.op == "eq": return args[0] == args[1]
     if expr.op == "ne": return args[0] != args[1]
     if expr.op == "gt": return args[0] > args[1]
@@ -813,6 +823,15 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "contains":
         text = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
         return text.astype("string").str.contains(str(args[1]), regex=False, na=False)
+    if expr.op == "concat":
+        def text(value):
+            result = value if isinstance(value, pd.Series) else pd.Series(value, index=frame.index)
+            return result.astype("string")
+
+        result = text(args[0])
+        for value in args[1:]:
+            result = result + text(value)
+        return result
     if expr.op == "coalesce":
         result = args[0].copy() if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
         for value in args[1:]:
@@ -1046,14 +1065,21 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
             out = pd.concat([out, unmatched_nulls], ignore_index=True)
     elif isinstance(p, UnionParams):
         other = inputs[1]
+
+        def union_kind(series):
+            if series.isna().all():
+                return "null"
+            if pd.api.types.is_bool_dtype(series):
+                return "boolean"
+            if pd.api.types.is_numeric_dtype(series):
+                return "number"
+            if pd.api.types.is_datetime64_any_dtype(series):
+                return "date"
+            return "text"
+
         for column in p.columns:
-            left_kind = ("boolean" if pd.api.types.is_bool_dtype(df[column]) else
-                         "number" if pd.api.types.is_numeric_dtype(df[column]) else
-                         "date" if pd.api.types.is_datetime64_any_dtype(df[column]) else "text")
-            right_kind = ("boolean" if pd.api.types.is_bool_dtype(other[column]) else
-                          "number" if pd.api.types.is_numeric_dtype(other[column]) else
-                          "date" if pd.api.types.is_datetime64_any_dtype(other[column]) else "text")
-            if left_kind != right_kind:
+            left_kind, right_kind = union_kind(df[column]), union_kind(other[column])
+            if left_kind != right_kind and "null" not in (left_kind, right_kind):
                 raise ValueError(f"union 欄位型別不相容：{column}")
         out = pd.concat([df[p.columns], other[p.columns]], ignore_index=True)
     elif isinstance(p, ReshapeParams):

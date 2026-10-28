@@ -12,3 +12,4 @@ frontend/tsconfig.tsbuildinfo
 __pycache__/
 *.pyc
 .env
+tmp/
