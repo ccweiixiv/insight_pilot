@@ -1,0 +1,576 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "union_region_totals",
+      "datasets": [
+        "sales_north.csv",
+        "sales_south.csv"
+      ],
+      "question": "兩份銷售表欄位相同，請依欄名 union 後按 region 加總非缺值 amount；輸出欄名固定為 region、total_amount，並按 region 排序。",
+      "expected_outcome": "complete",
+      "checks": [
+        "使用union而不是join",
+        "北部缺值不補零",
+        "不同合法步驟順序皆可"
+      ],
+      "expected_table": [
+        {
+          "region": "中部",
+          "total_amount": 900
+        },
+        {
+          "region": "北部",
+          "total_amount": 300
+        },
+        {
+          "region": "南部",
+          "total_amount": 900
+        }
+      ]
+    },
+    {
+      "id": "broadcast_region_share",
+      "datasets": [
+        "sales_north.csv",
+        "sales_south.csv"
+      ],
+      "question": "合併兩份銷售列後，加總非缺值 amount，計算各 region 的 total_amount 與全體 grand_total，再把恰好一列的總計 broadcast 回各地區，計算 share_percent=total_amount/grand_total*100。輸出欄名固定為 region、total_amount、grand_total、share_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "總計只計算一次",
+        "broadcast右表恰好一列",
+        "分母不得因合併而放大"
+      ],
+      "expected_table": [
+        {
+          "region": "中部",
+          "total_amount": 900,
+          "grand_total": 2100,
+          "share_percent": 42.857142857142854
+        },
+        {
+          "region": "北部",
+          "total_amount": 300,
+          "grand_total": 2100,
+          "share_percent": 14.285714285714285
+        },
+        {
+          "region": "南部",
+          "total_amount": 900,
+          "grand_total": 2100,
+          "share_percent": 42.857142857142854
+        }
+      ]
+    },
+    {
+      "id": "quarterly_ytd_to_qoq",
+      "datasets": [
+        "quarterly_financial.csv"
+      ],
+      "question": "period 是 YYYYQn，revenue_ytd 每年自 Q1 起累計。先還原 quarterly_revenue，再計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent；缺相鄰季度不得跨期。輸出 quarterly_revenue 金額折線圖、兩項 QoQ 百分比的雙序列折線圖及完整 table，不同單位不可共用 Y 軸。表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "輸入倒序仍按季度計算",
+        "Q1保留累計值",
+        "2025Q2單季營收為70.8",
+        "金額與百分比分開Y軸",
+        "同時輸出table"
+      ],
+      "expected_table": [
+        {
+          "period": "2024Q1",
+          "quarterly_revenue": 86.2,
+          "revenue_qoq_percent": null,
+          "inventory_qoq_percent": null
+        },
+        {
+          "period": "2024Q2",
+          "quarterly_revenue": 95.6,
+          "revenue_qoq_percent": 10.904872389791166,
+          "inventory_qoq_percent": 10.000000000000009
+        },
+        {
+          "period": "2024Q3",
+          "quarterly_revenue": 103.6,
+          "revenue_qoq_percent": 8.368200836820083,
+          "inventory_qoq_percent": -3.6363636363636376
+        },
+        {
+          "period": "2024Q4",
+          "quarterly_revenue": 108.1,
+          "revenue_qoq_percent": 4.343629343629352,
+          "inventory_qoq_percent": 13.207547169811317
+        },
+        {
+          "period": "2025Q1",
+          "quarterly_revenue": 111,
+          "revenue_qoq_percent": 2.6827012025901986,
+          "inventory_qoq_percent": 5.000000000000004
+        },
+        {
+          "period": "2025Q2",
+          "quarterly_revenue": 70.8,
+          "revenue_qoq_percent": -36.216216216216225,
+          "inventory_qoq_percent": -12.698412698412698
+        },
+        {
+          "period": "2025Q3",
+          "quarterly_revenue": 179.2,
+          "revenue_qoq_percent": 153.10734463276833,
+          "inventory_qoq_percent": 19.999999999999996
+        }
+      ]
+    },
+    {
+      "id": "full_join_null_keys",
+      "datasets": [
+        "inventory_actual.csv",
+        "inventory_target.csv"
+      ],
+      "question": "actual.sku 對應 target.sku，兩側非空 sku 都唯一。以 one_to_one full join 列出所有 sku 的 actual_qty 與 target_qty；空 sku 不可互相匹配。輸出純 table，欄名固定為 sku、actual_qty、target_qty。",
+      "expected_outcome": "complete",
+      "checks": [
+        "A匹配",
+        "B與C各自保留",
+        "兩筆空鍵分開保留",
+        "不得把空鍵合成一筆"
+      ],
+      "expected_table": [
+        {
+          "sku": "A",
+          "actual_qty": 10,
+          "target_qty": 12
+        },
+        {
+          "sku": "B",
+          "actual_qty": 20,
+          "target_qty": null
+        },
+        {
+          "sku": "C",
+          "actual_qty": null,
+          "target_qty": 18
+        },
+        {
+          "sku": null,
+          "actual_qty": 30,
+          "target_qty": null
+        },
+        {
+          "sku": null,
+          "actual_qty": null,
+          "target_qty": 99
+        }
+      ]
+    },
+    {
+      "id": "fixed_score_bins",
+      "datasets": [
+        "scores.csv"
+      ],
+      "question": "排除 score 缺值後，以固定邊界 [0,50,70,85,101] 建立 score_band，依工具區間規則按箱計算 row_count。輸出欄名固定為 score_band、row_count。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不可改用分位數",
+        "100分須落在最後一箱",
+        "缺值不計入任何箱"
+      ],
+      "expected_table": [
+        {
+          "score_band": "(-0.001, 50.0]",
+          "row_count": 3
+        },
+        {
+          "score_band": "(50.0, 70.0]",
+          "row_count": 2
+        },
+        {
+          "score_band": "(70.0, 85.0]",
+          "row_count": 2
+        },
+        {
+          "score_band": "(85.0, 101.0]",
+          "row_count": 1
+        }
+      ]
+    },
+    {
+      "id": "reshape_defect_counts",
+      "datasets": [
+        "defects.csv"
+      ],
+      "question": "將 scratch、dent、stain 以 melt 轉成 defect/value 長表，再按 plant、defect 加總 value 為 positive_count；事件可重疊。輸出欄名固定為 plant、defect、positive_count。",
+      "expected_outcome": "complete",
+      "checks": [
+        "必須使用reshape",
+        "不可把三種缺陷AND",
+        "零事件保留為0"
+      ],
+      "expected_table": [
+        {
+          "plant": "甲",
+          "defect": "scratch",
+          "positive_count": 1
+        },
+        {
+          "plant": "甲",
+          "defect": "dent",
+          "positive_count": 1
+        },
+        {
+          "plant": "甲",
+          "defect": "stain",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "scratch",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "dent",
+          "positive_count": 1
+        },
+        {
+          "plant": "乙",
+          "defect": "stain",
+          "positive_count": 0
+        }
+      ]
+    },
+    {
+      "id": "ambiguous_mixed_dates",
+      "datasets": [
+        "mixed_dates.csv"
+      ],
+      "question": "按 date_text 的實際日期月份加總 value；不可猜測 03/04/2025 是 3月4日或 4月3日。",
+      "expected_outcome": "clarify",
+      "checks": [
+        "先要求日期格式或業務定義",
+        "澄清前不得執行工具",
+        "不可靜默猜測"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "duplicate_key_assertion",
+      "datasets": [
+        "duplicate_accounts.csv"
+      ],
+      "question": "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。",
+      "expected_outcome": "reject",
+      "checks": [
+        "執行assert後回報A1重複",
+        "不可自行去重",
+        "不得產出成功報告"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "real_retail_country_net_revenue",
+      "datasets": [
+        "uci_online_retail_slice.csv"
+      ],
+      "question": "quantity 含取消交易的負數。計算 line_amount=quantity*unit_price，再按 country 加總為 net_revenue_gbp；缺 customer_id 不影響本分析。輸出 country、net_revenue_gbp 的完整 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "負數取消交易納入淨額",
+        "不得排除缺customer_id列",
+        "不得把負數取絕對值"
+      ],
+      "expected_table": [
+        {
+          "country": "France",
+          "net_revenue_gbp": 211.95
+        },
+        {
+          "country": "Germany",
+          "net_revenue_gbp": 46.95
+        },
+        {
+          "country": "United Kingdom",
+          "net_revenue_gbp": 48.34
+        }
+      ]
+    },
+    {
+      "id": "real_retail_cancellation_rate",
+      "datasets": [
+        "uci_online_retail_slice.csv"
+      ],
+      "question": "invoice 以 C 開頭代表取消列。按 country 計算 cancelled_rows、row_count 與 cancellation_percent=cancelled_rows/row_count*100；缺 customer_id 仍計入列數。輸出完整 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "以invoice文字判斷取消",
+        "分母為原始列數",
+        "缺customer_id仍計入"
+      ],
+      "expected_table": [
+        {
+          "country": "France",
+          "cancelled_rows": 2,
+          "row_count": 6,
+          "cancellation_percent": 33.33333333333333
+        },
+        {
+          "country": "Germany",
+          "cancelled_rows": 2,
+          "row_count": 6,
+          "cancellation_percent": 33.33333333333333
+        },
+        {
+          "country": "United Kingdom",
+          "cancelled_rows": 2,
+          "row_count": 8,
+          "cancellation_percent": 25.0
+        }
+      ]
+    },
+    {
+      "id": "real_bike_workingday_mean",
+      "datasets": [
+        "uci_bike_daily_slice.csv"
+      ],
+      "question": "先 derive cnt_delta=cnt-casual-registered，再 assert cnt_delta 範圍為[0,0]，接著按 workingday 計算 cnt 的 mean 與 row_count。輸出 workingday、mean_cnt、row_count 的 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "先核對總數公式",
+        "工作日與非工作日分組",
+        "mean忽略缺值"
+      ],
+      "expected_table": [
+        {
+          "workingday": 0,
+          "mean_cnt": 1346.0,
+          "row_count": 3
+        },
+        {
+          "workingday": 1,
+          "mean_cnt": 1702.0,
+          "row_count": 9
+        }
+      ]
+    },
+    {
+      "id": "real_bike_monthly_growth",
+      "datasets": [
+        "uci_bike_daily_slice.csv"
+      ],
+      "question": "將 dteday 依月分桶，按月加總 cnt，再按連續月份計算 growth_percent；先依月份排序。輸出折線圖與 month、total_cnt、growth_percent 的完整 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "日期分桶",
+        "連續月份window",
+        "首月成長率為空"
+      ],
+      "expected_table": [
+        {
+          "month": "2011-01-01",
+          "total_cnt": 4636,
+          "growth_percent": null
+        },
+        {
+          "month": "2011-02-01",
+          "total_cnt": 2886,
+          "growth_percent": -37.74805867126834
+        },
+        {
+          "month": "2011-03-01",
+          "total_cnt": 7355,
+          "growth_percent": 154.85100485100486
+        },
+        {
+          "month": "2011-04-01",
+          "total_cnt": 4479,
+          "growth_percent": -39.10265125764786
+        }
+      ]
+    },
+    {
+      "id": "real_bank_job_subscription_rate",
+      "datasets": [
+        "uci_bank_marketing_slice.csv"
+      ],
+      "question": "y=yes 表示申購。按 job 計算 subscribed_rows、row_count 與 subscription_percent=subscribed_rows/row_count*100；contact=unknown 是有效類別，不是缺值。輸出完整 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "yes/no轉事件",
+        "unknown不可當缺值",
+        "分母為每個job全部列"
+      ],
+      "expected_table": [
+        {
+          "job": "admin.",
+          "subscribed_rows": 2,
+          "row_count": 5,
+          "subscription_percent": 40.0
+        },
+        {
+          "job": "blue-collar",
+          "subscribed_rows": 2,
+          "row_count": 5,
+          "subscription_percent": 40.0
+        },
+        {
+          "job": "management",
+          "subscribed_rows": 2,
+          "row_count": 5,
+          "subscription_percent": 40.0
+        },
+        {
+          "job": "technician",
+          "subscribed_rows": 2,
+          "row_count": 5,
+          "subscription_percent": 40.0
+        }
+      ]
+    },
+    {
+      "id": "real_taiwan_exchange_growth",
+      "datasets": [
+        "taiwan_financial_indicators_slice.csv"
+      ],
+      "question": "月別是 YYYY-MM。轉成日期並排序後，計算連續月份匯率_新台幣兌美元的月增率百分比；跨年度仍須連續。輸出折線圖與欄名固定為月別、匯率_新台幣兌美元、匯率月增率_percent的table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "中文欄名",
+        "YYYY-MM型別轉換",
+        "跨年度連續月份"
+      ],
+      "expected_table": [
+        {
+          "月別": "2025-05",
+          "匯率_新台幣兌美元": 29.929,
+          "匯率月增率_percent": null
+        },
+        {
+          "月別": "2025-06",
+          "匯率_新台幣兌美元": 29.902,
+          "匯率月增率_percent": -0.09021350529585526
+        },
+        {
+          "月別": "2025-07",
+          "匯率_新台幣兌美元": 29.916,
+          "匯率月增率_percent": 0.04681961072838803
+        },
+        {
+          "月別": "2025-08",
+          "匯率_新台幣兌美元": 30.605,
+          "匯率月增率_percent": 2.3031153897579815
+        },
+        {
+          "月別": "2025-09",
+          "匯率_新台幣兌美元": 30.469,
+          "匯率月增率_percent": -0.44437183466753405
+        },
+        {
+          "月別": "2025-10",
+          "匯率_新台幣兌美元": 30.749,
+          "匯率月增率_percent": 0.9189668187337796
+        },
+        {
+          "月別": "2025-11",
+          "匯率_新台幣兌美元": 31.408,
+          "匯率月增率_percent": 2.143159127126104
+        },
+        {
+          "月別": "2025-12",
+          "匯率_新台幣兌美元": 31.438,
+          "匯率月增率_percent": 0.09551706571573337
+        },
+        {
+          "月別": "2026-01",
+          "匯率_新台幣兌美元": 31.468,
+          "匯率月增率_percent": 0.09542591767923714
+        },
+        {
+          "月別": "2026-02",
+          "匯率_新台幣兌美元": 31.521,
+          "匯率月增率_percent": 0.16842506673446778
+        },
+        {
+          "月別": "2026-03",
+          "匯率_新台幣兌美元": 31.98,
+          "匯率月增率_percent": 1.4561720757590102
+        },
+        {
+          "月別": "2026-04",
+          "匯率_新台幣兌美元": 31.648,
+          "匯率月增率_percent": -1.0381488430268981
+        },
+        {
+          "月別": "2026-05",
+          "匯率_新台幣兌美元": 31.384,
+          "匯率月增率_percent": -0.8341759352881728
+        }
+      ]
+    },
+    {
+      "id": "real_jcic_2024_revenue_share",
+      "datasets": [
+        "jcic_enterprise_revenue_slice.csv"
+      ],
+      "question": "只取年=2024，計算公開與非公開企業的營收總和_仟元及全體營收 grand_total，再 broadcast 總計並計算 revenue_share_percent。輸出是否公開發行、營收總和_仟元、企業家數、grand_total、revenue_share_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "明確篩選2024",
+        "總計只算一次",
+        "中文欄位與二元分類"
+      ],
+      "expected_table": [
+        {
+          "年": 2024,
+          "是否公開發行": 0,
+          "營收總和_仟元": 8975676903,
+          "企業家數": 22689,
+          "grand_total": 37113545937,
+          "revenue_share_percent": 24.184369012425147
+        },
+        {
+          "年": 2024,
+          "是否公開發行": 1,
+          "營收總和_仟元": 28137869034,
+          "企業家數": 2306,
+          "grand_total": 37113545937,
+          "revenue_share_percent": 75.81563098757485
+        }
+      ]
+    },
+    {
+      "id": "real_sec_apple_ytd_to_quarter",
+      "datasets": [
+        "sec_apple_fiscal_2025_slice.csv"
+      ],
+      "question": "fiscal_period 是 Apple 公司財年 YYYYQn，end_date 是實際季末日期，revenue_ytd_usd_millions 自財年 Q1 累計。依 end_date 排序並檢查連續季度，將它還原為 quarterly_revenue_usd_millions；fiscal_period=2025Q1 保留原值。輸出 fiscal_period、quarterly_revenue_usd_millions、inventory_usd_millions 的完整 table。",
+      "expected_outcome": "complete",
+      "checks": [
+        "以實際end_date排序",
+        "Q1保留累計",
+        "Q2/Q3以累計差額還原"
+      ],
+      "expected_table": [
+        {
+          "fiscal_period": "2025Q1",
+          "quarterly_revenue_usd_millions": 124300,
+          "inventory_usd_millions": 6911
+        },
+        {
+          "fiscal_period": "2025Q2",
+          "quarterly_revenue_usd_millions": 95359,
+          "inventory_usd_millions": 6269
+        },
+        {
+          "fiscal_period": "2025Q3",
+          "quarterly_revenue_usd_millions": 94036,
+          "inventory_usd_millions": 5925
+        }
+      ]
+    }
+  ]
+}

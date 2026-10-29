@@ -84,6 +84,10 @@ uv run ruff check backend tests
 # 列出或執行可組合 DAG 合成評測
 uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v2 --list
 uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v2 --output eval-results/synthetic-v2
+
+# 混合公開真實資料固定切片的 16 案例評測
+uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v3 --list
+uv run python -m scripts.run_evals --suite evals/fixtures/synthetic-v3 --output eval-results/synthetic-v3
 cd frontend
 npm run build
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright install chromium

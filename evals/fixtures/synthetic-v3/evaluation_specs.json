@@ -1,0 +1,297 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "union_region_totals": {
+      "workflow_version": 2,
+      "required_tools": [
+        "union",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "total_amount"
+      ]
+    },
+    "broadcast_region_share": {
+      "workflow_version": 2,
+      "required_tools": [
+        "union",
+        "aggregate",
+        "broadcast",
+        "derive"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "total_amount",
+        "grand_total",
+        "share_percent"
+      ]
+    },
+    "quarterly_ytd_to_qoq": {
+      "workflow_version": 2,
+      "required_tools": [
+        "cast",
+        "date",
+        "window",
+        "derive",
+        "sort"
+      ],
+      "output_chart_types": [
+        "line",
+        "line",
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "period"
+      ],
+      "output_columns": [
+        "period",
+        "quarterly_revenue",
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+      ]
+    },
+    "full_join_null_keys": {
+      "workflow_version": 2,
+      "required_tools": [
+        "join"
+      ],
+      "required_join": {
+        "how": "full",
+        "cardinality": "one_to_one"
+      },
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "sku",
+        "actual_qty",
+        "target_qty"
+      ],
+      "output_columns": [
+        "sku",
+        "actual_qty",
+        "target_qty"
+      ]
+    },
+    "fixed_score_bins": {
+      "workflow_version": 2,
+      "required_tools": [
+        "filter",
+        "bin",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "score_band"
+      ],
+      "output_columns": [
+        "score_band",
+        "row_count"
+      ]
+    },
+    "reshape_defect_counts": {
+      "workflow_version": 2,
+      "required_tools": [
+        "reshape",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "plant",
+        "defect"
+      ],
+      "output_columns": [
+        "plant",
+        "defect",
+        "positive_count"
+      ]
+    },
+    "ambiguous_mixed_dates": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "duplicate_key_assertion": {
+      "workflow_version": 2,
+      "required_tools": [
+        "assert"
+      ],
+      "acceptable_outcomes": [
+        "reject"
+      ]
+    },
+    "real_retail_country_net_revenue": {
+      "workflow_version": 2,
+      "required_tools": [
+        "derive",
+        "aggregate"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "country"
+      ],
+      "output_columns": [
+        "country",
+        "net_revenue_gbp"
+      ]
+    },
+    "real_retail_cancellation_rate": {
+      "workflow_version": 2,
+      "required_tools": [
+        "derive",
+        "aggregate"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "country"
+      ],
+      "output_columns": [
+        "country",
+        "cancelled_rows",
+        "row_count",
+        "cancellation_percent"
+      ]
+    },
+    "real_bike_workingday_mean": {
+      "workflow_version": 2,
+      "required_tools": [
+        "derive",
+        "assert",
+        "aggregate"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "workingday"
+      ],
+      "output_columns": [
+        "workingday",
+        "mean_cnt",
+        "row_count"
+      ]
+    },
+    "real_bike_monthly_growth": {
+      "workflow_version": 2,
+      "required_tools": [
+        "date",
+        "aggregate",
+        "window",
+        "sort"
+      ],
+      "output_chart_types": [
+        "line",
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_cnt",
+        "growth_percent"
+      ]
+    },
+    "real_bank_job_subscription_rate": {
+      "workflow_version": 2,
+      "required_tools": [
+        "derive",
+        "aggregate"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "job"
+      ],
+      "output_columns": [
+        "job",
+        "subscribed_rows",
+        "row_count",
+        "subscription_percent"
+      ]
+    },
+    "real_taiwan_exchange_growth": {
+      "workflow_version": 2,
+      "required_tools": [
+        "cast",
+        "window",
+        "sort"
+      ],
+      "output_chart_types": [
+        "line",
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "月別"
+      ],
+      "output_columns": [
+        "月別",
+        "匯率_新台幣兌美元",
+        "匯率月增率_percent"
+      ]
+    },
+    "real_jcic_2024_revenue_share": {
+      "workflow_version": 2,
+      "required_tools": [
+        "filter",
+        "aggregate",
+        "broadcast",
+        "derive"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "是否公開發行"
+      ],
+      "output_columns": [
+        "是否公開發行",
+        "營收總和_仟元",
+        "企業家數",
+        "grand_total",
+        "revenue_share_percent"
+      ]
+    },
+    "real_sec_apple_ytd_to_quarter": {
+      "workflow_version": 2,
+      "required_tools": [
+        "window",
+        "derive"
+      ],
+      "output_chart_types": [
+        "table"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "fiscal_period"
+      ],
+      "output_columns": [
+        "fiscal_period",
+        "quarterly_revenue_usd_millions",
+        "inventory_usd_millions"
+      ]
+    }
+  }
+}

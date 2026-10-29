@@ -1,11 +1,12 @@
 import math
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from backend.models import AgentReview, DagIntent, ToolWorkflow
 from backend.semantics import validate_semantics
-from backend.workflow import apply_tool, catalog, execute_workflow, validate_workflow
+from backend.workflow import apply_tool, catalog, execute_workflow, table_summary, validate_workflow
 
 
 def financial_workflow():
@@ -60,6 +61,68 @@ def financial_workflow():
         "explanation": "按連續季度計算；營收先於年度內將累計值差分，Q1保留原值。",
     })
     return intent, workflow
+
+
+def test_window_catalog_defines_growth_as_percent_points():
+    window = catalog(2)["window"]
+    assert "*100" in window["description"].replace(" ", "")
+    operation = window["parameters"]["properties"]["operation"]
+    assert "不可再乘以 100" in operation["description"]
+
+
+def test_window_growth_returns_percent_points_once():
+    frame = pd.DataFrame({
+        "period": pd.to_datetime(["2025-01-01", "2025-02-01"]),
+        "value": [100.0, 110.0],
+    })
+    result, _ = apply_tool("window", [frame], {
+        "column": "value", "operation": "growth", "order_by": "period",
+        "output": "growth_percent", "require_consecutive": True,
+        "period_grain": "month",
+    }, version=2)
+    assert math.isnan(result["growth_percent"].iloc[0])
+    assert result["growth_percent"].iloc[1] == pytest.approx(10.0)
+
+
+def test_window_accepts_json_null_for_fixed_first_row_policy():
+    frame = pd.DataFrame({
+        "period": pd.to_datetime(["2025-01-01", "2025-02-01"]),
+        "value": [100.0, 110.0],
+    })
+    result, _ = apply_tool("window", [frame], {
+        "column": "value", "operation": "lag", "order_by": "period",
+        "output": "previous", "first": None,
+    }, version=2)
+    assert math.isnan(result["previous"].iloc[0])
+    assert result["previous"].iloc[1] == pytest.approx(100.0)
+
+
+def test_row_count_ignores_redundant_column_without_becoming_non_null_count():
+    frame = pd.DataFrame({"group": ["A", "A"], "value": [1.0, None]})
+    result, _ = apply_tool("aggregate", [frame], {
+        "by": ["group"],
+        "metrics": [
+            {"column": "value", "operation": "row_count", "output": "rows"},
+            {"column": "value", "operation": "count", "output": "non_null"},
+        ],
+    }, version=2)
+    assert result[["rows", "non_null"]].to_dict("records") == [
+        {"rows": 2, "non_null": 1}
+    ]
+
+
+def test_catalog_explains_case_when_shape_and_assert_missing_policy():
+    tools = catalog(2)
+    assert "condition,value,...,else" in tools["derive"]["description"]
+    assert "缺值政策要求保留資料列" in tools["assert"]["description"]
+
+
+def test_final_review_summary_keeps_raw_rows_private_but_reports_shape():
+    frame = pd.DataFrame({"period": ["2025Q1"], "value": [124300]})
+    summary = table_summary(frame, aggregated=False)
+    assert summary["rows"] == 1
+    assert [column["name"] for column in summary["columns"]] == ["period", "value"]
+    assert "sample" not in summary
 
 
 def test_union_semantics_combines_both_sources_lineage():
@@ -126,6 +189,65 @@ def test_filter_null_comparison_matches_explicit_null_semantics():
         ]
     }}, version=2)
     assert nonnull["sku"].tolist() == ["A"]
+
+
+def test_starts_with_distinguishes_prefix_from_contains():
+    frame = pd.DataFrame({"invoice": ["C100", "10C0", "1000"]})
+    matched, _ = apply_tool("filter", [frame], {"condition": {
+        "op": "starts_with", "args": [
+            {"op": "column", "column": "invoice"}, {"op": "literal", "value": "C"}
+        ]
+    }}, version=2)
+    assert matched["invoice"].tolist() == ["C100"]
+
+
+def test_cast_accepts_common_year_month_alias():
+    frame = pd.DataFrame({"month": ["2025-12", "2026-01"]})
+    converted, _ = apply_tool("cast", [frame], {"casts": [{
+        "column": "month", "dtype": "date", "output": "month_date",
+        "format": "YYYY-MM", "errors": "error",
+    }]}, version=2)
+    assert converted["month_date"].dt.strftime("%Y-%m-%d").tolist() == [
+        "2025-12-01", "2026-01-01"
+    ]
+
+
+def test_semantics_propagates_single_monetary_unit_and_window_nullability():
+    frame = pd.DataFrame({"country": ["A", "B"], "quantity": [2, 3], "price": [4.0, 5.0]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "amount", "tool": "derive", "inputs": ["source"], "parameters": {
+                "columns": {"line_amount": {"op": "multiply", "args": [
+                    {"op": "column", "column": "quantity"},
+                    {"op": "column", "column": "price"},
+                ]}}
+            }, "purpose": "數量乘單價"},
+            {"id": "totals", "tool": "aggregate", "inputs": ["amount"], "parameters": {
+                "by": ["country"], "metrics": [
+                    {"column": "line_amount", "operation": "sum", "output": "revenue"}
+                ]
+            }, "purpose": "加總營收"},
+        ],
+        "outputs": [{"source": "totals", "requirement_ids": ["q1"], "title": "營收",
+                     "chart_type": "table", "x": "country"}],
+        "explanation": "數量為無因次乘數，保留單價的 GBP 單位。",
+    })
+    profile = SimpleNamespace(columns=[
+        SimpleNamespace(name="country", unit=""), SimpleNamespace(name="quantity", unit=""),
+        SimpleNamespace(name="price", unit="GBP"),
+    ])
+    schemas = validate_semantics(workflow, {"source": frame}, {"source": profile})
+    assert schemas["amount"]["fields"]["line_amount"]["units"] == ["GBP"]
+    assert schemas["totals"]["fields"]["revenue"]["units"] == ["GBP"]
+
+    financial_frame = pd.DataFrame({
+        "period": ["2024Q1", "2024Q2"], "revenue_ytd": [10.0, 25.0], "inventory": [3.0, 4.0]
+    })
+    _, financial = financial_workflow()
+    financial_schemas = validate_semantics(financial, {"source": financial_frame})
+    assert financial_schemas["difference"]["fields"]["revenue_diff"]["nullable"] is True
+    assert financial_schemas["quarterly"]["fields"]["revenue"]["nullable"] is True
 
 
 def test_bin_preserves_missing_rows_and_catalog_requires_explicit_filter():

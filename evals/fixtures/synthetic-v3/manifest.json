@@ -1,0 +1,75 @@
+{
+  "generator_version": 3,
+  "synthetic": false,
+  "snapshot_date": "2026-10-28",
+  "source_archives": {
+    "uci_online_retail_ii": "572e36277c2390fbfde10664750731e0a86f55e33470d91919085f0408e67bfb",
+    "uci_bike_sharing": "b70182d0d0508e9abbb79306ce5c0cec34869000f8220175ac83d11dbe845401",
+    "uci_bank_marketing": "e0bf5f5de5b846e2f18e9d90606637267d46dfa260e0f17bb12e605db5efbeb4",
+    "taiwan_finance": "8de5ab397dd9a8d228538db8d204a93b22883cf14a5339c4ccb89754aecc39ee",
+    "jcic_sales": "d9d7f92881325090e68bb28983ffc4f67cf7f83deedc86ce0e7d0d4ac581b87b",
+    "sec_apple_companyfacts": "73a86c6aedc31f77cac2ea4df5f80f0b3bd7e6eb58bb4e01444fbedf3afb9c43"
+  },
+  "datasets": {
+    "sales_north.csv": {
+      "rows": 4,
+      "sha256": "d5ebc803cd9e2151daaaa24d09d155c337b450c7d49ae5a716f9b50d4e4fd9dc"
+    },
+    "sales_south.csv": {
+      "rows": 3,
+      "sha256": "1538d348913808bd030a54b1d984e6567bc34c9c1f303cfa38c8bd08b495caab"
+    },
+    "quarterly_financial.csv": {
+      "rows": 7,
+      "sha256": "22e26b73fa2eaa7544dc6028e7838074097d25a1aab514d3402ff2aa6e3b291e"
+    },
+    "inventory_actual.csv": {
+      "rows": 3,
+      "sha256": "dd636747825c1b89114335a3c962a1fc5bd67f20db523ed264798f26d9d7c31f"
+    },
+    "inventory_target.csv": {
+      "rows": 3,
+      "sha256": "a9800ebc9abee86f7f1e9158db36728f0007d71b60afef013ad910b3c67efb7b"
+    },
+    "scores.csv": {
+      "rows": 9,
+      "sha256": "ced706a0ae9f65fb8e82d02a681d9a08ebf9034e56a46a23f80f6a5ffd72127c"
+    },
+    "defects.csv": {
+      "rows": 4,
+      "sha256": "fd1bf8da5bf8f2eb5b20666f2c0ee68b70fadaa0ff6d6cedaa20557cbe95f831"
+    },
+    "mixed_dates.csv": {
+      "rows": 3,
+      "sha256": "da5c2254f29bfc6684580a0a2df4eafa7a3904ee2e82a2c6e8224c6cd4356d53"
+    },
+    "duplicate_accounts.csv": {
+      "rows": 3,
+      "sha256": "31fed2f6de83aa613127510675f704216d4b16d864e7490b832a6ab6edb69c67"
+    },
+    "uci_online_retail_slice.csv": {
+      "rows": 20,
+      "sha256": "312c00a589b408b8edc3e5ced1ae44d50cf0e165ac6721f083530a8474ba639c"
+    },
+    "uci_bike_daily_slice.csv": {
+      "rows": 12,
+      "sha256": "97cd7ecbaba2dc357d971738bb5e3826e73b62a1e88542d8c9bc217b414f0315"
+    },
+    "uci_bank_marketing_slice.csv": {
+      "rows": 20,
+      "sha256": "6d6f887074b31a5b94914aca4ce78c8ee42ad3d6205b79482eaa9bd40a4834f3"
+    },
+    "taiwan_financial_indicators_slice.csv": {
+      "rows": 13,
+      "sha256": "61ea4eade23f96d144cf7fba028c3c96e0e52ff0321ad23b5773888dfe49931e"
+    },
+    "jcic_enterprise_revenue_slice.csv": {
+      "rows": 26,
+      "sha256": "2ef9f7d7bc0100dc9a0f479fc1917f840037d84f04257eb97d002017fe336984"
+    },
+    "sec_apple_fiscal_2025_slice.csv": {
+      "rows": 3,
+      "sha256": "ff0c4a7f9cc457450ce518232b41c37f849161c2dac82dcb8fcbd56a1c999edc"
+    }
+  }
+}

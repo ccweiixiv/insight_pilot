@@ -39,10 +39,17 @@ class Params(BaseModel):
 class Expr(Params):
     op: Literal["column", "literal", "add", "subtract", "multiply", "divide",
                 "eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not",
-                "is_null", "contains", "concat", "coalesce", "case_when"]
+                "is_null", "contains", "starts_with", "concat", "coalesce", "case_when"]
     column: str | None = None
     value: Any = None
-    args: list["Expr"] = Field(default_factory=list, max_length=20)
+    args: list["Expr"] = Field(
+        default_factory=list,
+        max_length=20,
+        description=(
+            "運算元；case_when 必須依序為 condition, value，可重複多組，"
+            "最後只放一個 else，因此總數必須是大於等於 3 的奇數"
+        ),
+    )
 
     @model_validator(mode="after")
     def shape(self):
@@ -50,7 +57,7 @@ class Expr(Params):
             raise ValueError("column expression 需要 column 且不可有 args")
         if self.op == "literal" and self.args:
             raise ValueError("literal expression 不可有 args")
-        arity = {"not": 1, "is_null": 1, "contains": 2}
+        arity = {"not": 1, "is_null": 1, "contains": 2, "starts_with": 2}
         if self.op in arity and len(self.args) != arity[self.op]:
             raise ValueError(f"{self.op} 需要 {arity[self.op]} 個 args")
         if self.op in {"and", "or"} and len(self.args) < 2:
@@ -144,8 +151,6 @@ class AggregateParams(Params):
     @model_validator(mode="after")
     def metric_columns(self):
         for metric in self.metrics:
-            if metric.operation == "row_count" and metric.column is not None:
-                raise ValueError("row_count 不指定 column")
             if metric.operation != "row_count" and not metric.column:
                 raise ValueError(f"{metric.operation} 需要 column")
         return self
@@ -153,14 +158,22 @@ class AggregateParams(Params):
 
 class WindowParams(Params):
     column: str
-    operation: Literal["lag", "lead", "diff", "growth", "cumsum", "rolling_sum", "rolling_mean"]
+    operation: Literal["lag", "lead", "diff", "growth", "cumsum", "rolling_sum", "rolling_mean"] = Field(
+        description=(
+            "視窗運算；growth 已直接輸出百分點，公式為 "
+            "(current - previous) / previous * 100，不可再乘以 100"
+        )
+    )
     by: list[str] = Field(default_factory=list)
     order_by: str
     output: str
     periods: int = Field(default=1, ge=1, le=12)
     window: int = Field(default=3, ge=1, le=100)
     min_periods: int = Field(default=1, ge=1, le=100)
-    first: Literal["null"] = "null"
+    # The policy is fixed: a window without a prior row yields a missing value.
+    # Accept JSON null as well as the legacy string literal because both express
+    # that same non-configurable policy in structured model output.
+    first: Literal["null"] | None = "null"
     require_consecutive: bool = False
     period_grain: Literal["day", "week", "month", "quarter", "year"] | None = None
 
@@ -345,11 +358,11 @@ TOOLS = {
 TOOLS_V2 = {
     "filter": (FilterV2Params, "依型別化條件樹篩選；支援 AND、OR、NOT、比較、空值與文字包含"),
     "project": (ProjectParams, "選欄並改名；輸出欄名必須唯一"),
-    "cast": (CastParams, "轉換數值、日期、文字或布林；失敗可報錯或保留空值"),
-    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 concat、case_when、coalesce"),
+    "cast": (CastParams, "轉換數值、日期、文字或布林；日期格式支援 strptime、YYYYQn、YYYY-MM 與 YYYY-MM-DD；失敗可報錯或保留空值"),
+    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數"),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
-    "aggregate": (AggregateParams, "分組彙總；row_count 與非空 count 明確區分"),
-    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計"),
+    "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分"),
+    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100"),
     "join": (JoinParams, "按明確鍵與基數 inner/left/full 合併；空鍵不匹配且拒絕未聲明多對多"),
     "broadcast": (BroadcastParams, "將一列總計附加至另一表"),
     "union": (UnionParams, "依指定同名且型別相容欄位合併資料列"),
@@ -359,7 +372,7 @@ TOOLS_V2 = {
     "bin": (BucketParams, "固定邊界或分位數分箱；保留所有資料列，來源缺值或固定邊界外的分箱結果為空，需排除時另用 filter"),
     "distribution": (DistributionParams, "依分組產生全量資料的描述統計摘要"),
     "correlation": (CorrelationParams, "計算 Pearson 成對有效觀測相關係數"),
-    "assert": (AssertParams, "核對唯一、非空、二元、範圍及連續期間；不修改資料"),
+    "assert": (AssertParams, "核對唯一、非空、二元、範圍及連續期間；失敗會中止分析。只有需求規定違反時應中止才使用 non_null；缺值政策要求保留資料列時不可對該欄設 non_null"),
 }
 
 
@@ -774,7 +787,7 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "literal":
         return expr.value
     args = [_eval_expr(child, frame) for child in expr.args]
-    arity = {"not": 1, "is_null": 1, "contains": 2}
+    arity = {"not": 1, "is_null": 1, "contains": 2, "starts_with": 2}
     if expr.op in arity and len(args) != arity[expr.op]:
         raise ValueError(f"{expr.op} 需要 {arity[expr.op]} 個 args")
     if expr.op == "coalesce" and not args:
@@ -823,6 +836,9 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "contains":
         text = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
         return text.astype("string").str.contains(str(args[1]), regex=False, na=False)
+    if expr.op == "starts_with":
+        text = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=frame.index)
+        return text.astype("string").str.startswith(str(args[1]), na=False)
     if expr.op == "concat":
         def text(value):
             result = value if isinstance(value, pd.Series) else pd.Series(value, index=frame.index)
@@ -894,7 +910,12 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                         errors="coerce",
                     )
                 elif item.format:
-                    converted = pd.to_datetime(source, format=item.format, errors="coerce")
+                    aliases = {"YYYY-MM": "%Y-%m", "YYYY-MM-DD": "%Y-%m-%d",
+                               "YYYY/MM/DD": "%Y/%m/%d", "DD/MM/YYYY": "%d/%m/%Y",
+                               "MM/DD/YYYY": "%m/%d/%Y"}
+                    converted = pd.to_datetime(
+                        source, format=aliases.get(item.format, item.format), errors="coerce"
+                    )
                 else:
                     if _has_ambiguous_calendar_text(source):
                         raise ValueError(f"{item.column} 日期順序有歧義；請在 cast 明列 format")

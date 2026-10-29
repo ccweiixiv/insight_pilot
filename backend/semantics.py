@@ -57,8 +57,8 @@ def validate_semantics(workflow, frames, profiles=None):
             fail("expression_type", f"{operation} 只接受數值運算元")
         if operation in {"and", "or", "not"} and any(child["type"] != "boolean" for child in children):
             fail("expression_type", f"{operation} 只接受布林運算元")
-        if operation == "contains" and children[0]["type"] != "text":
-            fail("expression_type", "contains 的第一個運算元必須是文字")
+        if operation in {"contains", "starts_with"} and children[0]["type"] != "text":
+            fail("expression_type", f"{operation} 的第一個運算元必須是文字")
         if operation == "concat":
             return {**value(origins, nullable=any(child["nullable"] for child in children)),
                     "type": "text"}
@@ -73,8 +73,17 @@ def validate_semantics(workflow, frames, profiles=None):
             kind = next(iter(kinds)) if len(kinds) == 1 else "text"
             return {**value(origins, nullable=any(child["nullable"] for child in candidates)),
                     "type": kind}
-        kind = "boolean" if expr.get("op") in {"eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not", "is_null", "contains"} else "number"
-        return {**value(origins), "type": kind}
+        units = []
+        if operation in {"add", "subtract"} and len(children) == 2:
+            units = children[0]["units"] if set(children[0]["units"]) == set(children[1]["units"]) else []
+        elif operation == "multiply":
+            nonempty = [child["units"] for child in children if child["units"]]
+            units = nonempty[0] if len(nonempty) == 1 else []
+        elif operation == "divide" and len(children) == 2:
+            units = ([] if set(children[0]["units"]) == set(children[1]["units"])
+                     else children[0]["units"] if children[0]["units"] and not children[1]["units"] else [])
+        kind = "boolean" if expr.get("op") in {"eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not", "is_null", "contains", "starts_with"} else "number"
+        return {**value(origins, units, nullable=any(child["nullable"] for child in children)), "type": kind}
 
     for step in workflow.steps:
         table = deepcopy(tables[step.inputs[0]])
@@ -212,6 +221,7 @@ def validate_semantics(workflow, frames, profiles=None):
             if p.get("require_consecutive") and fields[p["order_by"]]["type"] != "date":
                 fail("date_type", f"步驟 {step.id} 的連續期間排序欄位必須是日期")
             table["fields"][p["output"]] = deepcopy(fields[p["column"]])
+            table["fields"][p["output"]]["nullable"] = True
             if p["operation"] == "growth":
                 table["fields"][p["output"]]["units"] = []
         elif step.tool in ("date_bucket", "shift"):

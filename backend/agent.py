@@ -713,6 +713,8 @@ def _workflow_plan(state: AnalysisState, intent: AnalysisIntent, profile: Datase
         "可採用或等價調整，但仍需核對使用者語意；不必把每個指標拆成各自的彙總、合併、除法。"
         "各步 purpose 說明用途；explanation 說明計算公式、缺值政策與覆蓋範圍。"
         "不用 limit 除非使用者明確要求排名或抽樣。相關矩陣可用 correlation 接 pivot。"
+        "window operation=growth 已直接輸出 (current-previous)/previous*100 的百分點；"
+        "百分比欄位直接使用該輸出，不可再乘以100。"
     )
     frame, _ = _load_dataset(state)
     example = rate_workflow_example(intent, frame)
@@ -736,14 +738,21 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
         "即使含百分比欄位也應為 false；已由公式乘以100的欄位仍是百分比數值。"
         "bin 只新增分箱欄位並保留來源全部資料列；來源缺值或固定邊界外會得到空分箱。"
         "需求若排除這些資料列，DAG 必須有明確 filter，purpose 或 explanation 的文字不能取代工具步驟。"
+        "table_schemas 是程式依 DAG 推導的唯讀診斷，不是 Agent 可設定的計畫參數；"
+        "若 DAG 計算正確，不得只因 nullable、units 或 lineage 的推導標註疑似不完整而拒絕或要求 Agent 修改 metadata。"
         "只根據摘要作有限審核，不能宣稱看過全部資料。使用繁體中文，reason 簡潔說明具體依據。"
     )
     if stage == "after_workflow":
         scope = (
             "所有計算步驟已完成；本次檢查最終輸出是否回答原問題，尚未繪圖或匯出。"
             "對照 outputs 摘要與已執行步驟，核對需求覆蓋、分組、篩選、分子分母、缺值政策及圖型。"
+            "為避免把未彙總的逐列資料再次送入模型，非彙總 outputs 刻意只提供列數、欄位型別與缺值摘要，"
+            "不提供實際資料列 sample；這是隱私邊界，不是證據遺失，不得只因看不到逐列數值而拒絕。"
+            "公式與欄位接線應依已通過程式驗證且已執行成功的 workflow 與 execution records 審核；"
             "result_limitations 是工具執行紀錄中將隨最終結果交付使用者的限制與診斷；"
             "例如 join 的未匹配列數已在 result_limitations 時，視為已回報，不要求另建圖表或重複計算。"
+            "window 的 require_consecutive=true 與 period_grain 已由程式執行器強制相鄰期間規則；"
+            "若目前資料剛好沒有期間缺口，不得因結果中沒有可觀察的缺口案例而要求額外反例或拒絕。"
             "多個 0/1 事件比例的分母應來自原始每組資料列，而非 melt 後重複列數。"
             "缺少必要結果、最終分母錯誤、需求未涵蓋或必要證據不足時 approved=false，"
             "明確指出問題；通過時 approved=true。"
@@ -755,10 +764,13 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
             "檢查各步依賴與計算是否能保留需求；多個事件比例分母應來自原始每組資料列。"
             "獨立事件不能擅自改成所有事件同時成立的交集；"
             "join 執行器固定讓空鍵互不匹配；計畫不需要額外 null-matching 參數或先拆出空鍵列。"
+            "YYYYQn 即使代表公司財年季度，也可 cast 為日期代理鍵以排序、擷取財年與季度及檢查連續性；"
+            "這只編碼財年座標，不代表公司季末等同自然季度末。若另有實際 end_date，也可直接用它排序。"
             "金額、數量與百分比等不同單位不可共用同一張圖的 Y 軸，應拆成相容單位的輸出；"
             "對需求中的公式、來源、母體、時間與缺值政策核對 DAG 是否保留其語意，不以偏好的方法替換。"
-            "計畫語意有具體偏差時 approved=false，target=intent 並指出哪項需求定義須更正；"
-            "純欄位接線問題target=workflow，呈現問題target=presentation；缺少使用者定義target=clarification，"
+            "若 intent 本身誤述使用者需求，approved=false、target=intent；若 intent 正確但 DAG 的公式、"
+            "assert、缺值政策或欄位接線違反 intent，target=workflow；呈現問題target=presentation；"
+            "缺少使用者定義target=clarification，"
             "需要使用者定義時，target=clarification 並用 clarification_questions 提出1至4個釐清問題；"
             "每題提供2至4個簡短、互斥且可直接回答的選項，不要加『其他』。"
             "不能只給審核評語。"

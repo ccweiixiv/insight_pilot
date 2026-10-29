@@ -1,0 +1,5 @@
+batch_id,plant,scratch,dent,stain
+B01,甲,1,0,1
+B02,甲,0,1,0
+B03,乙,1,1,0
+B04,乙,0,0,0
