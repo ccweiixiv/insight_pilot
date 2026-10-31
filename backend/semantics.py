@@ -34,6 +34,66 @@ def validate_semantics(workflow, frames, profiles=None):
         return {"type": "number", "origins": list(origins), "units": list(unit),
                 "expanded_count": expanded_count, "nullable": nullable}
 
+    def remap_expansions(table, retained, mapping):
+        old_selected = set(table["selected"])
+        selector_mapping = {}
+        expanded = {}
+        for selector, meta in table["expanded"].items():
+            selector_retained = selector.startswith("__") or selector in retained
+            new_selector = (mapping.get(selector, selector) if selector_retained
+                            else f"__expanded__{selector}")
+            value_retained = meta["value"] in retained
+            new_value = mapping.get(meta["value"], meta["value"]) if value_retained else "__rows__"
+            selector_mapping[selector] = new_selector
+            expanded[new_selector] = {**deepcopy(meta), "value": new_value}
+        table["expanded"] = expanded
+        table["selected"] = {
+            mapping.get(name, name) for name in old_selected if name in retained
+        } | {
+            selector_mapping[name] for name in old_selected if name in selector_mapping
+        }
+
+    def project_table(table, columns, mapping=None):
+        mapping = mapping or {}
+        fields = table["fields"]
+        retained = set(columns)
+        remap_expansions(table, retained, mapping)
+        table["fields"] = {mapping.get(name, name): deepcopy(fields[name]) for name in columns}
+        table["grain"] = [mapping.get(name, name) for name in table["grain"] if name in retained]
+
+    def melt_table(table, parameters, step_id):
+        fields = table["fields"]
+        id_vars = parameters["id_vars"]
+        value_vars = parameters["value_vars"]
+        lost = set(table["grain"]) - set(id_vars) - set(value_vars)
+        if lost:
+            fail("lost_grain", f"步驟 {step_id} 丟掉已彙總的分組鍵 {sorted(lost)}；若要合併群組需明確再彙總")
+        variable = parameters.get("variable", "indicator")
+        value_name = parameters.get("value", "value")
+        selected = [fields[name] for name in value_vars]
+        origins = {origin for field in selected for origin in field["origins"]}
+        units = {unit for field in selected for unit in field["units"]}
+        merged = value(
+            sorted(origins),
+            sorted(units),
+            expanded_count=any(field["expanded_count"] for field in selected),
+            nullable=any(field.get("nullable", True) for field in selected),
+        )
+        merged["type"] = "number" if all(field["type"] == "number" for field in selected) else "text"
+        retained_grain = [name for name in table["grain"] if name in id_vars]
+        remap_expansions(table, set(id_vars), {})
+        previous_expanded = table["expanded"]
+        table["fields"] = {name: deepcopy(fields[name]) for name in id_vars}
+        table["fields"].update({
+            variable: {**value(sorted(origins), nullable=False), "type": "text"},
+            value_name: merged,
+        })
+        table["grain"] = [*retained_grain, variable] if retained_grain else []
+        table["expanded"] = {
+            **previous_expanded,
+            variable: {"value": value_name, "multiple": len(value_vars) > 1},
+        }
+
     def expression(expr, fields):
         children = [expression(child, fields) for child in expr.get("args", [])]
         origins = {origin for child in children for origin in child["origins"]}
@@ -89,9 +149,7 @@ def validate_semantics(workflow, frames, profiles=None):
         table = deepcopy(tables[step.inputs[0]])
         fields, p = table["fields"], step.parameters
         if step.tool == "project":
-            mapping = p.get("rename", {})
-            table["fields"] = {mapping.get(name, name): fields[name] for name in p["columns"]}
-            table["grain"] = [mapping.get(name, name) for name in table["grain"] if name in p["columns"]]
+            project_table(table, p["columns"], p.get("rename"))
         elif step.tool == "cast":
             for item in p["casts"]:
                 table["fields"][item["output"]] = {**deepcopy(fields[item["column"]]),
@@ -116,7 +174,7 @@ def validate_semantics(workflow, frames, profiles=None):
                     "origins": list(origins), "units": [],
                 }
         elif step.tool == "select":
-            table["fields"] = {name: fields[name] for name in p["columns"]}
+            project_table(table, p["columns"])
         elif step.tool == "rename":
             mapping = p["columns"]
             table["fields"] = {mapping.get(name, name): field for name, field in fields.items()}
@@ -131,18 +189,7 @@ def validate_semantics(workflow, frames, profiles=None):
                 if condition.get("op", "eq") == "eq":
                     table["selected"].add(condition["column"])
         elif step.tool == "melt":
-            lost = set(table["grain"]) - set(p["id_vars"]) - set(p["value_vars"])
-            if lost:
-                fail("lost_grain", f"步驟 {step.id} 丟掉已彙總的分組鍵 {sorted(lost)}；若要合併群組需明確再彙總")
-            variable, val = p.get("variable", "indicator"), p.get("value", "value")
-            selected = [fields[name] for name in p["value_vars"]]
-            merged = value({origin for field in selected for origin in field["origins"]},
-                           {unit for field in selected for unit in field["units"]})
-            merged["type"] = "number" if all(field["type"] == "number" for field in selected) else "text"
-            table["fields"] = {name: fields[name] for name in p["id_vars"]}
-            table["fields"].update({variable: {"type": "text", "origins": merged["origins"], "units": [], "expanded_count": False}, val: merged})
-            table["grain"] = [*table["grain"], variable] if table["grain"] else []
-            table["expanded"][variable] = {"value": val, "multiple": len(p["value_vars"]) > 1}
+            melt_table(table, p, step.id)
         elif step.tool in ("aggregate", "group_count", "distribution"):
             by = p["by"]
             pooled_count = any(meta["multiple"] and selector not in by and selector not in table["selected"]
@@ -189,14 +236,11 @@ def validate_semantics(workflow, frames, profiles=None):
             table["fields"] = merged_fields
         elif step.tool == "reshape":
             if p["operation"] == "melt":
-                selected = [fields[name] for name in p["value_vars"]]
-                origins = {origin for field in selected for origin in field["origins"]}
-                result = {name: fields[name] for name in p["id_vars"]}
-                result[p.get("variable", "variable")] = {**value(origins), "type": "text"}
-                result[p.get("value", "value")] = value(origins, {unit for field in selected for unit in field["units"]})
-                table["fields"] = result
+                melt_table(table, p, step.id)
             else:
-                table["fields"] = {name: fields[name] for name in p["index"]}
+                project_table(table, p["index"])
+                table["grain"] = list(p["index"])
+                table["expanded"] = {}
         elif step.tool == "arithmetic":
             numeric(fields, [p["left"], p["right"]], step.id)
             if p["operation"] == "divide" and fields[p["right"]]["expanded_count"]:

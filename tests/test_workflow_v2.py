@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from backend.contracts import ContractError
 from backend.models import AgentReview, DagIntent, ToolWorkflow
 from backend.semantics import validate_semantics
 from backend.workflow import apply_tool, catalog, execute_workflow, table_summary, validate_workflow
@@ -156,6 +157,140 @@ def test_union_semantics_combines_both_sources_lineage():
     }
     assert set(schemas["totals"]["fields"]["total_amount"]["origins"]) == {
         "north::amount", "south::amount"
+    }
+
+
+def test_v2_reshape_tracks_expansion_and_rejects_inflated_denominator():
+    frame = pd.DataFrame({"group": ["A", "A"], "e1": [1, 0], "e2": [0, 1]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "long", "tool": "reshape", "inputs": ["source"], "parameters": {
+                "operation": "melt", "id_vars": ["group"], "value_vars": ["e1", "e2"],
+                "variable": "event", "value": "active",
+            }, "purpose": "展開兩個事件"},
+            {"id": "total", "tool": "aggregate", "inputs": ["long"], "parameters": {
+                "by": ["group"], "metrics": [
+                    {"operation": "row_count", "output": "n"},
+                    {"column": "active", "operation": "sum", "output": "events"},
+                ],
+            }, "purpose": "計算展開後的錯誤分母"},
+            {"id": "rate", "tool": "derive", "inputs": ["total"], "parameters": {
+                "columns": {"rate": {"op": "divide", "args": [
+                    {"op": "column", "column": "events"},
+                    {"op": "column", "column": "n"},
+                ]}},
+            }, "purpose": "以展開列數當分母"},
+        ],
+        "outputs": [{"source": "rate", "requirement_ids": ["q1"], "title": "錯誤事件率",
+                     "chart_type": "bar", "x": "group", "y": "rate"}],
+        "explanation": "此計畫刻意使用被展開的列數。",
+    })
+    with pytest.raises(ContractError) as error:
+        validate_semantics(workflow, {"source": frame})
+    assert error.value.code == "expanded_denominator"
+
+
+def test_v2_reshape_rejects_pooled_correlation_and_preserves_lineage():
+    frame = pd.DataFrame({"id": [1, 2], "e1": [1.0, 0.0], "e2": [0.0, None]})
+    long = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "long", "tool": "reshape", "inputs": ["source"], "parameters": {
+            "operation": "melt", "id_vars": ["id"], "value_vars": ["e1", "e2"],
+            "variable": "event", "value": "active",
+        }, "purpose": "展開事件"}],
+        "outputs": [{"source": "long", "requirement_ids": ["q1"], "title": "事件",
+                     "chart_type": "table", "x": "id"}],
+        "explanation": "轉為長表。",
+    })
+    schemas = validate_semantics(long, {"source": frame})
+    assert schemas["long"]["expanded"] == {
+        "event": {"value": "active", "multiple": True},
+    }
+    assert set(schemas["long"]["fields"]["active"]["origins"]) == {"e1", "e2"}
+    assert schemas["long"]["fields"]["active"]["nullable"] is True
+
+    pooled = long.model_copy(deep=True)
+    pooled.steps.append(ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "corr", "tool": "correlation", "inputs": ["long"],
+                   "parameters": {"columns": ["id", "active"]}, "purpose": "混合事件相關"}],
+        "outputs": [{"source": "corr", "requirement_ids": ["q1"], "title": "相關",
+                     "chart_type": "pivot", "x": "variable_x", "y": "correlation",
+                     "series": "variable_y"}], "explanation": "混合事件。",
+    }).steps[0])
+    pooled.outputs[0].source = "corr"
+    pooled.outputs[0].chart_type = "pivot"
+    pooled.outputs[0].x = "variable_x"
+    pooled.outputs[0].y = "correlation"
+    pooled.outputs[0].series = "variable_y"
+    with pytest.raises(ContractError) as error:
+        validate_semantics(pooled, {"source": frame})
+    assert error.value.code == "pooled_events"
+
+
+def test_project_cannot_erase_reshape_expansion_lineage():
+    frame = pd.DataFrame({"group": ["A", "A"], "e1": [1, 0], "e2": [0, 1]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "long", "tool": "reshape", "inputs": ["source"], "parameters": {
+                "operation": "melt", "id_vars": ["group"], "value_vars": ["e1", "e2"],
+                "variable": "event", "value": "active",
+            }, "purpose": "展開事件"},
+            {"id": "hidden", "tool": "project", "inputs": ["long"], "parameters": {
+                "columns": ["group", "active"], "rename": {"active": "value"},
+            }, "purpose": "移除事件名稱"},
+            {"id": "counts", "tool": "aggregate", "inputs": ["hidden"], "parameters": {
+                "by": ["group"], "metrics": [{"operation": "row_count", "output": "n"}],
+            }, "purpose": "計算列數"},
+        ],
+        "outputs": [{"source": "counts", "requirement_ids": ["q1"], "title": "列數",
+                     "chart_type": "bar", "x": "group", "y": "n"}],
+        "explanation": "移除 selector 後仍須保留展開血緣。",
+    })
+    schemas = validate_semantics(workflow, {"source": frame})
+    assert schemas["hidden"]["expanded"] == {
+        "__expanded__event": {"value": "value", "multiple": True},
+    }
+    assert schemas["counts"]["fields"]["n"]["expanded_count"] is True
+
+
+def test_reshape_and_project_preserve_aggregated_grain_and_renames():
+    frame = pd.DataFrame({"group": ["A", "A", "B"],
+                          "revenue": [10.0, 20.0, 30.0], "cost": [3.0, 4.0, 8.0]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "summary", "tool": "aggregate", "inputs": ["source"], "parameters": {
+                "by": ["group"], "metrics": [
+                    {"column": "revenue", "operation": "mean", "output": "mean_revenue"},
+                    {"column": "cost", "operation": "mean", "output": "mean_cost"},
+                ],
+            }, "purpose": "依群組彙總"},
+            {"id": "long", "tool": "reshape", "inputs": ["summary"], "parameters": {
+                "operation": "melt", "id_vars": ["group"],
+                "value_vars": ["mean_revenue", "mean_cost"],
+                "variable": "metric", "value": "amount",
+            }, "purpose": "將指標轉長表"},
+            {"id": "named", "tool": "project", "inputs": ["long"], "parameters": {
+                "columns": ["group", "metric", "amount"],
+                "rename": {"metric": "series", "amount": "mean_amount"},
+            }, "purpose": "重新命名呈現欄位"},
+        ],
+        "outputs": [{"source": "named", "requirement_ids": ["q1"], "title": "平均值",
+                     "chart_type": "bar", "x": "group", "y": "mean_amount",
+                     "series": "series"}],
+        "explanation": "先按群組彙總，再轉為長表。",
+    })
+    schemas = validate_semantics(workflow, {"source": frame})
+    assert schemas["long"]["grain"] == ["group", "metric"]
+    assert schemas["named"]["grain"] == ["group", "series"]
+    assert schemas["named"]["expanded"] == {
+        "series": {"value": "mean_amount", "multiple": True},
+    }
+    assert set(schemas["named"]["fields"]["mean_amount"]["origins"]) == {
+        "revenue", "cost",
     }
 
 
