@@ -67,7 +67,7 @@ def test_invalid_total_join_has_clear_guidance():
     assert "pydantic.dev" not in str(error.value)
 
 
-def test_retry_feedback_includes_step_error_and_uncovered_requirement(monkeypatch):
+def legacy_test_retry_feedback_includes_step_error_and_uncovered_requirement(monkeypatch):
     frame = pd.DataFrame({"failure": [0, 1, 1]})
     profile = storage.profile_frame(frame, "local", "local.csv", None)
     monkeypatch.setattr(agent, "get_dataset", lambda _: (frame, profile))

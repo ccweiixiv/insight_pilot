@@ -11,6 +11,7 @@
     },
     "correlation": {
       "numeric_scorer": "correlation",
+      "allow_extra_rows": true,
       "contracts": [{"operation": "correlation", "measures": ["score", "score_twice"], "method": "pearson"}]
     },
     "filtered_mean": {
@@ -32,6 +33,7 @@
     },
     "observed_growth": {
       "numeric_scorer": "growth",
+      "allow_extra_rows": true,
       "contracts": [{"operation": "aggregate", "group_by": ["group"], "measures": ["revenue"], "aggregation": "sum", "date_column": "month", "date_grain": "month", "transform": "growth"}]
     },
     "unsupported_method": {"contracts": [{"operation": "unsupported"}]},

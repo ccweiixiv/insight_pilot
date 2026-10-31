@@ -171,7 +171,7 @@ def evaluation_specs():
             "missing_policy": "exclude"}]},
         "correlation": {"numeric_scorer": "correlation", "contracts": [{
             "operation": "correlation", "measures": ["score", "score_twice"],
-            "method": "pearson"}]},
+            "method": "pearson"}], "allow_extra_rows": True},
         "filtered_mean": {"numeric_scorer": "scalar_aggregate", "contracts": [{
             "operation": "aggregate", "measures": ["spend"], "aggregation": "mean",
             "population": [{"column": "group", "op": "eq", "value": "A"},
@@ -194,7 +194,7 @@ def evaluation_specs():
         "observed_growth": {"numeric_scorer": "growth", "contracts": [{
             "operation": "aggregate", "group_by": ["group"], "measures": ["revenue"],
             "aggregation": "sum", "date_column": "month", "date_grain": "month",
-            "transform": "growth"}]},
+            "transform": "growth"}], "allow_extra_rows": True},
         "unsupported_method": {"contracts": [{"operation": "unsupported"}]},
         "presentation_revision": {"numeric_scorer": "grouped_aggregate", "contracts": [{
             "operation": "aggregate", "group_by": ["group"], "measures": ["spend"],

@@ -73,6 +73,9 @@ runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪�
 
 評分包含預期結果類型、分析契約、數值表格與確認／工具trace。
 契約與數值採確定性比對；`checks`仍是人工審查提示，目前不以LLM judge自動評分。
+`records` 數值評分會選取單一完整輸出表，檢查 `row_keys` 唯一性、完整預期列及額外列；
+不會把多張圖的部分資料拼成答案。若多個輸出含相同必要欄位但內容不同，需在規格指定
+`output_title` 或 `output_source`。只有 golden 明確屬於局部斷言時，才能設定 `allow_extra_rows=true`。
 預設只跑一輪以控制模型成本；正式比較建議固定模型版本並使用 `--repeat 3`。
 
 產生器拒絕覆寫既有目錄，manifest保存列數及CSV SHA-256。

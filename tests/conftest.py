@@ -10,8 +10,6 @@ from backend import agent, analysis, llm, metrics, storage, workflow
 
 @pytest.fixture(autouse=True)
 def isolated_data(tmp_path, monkeypatch):
-    # Existing fixtures exercise the persisted/legacy planner. Contract pipeline has its own corpus.
-    monkeypatch.setattr(agent, "ANALYTICAL_CONTRACTS_ENABLED", False)
     # Unit tests provide deterministic model doubles and must not inherit a developer's .env backend.
     monkeypatch.setattr(llm, "LLM_BACKEND", "openai")
     monkeypatch.setattr(storage, "DB_PATH", tmp_path / "app.sqlite3")

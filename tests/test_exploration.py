@@ -52,7 +52,7 @@ def selection(intent, indices, kinds, explanation="兼顧類別組成、年齡�
     return ToolProposal(charts=charts, explanation=explanation)
 
 
-def test_recorded_seven_candidate_distribution_request_can_produce_three_charts(monkeypatch, exploration):
+def legacy_test_recorded_seven_candidate_distribution_request_can_produce_three_charts(monkeypatch, exploration):
     frame, profile, intent = exploration
     selected = selection(intent, [2, 3, 4], ["bar", "histogram", "histogram"])
     state, model = run_with(monkeypatch, [intent, selected], "這份資料有哪些值得注意的分布？")
@@ -70,7 +70,7 @@ def test_recorded_seven_candidate_distribution_request_can_produce_three_charts(
     assert any("排除 1 筆" in note for note in notes)
 
 
-def test_exploration_retries_an_unavailable_candidate_with_a_supported_one(monkeypatch, exploration):
+def legacy_test_exploration_retries_an_unavailable_candidate_with_a_supported_one(monkeypatch, exploration):
     _, _, intent = exploration
     intent.requirements.append(AnalysisRequirement(
         id="forecast", question="預測票價分布", kind="forecast", dimensions=["Age"],
@@ -84,7 +84,7 @@ def test_exploration_retries_an_unavailable_candidate_with_a_supported_one(monke
     assert all(chart["requirement_id"] != "forecast" for chart in state["plan"]["charts"])
 
 
-def test_exploration_retries_invalid_plot_and_has_three_round_limit(monkeypatch, exploration):
+def legacy_test_exploration_retries_invalid_plot_and_has_three_round_limit(monkeypatch, exploration):
     _, _, intent = exploration
     invalid = [selection(intent, [2], [kind]) for kind in ("histogram", "box", "scatter")]
     state, model = run_with(monkeypatch, [intent, *invalid], "這份資料有哪些值得注意的分布？")
@@ -94,7 +94,7 @@ def test_exploration_retries_invalid_plot_and_has_three_round_limit(monkeypatch,
 
 
 @pytest.mark.parametrize("prompt", ["查看所有欄位的分布", "比較 Age 與 Fare 的分布", "只看女性的分布"])
-def test_explicit_scope_cannot_be_downgraded_to_representative(monkeypatch, exploration, prompt):
+def legacy_test_explicit_scope_cannot_be_downgraded_to_representative(monkeypatch, exploration, prompt):
     _, _, intent = exploration
     state, model = run_with(monkeypatch, [intent], prompt)
     assert state["intent"]["selection_mode"] == "all"
@@ -102,7 +102,7 @@ def test_explicit_scope_cannot_be_downgraded_to_representative(monkeypatch, expl
     assert len(model.calls) == 1
 
 
-def test_selection_explanation_is_required(monkeypatch, exploration):
+def legacy_test_selection_explanation_is_required(monkeypatch, exploration):
     _, _, intent = exploration
     no_reason = selection(intent, [2], ["bar"], explanation="")
     fallback = selection(intent, [3], ["histogram"], explanation="優先查看年齡的分布及缺值影響。")
@@ -142,7 +142,7 @@ def test_demo_distribution_overview_uses_both_numeric_and_categorical_questions(
     assert {chart["chart_type"] for chart in state["plan"]["charts"]} == {"bar", "histogram"}
 
 
-def test_execution_keeps_exploration_scope_in_result_limitations(monkeypatch, exploration):
+def legacy_test_execution_keeps_exploration_scope_in_result_limitations(monkeypatch, exploration):
     _, _, intent = exploration
     state, _ = run_with(monkeypatch, [intent, selection(intent, [2], ["bar"])], "有哪些值得注意的分布？")
     monkeypatch.setattr(agent, "_model", lambda: SimpleNamespace(

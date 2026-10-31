@@ -154,6 +154,40 @@ def test_workflow_schema_failure_retries_with_proposal_and_diagnostics(monkeypat
     assert workflow_payloads[1]["previous_attempts"][0]["diagnostics"] == first["diagnostics"]
 
 
+def test_plan_review_rejection_retries_the_v2_dag_without_execution(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    workflow_payloads = []
+    reviews = []
+
+    def structured(schema, _instruction, payload, _metric):
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            workflow_payloads.append(payload)
+            return workflow()
+        raise AssertionError(schema)
+
+    def review(_state, _candidate, **_extra):
+        reviews.append(True)
+        return AgentReview(
+            approved=len(reviews) > 1,
+            reason="第一次缺少具體缺值政策，第二次已完整",
+            target="workflow",
+            requirement_id="q1",
+        )
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"}, structured, review, [],
+    )
+
+    assert result["plan"]["workflow"]["workflow_version"] == 2
+    assert len(result["attempts"]) == 2
+    assert result["attempts"][0]["issues"][0]["code"] == "semantic_review"
+    assert workflow_payloads[1]["feedback"][0]["requirement_id"] == "q1"
+
+
 def test_capability_diagnosis_runs_once_only_after_bounded_failures(monkeypatch):
     frame = pd.DataFrame({"group": ["A"], "value": [1.0]})
     profile = profile_frame(frame, "dataset", "data.csv", None)
@@ -238,5 +272,60 @@ def test_graph_reaches_confirmation_and_executes_fixed_v2_dag(monkeypatch):
         ]
         assert calls.count(AgentReview) == 2  # plan-wide and final-wide only
         assert len(completed["result"]["execution_report"]) == 2
+    finally:
+        agent.graph.checkpointer.delete_thread(run_id)
+
+
+def _configured_v2_graph(monkeypatch, *, profile_version=1):
+    frame = pd.DataFrame({"group": ["A", "A", "B"], "value": [1.0, 3.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    profile.version = profile_version
+    current = {"profile": profile}
+    monkeypatch.setattr(agent, "DEMO_MODE", False)
+    monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, current["profile"]))
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, current["profile"]))
+    monkeypatch.setattr(contract_pipeline, "update_run", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(agent, "update_run", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(agent, "_history", lambda _id: [])
+
+    def structured(schema, *_args):
+        if schema is DagIntentResponse:
+            return intent_response()
+        if schema is ToolWorkflow:
+            return workflow()
+        if schema is AgentReview:
+            return AgentReview(approved=True, reason="整體符合需求")
+        raise AssertionError(schema)
+
+    monkeypatch.setattr(agent, "_structured_call", structured)
+    monkeypatch.setattr(agent, "_model", lambda: SimpleNamespace(invoke=lambda _prompt: SimpleNamespace(
+        content="完成。", usage_metadata={})))
+    return current
+
+
+def test_cancelled_v2_plan_never_executes_tools(monkeypatch):
+    _configured_v2_graph(monkeypatch)
+    monkeypatch.setattr(agent, "execute_workflow", lambda *_args, **_kwargs: pytest.fail("取消後不得執行工具"))
+    run_id = uuid.uuid4().hex
+    try:
+        planned = agent.start_run(run_id, "session", "dataset", "各組平均值")
+        assert planned["__interrupt__"]
+        cancelled = agent.resume_run(run_id, False)
+        assert cancelled["approved"] is False
+        assert "result" not in cancelled
+    finally:
+        agent.graph.checkpointer.delete_thread(run_id)
+
+
+def test_v2_plan_rejects_source_version_change_before_execution(monkeypatch):
+    current = _configured_v2_graph(monkeypatch)
+    run_id = uuid.uuid4().hex
+    try:
+        planned = agent.start_run(run_id, "session", "dataset", "各組平均值")
+        assert planned["__interrupt__"]
+        changed = current["profile"].model_copy(update={"version": 2})
+        current["profile"] = changed
+        with pytest.raises(ValueError, match="欄位型別已變更"):
+            agent.resume_run(run_id, True)
     finally:
         agent.graph.checkpointer.delete_thread(run_id)

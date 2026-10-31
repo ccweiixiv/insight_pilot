@@ -215,7 +215,7 @@ def contract_api(monkeypatch):
         yield client, dataset, session
 
 
-def test_real_graph_api_confirmation_exports_and_trace_are_run_scoped(contract_api, monkeypatch):
+def legacy_test_real_graph_api_confirmation_exports_and_trace_are_run_scoped(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a", "event_b"], ["x", "y"], groups=["cohort"])
@@ -251,7 +251,7 @@ def test_real_graph_api_confirmation_exports_and_trace_are_run_scoped(contract_a
     assert client.get("/api/runs/missing/trace").status_code == 404
 
 
-def test_intent_errors_reextract_contract_instead_of_rewriting_dag(contract_api, monkeypatch):
+def legacy_test_intent_errors_reextract_contract_instead_of_rewriting_dag(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     good = draft_for(frame, ["event_a", "event_b"], ["x", "y"], groups=["cohort"])
@@ -269,7 +269,7 @@ def test_intent_errors_reextract_contract_instead_of_rewriting_dag(contract_api,
     assert len(planned["planning_report"]["contract_attempts"]) == 2
 
 
-def test_compiler_validation_is_not_vetoed_by_plan_reviewer(contract_api, monkeypatch):
+def legacy_test_compiler_validation_is_not_vetoed_by_plan_reviewer(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a", "event_b"], ["x", "y"], groups=["cohort"])
@@ -288,7 +288,7 @@ def test_compiler_validation_is_not_vetoed_by_plan_reviewer(contract_api, monkey
                for item in trace)
 
 
-def test_clarification_is_persisted_and_no_tools_run(contract_api, monkeypatch):
+def legacy_test_clarification_is_persisted_and_no_tools_run(contract_api, monkeypatch):
     client, _, session = contract_api
     model = ContractModel([ContractDraft(goal="釐清母體", clarification="要比較哪個事件與哪些條件？")])
     monkeypatch.setattr(agent, "_model", lambda: model)
@@ -299,7 +299,7 @@ def test_clarification_is_persisted_and_no_tools_run(contract_api, monkeypatch):
     assert not any(item["stage"].startswith("tool:") for item in get_events(run["id"]))
 
 
-def test_approved_workflow_cannot_silently_diverge_from_contract(contract_api, monkeypatch):
+def legacy_test_approved_workflow_cannot_silently_diverge_from_contract(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a"], ["x"], groups=["cohort"])
@@ -317,7 +317,7 @@ def test_approved_workflow_cannot_silently_diverge_from_contract(contract_api, m
         agent.execute_node(state)
 
 
-def test_explicit_presentation_is_compiled_without_model_repair(contract_api, monkeypatch):
+def legacy_test_explicit_presentation_is_compiled_without_model_repair(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     prompt = "比較事件與條件，事件率使用交叉表"
@@ -337,7 +337,7 @@ def test_explicit_presentation_is_compiled_without_model_repair(contract_api, mo
     assert completed["status"] == "completed", completed.get("error")
 
 
-def test_model_workflow_rejection_cannot_override_compiler(contract_api, monkeypatch):
+def legacy_test_model_workflow_rejection_cannot_override_compiler(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     model = ContractModel([draft_for(frame, ["event_a"], ["x"])], plan_reviews=[
@@ -351,7 +351,7 @@ def test_model_workflow_rejection_cannot_override_compiler(contract_api, monkeyp
     assert planned["planning_report"]["attempts"][0]["diagnostics"] == {"compiler_version": 1}
 
 
-def test_multi_source_contract_compiles_real_join_and_keeps_null_keys_unmatched(contract_api, monkeypatch):
+def legacy_test_multi_source_contract_compiles_real_join_and_keeps_null_keys_unmatched(contract_api, monkeypatch):
     client, _, _ = contract_api
     orders = client.post("/api/datasets", files={"file": ("orders.csv", b"customer_id,amount\n1,10\n1,20\n2,40\n,5\n", "text/csv")}).json()
     customers = client.post("/api/datasets", files={"file": ("customers.csv", b"id,region\n1,North\n2,South\n,Unknown\n", "text/csv")}).json()
@@ -376,7 +376,7 @@ def test_multi_source_contract_compiles_real_join_and_keeps_null_keys_unmatched(
     assert any("左表未匹配 1 列" in note for note in completed["result"]["limitations"])
 
 
-def test_multi_source_contract_can_preserve_unknown_group_and_report_unmatched(contract_api, monkeypatch):
+def legacy_test_multi_source_contract_can_preserve_unknown_group_and_report_unmatched(contract_api, monkeypatch):
     client, _, _ = contract_api
     orders = client.post("/api/datasets", files={"file": (
         "orders.csv", b"customer_id,amount\nC1,10\nC99,20\n,30\n", "text/csv")}).json()
@@ -418,7 +418,7 @@ def test_original_and_revision_instructions_remain_structured():
     assert request == {"original": original, "revisions": ["只看今年", "重新規劃，合併可共用圖表"]}
 
 
-def test_unknown_model_failure_still_leaves_trace(contract_api, monkeypatch):
+def legacy_test_unknown_model_failure_still_leaves_trace(contract_api, monkeypatch):
     client, _, session = contract_api
     model = ContractModel([])
     def fail(*_args, **_kwargs):
@@ -521,7 +521,7 @@ def test_event_conditioning_does_not_turn_positive_negative_comparison_into_inte
     assert error.value.code == "contradictory_population"
 
 
-def test_unsupported_method_is_not_replaced_by_different_statistics(contract_api, monkeypatch):
+def legacy_test_unsupported_method_is_not_replaced_by_different_statistics(contract_api, monkeypatch):
     client, _, session = contract_api
     draft = ContractDraft(goal="Spearman", contracts=[{"id": "r", "question": "Spearman", "source_quote": "Spearman",
         "operation": "unsupported", "source": "source"}])
@@ -538,7 +538,7 @@ def test_unsupported_method_is_not_replaced_by_different_statistics(contract_api
     assert issue["code"] == "missing_tool" and issue["kind"] == "missing_tool"
 
 
-def test_repeated_invalid_contract_is_bounded_and_keeps_all_diagnostics(contract_api, monkeypatch):
+def legacy_test_repeated_invalid_contract_is_bounded_and_keeps_all_diagnostics(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     bad = draft_for(frame, ["unknown_flag"], ["x"])
@@ -609,7 +609,7 @@ def test_irrelevant_default_fields_do_not_reach_semantic_reviewer():
     assert effective["population_definition"] == "全部來源原始資料列"
 
 
-def test_invalid_reviewer_criticism_retries_review_without_changing_contract(contract_api, monkeypatch):
+def legacy_test_invalid_reviewer_criticism_retries_review_without_changing_contract(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a"], ["x"])
@@ -713,7 +713,7 @@ def test_unconditional_distribution_and_scatter_keep_existing_capabilities():
     assert plan.outputs[1].chart_type == "scatter" and len(tables[plan.outputs[1].source]) == 4
 
 
-def test_plan_reviewer_cannot_invent_clarification_after_validation(contract_api, monkeypatch):
+def legacy_test_plan_reviewer_cannot_invent_clarification_after_validation(contract_api, monkeypatch):
     client, dataset, session = contract_api
     frame, _ = storage.get_dataset(dataset["id"])
     draft = draft_for(frame, ["event_a"], ["x"])

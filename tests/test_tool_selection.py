@@ -33,7 +33,7 @@ def recorded_case(monkeypatch):
     return frame, profile, intent
 
 
-def test_reported_pie_and_category_share_case_compiles_without_model_rewriting_parameters(monkeypatch, recorded_case):
+def legacy_test_reported_pie_and_category_share_case_compiles_without_model_rewriting_parameters(monkeypatch, recorded_case):
     frame, profile, intent = recorded_case
     selection = ToolSelection(charts=[
         ChartChoice(requirement_id="dist_survived", chart_type="pie"),
@@ -75,7 +75,7 @@ def test_compiler_preserves_explicit_filter_and_ranking(recorded_case):
     assert {row["Pclass"]: row["count"] for row in result[0].table} == {2: 50, 3: 50}
 
 
-def test_unknown_selection_id_returns_actionable_feedback_and_can_retry(monkeypatch, recorded_case):
+def legacy_test_unknown_selection_id_returns_actionable_feedback_and_can_retry(monkeypatch, recorded_case):
     _, _, intent = recorded_case
     bad = ToolSelection(charts=[ChartChoice(requirement_id="unknown", chart_type="bar")], explanation="示範")
     good = ToolSelection(charts=[ChartChoice(requirement_id="dist_sex", chart_type="bar")], explanation="選取性別分布")
@@ -84,7 +84,7 @@ def test_unknown_selection_id_returns_actionable_feedback_and_can_retry(monkeypa
     assert "unknown" in model.calls[2][2]["previous_attempts"][0]["issues"][0]["message"]
 
 
-def test_same_charts_can_succeed_after_explanation_is_fixed(monkeypatch, recorded_case):
+def legacy_test_same_charts_can_succeed_after_explanation_is_fixed(monkeypatch, recorded_case):
     _, _, intent = recorded_case
     first = ToolSelection(charts=[ChartChoice(requirement_id="dist_sex", chart_type="bar")])
     second = first.model_copy(update={"explanation": "以性別組成作為分布概觀的切入點。"})

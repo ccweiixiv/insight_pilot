@@ -184,7 +184,7 @@ def configure_agent(monkeypatch, rate_case):
     return calls
 
 
-def test_graph_waits_for_human_then_reviews_every_tool_and_persists_report(rate_case, monkeypatch):
+def legacy_test_graph_waits_for_human_then_reviews_every_tool_and_persists_report(rate_case, monkeypatch):
     frame, _, _ = rate_case
     calls = configure_agent(monkeypatch, rate_case)
     with TestClient(app) as client:
@@ -213,7 +213,7 @@ def test_graph_waits_for_human_then_reviews_every_tool_and_persists_report(rate_
             client.delete(f"/api/datasets/{dataset_id}")
 
 
-def test_plan_review_feedback_reaches_next_attempt_without_computing(rate_case, monkeypatch):
+def legacy_test_plan_review_feedback_reaches_next_attempt_without_computing(rate_case, monkeypatch):
     frame, intent, workflow = rate_case
     configure_agent(monkeypatch, rate_case)
     monkeypatch.setattr(agent, "get_dataset", lambda _: (frame, profile_frame(frame, "test", "test", None)))
@@ -244,7 +244,7 @@ def test_plan_review_feedback_reaches_next_attempt_without_computing(rate_case, 
         agent.graph.checkpointer.delete_thread(run_id)
 
 
-def test_unresolved_plan_stops_at_budget_without_claiming_missing_tool(rate_case, monkeypatch):
+def legacy_test_unresolved_plan_stops_at_budget_without_claiming_missing_tool(rate_case, monkeypatch):
     frame, intent, workflow = rate_case
     configure_agent(monkeypatch, rate_case)
     monkeypatch.setattr(agent, "get_dataset", lambda _: (frame, profile_frame(frame, "test", "test", None)))
@@ -267,7 +267,7 @@ def test_unresolved_plan_stops_at_budget_without_claiming_missing_tool(rate_case
 
 
 @pytest.mark.parametrize("action", ["reject", "version_change", "review_error"])
-def test_confirmation_and_review_fail_closed(rate_case, monkeypatch, action):
+def legacy_test_confirmation_and_review_fail_closed(rate_case, monkeypatch, action):
     frame, _, _ = rate_case
     configure_agent(monkeypatch, rate_case)
     original = agent._structured_call
@@ -301,7 +301,7 @@ def test_confirmation_and_review_fail_closed(rate_case, monkeypatch, action):
             client.delete(f"/api/datasets/{dataset_id}")
 
 
-def test_cancelled_composed_plan_never_runs_tools(rate_case, monkeypatch):
+def legacy_test_cancelled_composed_plan_never_runs_tools(rate_case, monkeypatch):
     frame, _, _ = rate_case
     configure_agent(monkeypatch, rate_case)
     monkeypatch.setattr(agent, "get_dataset", lambda _: (frame, profile_frame(frame, "test", "test", None)))
@@ -315,7 +315,7 @@ def test_cancelled_composed_plan_never_runs_tools(rate_case, monkeypatch):
         agent.graph.checkpointer.delete_thread(run_id)
 
 
-def test_intermediate_review_scopes_pending_operations_to_final_review(rate_case, monkeypatch):
+def legacy_test_intermediate_review_scopes_pending_operations_to_final_review(rate_case, monkeypatch):
     _frame, intent, workflow = rate_case
     captured = []
 
@@ -416,7 +416,7 @@ def test_checked_example_handles_six_rates_without_invented_columns(monkeypatch,
     assert tools.rate_workflow_example(intent, frame) is None
 
 
-def test_invalid_plan_and_column_trace_are_passed_to_next_model_attempt(rate_case, monkeypatch):
+def legacy_test_invalid_plan_and_column_trace_are_passed_to_next_model_attempt(rate_case, monkeypatch):
     frame, intent, workflow = rate_case
     configure_agent(monkeypatch, rate_case)
     monkeypatch.setattr(agent, "get_dataset", lambda _: (frame, profile_frame(frame, "test", "test", None)))

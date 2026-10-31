@@ -223,10 +223,92 @@ def _row_value(row: dict[str, Any], column: str | None) -> Any:
     return None
 
 
-def _find_row(rows: list[dict[str, Any]], selectors: list[tuple[str | None, Any]],
-              tolerance: dict[str, float]) -> dict[str, Any] | None:
-    return next((row for row in rows if all(
-        _equivalent(_row_value(row, column), value, tolerance) for column, value in selectors)), None)
+def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str]) -> tuple[
+    list[dict[str, Any]], list[str]
+]:
+    """Select one complete output table instead of pooling unrelated charts."""
+    result = run.get("result") or {}
+    charts = result.get("charts") or []
+    plan = run.get("plan") or result.get("plan") or {}
+    outputs = (plan.get("workflow") or {}).get("outputs") or []
+    wanted_title = case["evaluation"].get("output_title")
+    wanted_source = case["evaluation"].get("output_source")
+    required_names = {_clean_name(column) for column in required}
+    candidates: list[tuple[int, list[dict[str, Any]]]] = []
+    for index, chart in enumerate(charts):
+        output = outputs[index] if index < len(outputs) else {}
+        if wanted_title and chart.get("title", output.get("title")) != wanted_title:
+            continue
+        if wanted_source and output.get("source") != wanted_source:
+            continue
+        rows = chart.get("table") or []
+        columns = {_clean_name(column) for row in rows for column in row}
+        if required_names <= columns:
+            candidates.append((index, rows))
+    if not candidates:
+        selector = f"（title={wanted_title!r}）" if wanted_title else ""
+        return [], [f"找不到包含必要欄位 {required} 的單一輸出表{selector}"]
+
+    def signature(rows: list[dict[str, Any]]) -> str:
+        projected = [{column: _row_value(row, column) for column in required} for row in rows]
+        encoded = [json.dumps(_normalized(row), sort_keys=True, ensure_ascii=False, default=str)
+                   for row in projected]
+        return json.dumps(sorted(encoded), ensure_ascii=False)
+
+    signatures = {signature(rows) for _, rows in candidates}
+    if len(signatures) > 1:
+        locations = [str(index) for index, _ in candidates]
+        return [], ["多個輸出表都包含必要欄位但資料不同（charts " + ", ".join(locations)
+                    + "）；請在 evaluation_specs 指定 output_title 或 output_source"]
+    return candidates[0][1], []
+
+
+def _score_record_rows(expected_rows: list[dict[str, Any]], rows: list[dict[str, Any]],
+                       row_keys: list[str], output_columns: list[str],
+                       tolerance: dict[str, float]) -> tuple[float, list[str]]:
+    if not row_keys:
+        return 0.0, ["records scorer 必須指定 row_keys，才能檢查重複與額外資料列"]
+    failures: list[str] = []
+    passed = 0
+    penalties = 0
+    matched: set[int] = set()
+
+    for expected in expected_rows:
+        selectors = [(key, expected.get(key)) for key in row_keys]
+        duplicate_goldens = [other for other in expected_rows if all(
+            _equivalent(other.get(key), expected.get(key), tolerance) for key in row_keys)]
+        if len(duplicate_goldens) > 1:
+            failures.append(f"golden row_keys 重複：{dict(selectors)}")
+            penalties += 1
+            continue
+        matches = [index for index, row in enumerate(rows) if all(
+            _equivalent(_row_value(row, column), value, tolerance)
+            for column, value in selectors)]
+        if not matches:
+            failures.append(f"找不到預期資料列：{expected}")
+            continue
+        matched.update(matches)
+        if len(matches) > 1:
+            failures.append(f"實際輸出 row_keys 重複：{dict(selectors)}，共 {len(matches)} 列")
+            penalties += len(matches) - 1
+            continue
+        actual = rows[matches[0]]
+        mismatches = [(key, _row_value(actual, key), expected.get(key))
+                      for key in output_columns
+                      if not _equivalent(_row_value(actual, key), expected.get(key), tolerance)]
+        if mismatches:
+            failures.append("數值不符：" + "；".join(
+                f"{key} 預期 {wanted!r}，實際 {got!r}" for key, got, wanted in mismatches))
+        else:
+            passed += 1
+
+    extras = [row for index, row in enumerate(rows) if index not in matched]
+    if extras:
+        preview = [{key: _row_value(row, key) for key in row_keys} for row in extras[:5]]
+        failures.append(f"實際輸出多出 {len(extras)} 列：{preview}")
+        penalties += len(extras)
+    total = len(expected_rows) + penalties
+    return (passed / total if total else 1.0), list(dict.fromkeys(failures))
 
 
 def score_numeric(case: dict[str, Any], run: dict[str, Any],
@@ -235,28 +317,13 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
     if not scorer:
         return 1.0, []
     if scorer == "records":
-        charts = (run.get("result") or {}).get("charts") or []
-        rows = [row for chart in charts for row in chart.get("table", [])]
         expected_rows = case.get("expected_table") or []
         row_keys = case["evaluation"].get("row_keys") or []
         output_columns = case["evaluation"].get("output_columns") or []
-        failures: list[str] = []
-        passed = 0
-        for expected in expected_rows:
-            selectors = [(key, expected.get(key)) for key in row_keys]
-            actual = _find_row(rows, selectors, tolerance)
-            if actual is None:
-                failures.append(f"找不到預期資料列：{expected}")
-                continue
-            mismatches = [(key, _row_value(actual, key), expected.get(key))
-                          for key in output_columns
-                          if not _equivalent(_row_value(actual, key), expected.get(key), tolerance)]
-            if mismatches:
-                failures.append("數值不符：" + "；".join(
-                    f"{key} 預期 {wanted!r}，實際 {got!r}" for key, got, wanted in mismatches))
-            else:
-                passed += 1
-        return (passed / len(expected_rows) if expected_rows else 1.0), failures
+        rows, failures = _record_rows(case, run, list(dict.fromkeys([*row_keys, *output_columns])))
+        if failures:
+            return 0.0, failures
+        return _score_record_rows(expected_rows, rows, row_keys, output_columns, tolerance)
     try:
         output, rows, steps = _chart_context(run)
     except ValueError as exc:
@@ -265,41 +332,52 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
     failures: list[str] = []
     passed = 0
     total = len(expected_rows)
+    matched: set[int] = set()
+    duplicate_penalties = 0
     for expected in expected_rows:
-        actual = None
+        selectors: list[tuple[str | None, Any]] = []
         fields: list[tuple[str, str]] = []
         if scorer == "event_rate":
-            actual = _find_row(rows, [(output.get("x"), expected["group"]),
-                                      (output.get("series"), expected["event"])], tolerance)
+            selectors = [(output.get("x"), expected["group"]),
+                         (output.get("series"), expected["event"])]
             arithmetic = steps.get(output.get("source"), {}).get("parameters", {})
             fields = [(output.get("y"), "rate_percent"),
                       (arithmetic.get("left"), "positive_n"),
                       (arithmetic.get("right"), "valid_n")]
         elif scorer == "distribution":
-            actual = _find_row(rows, [(output.get("x"), expected["event"]),
-                                      (output.get("series"), expected["status"]),
-                                      ("measure", expected["measure"])], tolerance)
+            selectors = [(output.get("x"), expected["event"]),
+                         (output.get("series"), expected["status"]),
+                         ("measure", expected["measure"])]
             fields = [(name, name) for name in ("n", "mean", "std", "min", "q1", "median", "q3", "max")]
         elif scorer == "correlation":
-            actual = _find_row(rows, [(output.get("x"), "score"),
-                                      (output.get("series"), "score_twice")], tolerance)
+            selectors = [(output.get("x"), "score"),
+                         (output.get("series"), "score_twice")]
             fields = [(output.get("y"), "score_vs_score_twice")]
         elif scorer == "scalar_aggregate":
-            actual = _find_row(rows, [(output.get("x"), "spend")], tolerance)
+            selectors = [(output.get("x"), "spend")]
             fields = [(output.get("y"), "mean_spend")]
         elif scorer == "grouped_aggregate":
             group_key, value_key = list(expected)
-            actual = _find_row(rows, [(output.get("x"), expected[group_key])], tolerance)
+            selectors = [(output.get("x"), expected[group_key])]
             fields = [(output.get("y"), value_key)]
         elif scorer == "growth":
-            actual = _find_row(rows, [(output.get("x"), expected["month"]),
-                                      (output.get("series"), expected["group"])], tolerance)
+            selectors = [(output.get("x"), expected["month"]),
+                         (output.get("series"), expected["group"])]
             fields = [(output.get("y"), "growth_percent")]
         else:
             return 0.0, [f"未知 numeric_scorer：{scorer}"]
-        if actual is None:
+        matches = [index for index, row in enumerate(rows) if all(
+            _equivalent(_row_value(row, column), value, tolerance)
+            for column, value in selectors)]
+        if not matches:
             failures.append(f"找不到預期資料列：{expected}")
             continue
+        matched.update(matches)
+        if len(matches) > 1:
+            failures.append(f"實際輸出評分鍵重複：{dict(selectors)}，共 {len(matches)} 列")
+            duplicate_penalties += len(matches) - 1
+            continue
+        actual = rows[matches[0]]
         mismatches = [(expected_key, _row_value(actual, actual_key), expected[expected_key])
                       for actual_key, expected_key in fields
                       if not _equivalent(_row_value(actual, actual_key), expected[expected_key], tolerance)]
@@ -308,6 +386,11 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
                 f"{key} 預期 {wanted!r}，實際 {got!r}" for key, got, wanted in mismatches))
         else:
             passed += 1
+    total += duplicate_penalties
+    extras = [row for index, row in enumerate(rows) if index not in matched]
+    if extras and not case["evaluation"].get("allow_extra_rows", False):
+        failures.append(f"實際輸出多出 {len(extras)} 列")
+        total += len(extras)
     diagnostics = case["evaluation"].get("join_diagnostics")
     if diagnostics:
         total += 1
@@ -334,7 +417,13 @@ def classify_outcome(run: dict[str, Any]) -> str:
              for issue in attempt.get("issues", [])}
     if codes & {"missing_tool", "unsupported_method"}:
         return "unsupported"
-    return "reject"
+    if "join_cardinality" in codes:
+        return "reject"
+    failed_steps = [item for item in run.get("execution_report") or []
+                    if item.get("status") == "failed"]
+    if failed_steps and all(item.get("tool") == "assert" for item in failed_steps):
+        return "reject"
+    return "error"
 
 
 def _usage(trace: list[dict[str, Any]]) -> dict[str, int]:

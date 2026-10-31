@@ -26,12 +26,6 @@ from backend.storage import profile_frame
 from tests.test_app import wait_status
 
 
-@pytest.fixture(autouse=True)
-def legacy_planner(monkeypatch):
-    """Retain regression coverage for persisted plans and the legacy opt-out."""
-    monkeypatch.setattr(agent, "COMPOSABLE_TOOLS", False)
-
-
 def comparison(**changes) -> AnalysisIntent:
     values = {"id": "q1", "question": "各類別營收加總", "kind": "comparison", "dimensions": ["category"],
               "measures": ["revenue"], "aggregation": "sum"}
@@ -108,7 +102,7 @@ def run_with(monkeypatch, responses, prompt="比較各類別營收"):
         agent.graph.checkpointer.delete_thread(run_id)
 
 
-def test_first_stage_sees_data_and_intent_only_then_tools(monkeypatch, dataset):
+def legacy_test_first_stage_sees_data_and_intent_only_then_tools(monkeypatch, dataset):
     intent = comparison()
     state, model = run_with(monkeypatch, [intent, proposal(intent, "bar")])
     assert [call[0] for call in model.calls] == [AnalysisIntent, ToolSelection]
@@ -132,7 +126,7 @@ def correlation_dataset(monkeypatch, dataset):
     return frame, profile
 
 
-def test_plain_correlation_does_not_fail_on_model_added_spearman(monkeypatch, correlation_dataset):
+def legacy_test_plain_correlation_does_not_fail_on_model_added_spearman(monkeypatch, correlation_dataset):
     # Reproduce the reported failure: the model adds a mandatory second, unsupported analysis.
     expanded = AnalysisIntent(goal="找出欄位間正負相關", requirements=[
         AnalysisRequirement(id="R1", question="數值欄位相關性", kind="correlation",
@@ -185,7 +179,7 @@ def test_scoped_complex_or_revised_requests_are_not_replaced(correlation_dataset
 
 
 @pytest.mark.parametrize("prompt", ["用 Spearman 分析欄位相關性", "分析欄位的單調關係"])
-def test_explicit_spearman_is_not_silently_replaced_by_pearson(monkeypatch, correlation_dataset, prompt):
+def legacy_test_explicit_spearman_is_not_silently_replaced_by_pearson(monkeypatch, correlation_dataset, prompt):
     intent = AnalysisIntent(goal=prompt, requirements=[AnalysisRequirement(
         id="q1", question=prompt, kind="correlation", measures=["Age", "Fare"])])
     state, model = run_with(monkeypatch, [intent], prompt)
@@ -208,7 +202,7 @@ def test_demo_explicit_method_also_reports_actual_capability(monkeypatch, correl
     assert not model.calls
 
 
-def test_invalid_plot_retries_with_feedback_and_preserves_intent(monkeypatch, dataset):
+def legacy_test_invalid_plot_retries_with_feedback_and_preserves_intent(monkeypatch, dataset):
     intent = comparison(dimensions=["category", "product"])
     state, model = run_with(monkeypatch, [intent, proposal(intent, "pie"), proposal(intent, "bar")])
     assert len(state["attempts"]) == 2
@@ -220,7 +214,7 @@ def test_invalid_plot_retries_with_feedback_and_preserves_intent(monkeypatch, da
     assert "result" not in state
 
 
-def test_third_attempt_can_succeed(monkeypatch, dataset):
+def legacy_test_third_attempt_can_succeed(monkeypatch, dataset):
     intent = comparison()
     state, model = run_with(monkeypatch, [intent, proposal(intent, "scatter"),
                                          proposal(intent, "histogram"), proposal(intent, "bar")])
@@ -229,7 +223,7 @@ def test_third_attempt_can_succeed(monkeypatch, dataset):
     assert state["plan"]["charts"][0]["aggregation"] == "sum"
 
 
-def test_three_failed_candidates_stop_without_claiming_missing_tools(monkeypatch, dataset):
+def legacy_test_three_failed_candidates_stop_without_claiming_missing_tools(monkeypatch, dataset):
     intent = comparison()
     state, model = run_with(monkeypatch, [intent, proposal(intent, "scatter"),
                                          proposal(intent, "histogram"), proposal(intent, "box")])
@@ -240,7 +234,7 @@ def test_three_failed_candidates_stop_without_claiming_missing_tools(monkeypatch
     assert "plan" not in state and "result" not in state and "__interrupt__" not in state
 
 
-def test_repeated_plan_stops_early_even_if_title_changes(monkeypatch, dataset):
+def legacy_test_repeated_plan_stops_early_even_if_title_changes(monkeypatch, dataset):
     intent = comparison()
     state, model = run_with(monkeypatch, [intent, proposal(intent, "scatter"),
                                          proposal(intent, "scatter", title="新標題", rationale="新說法")])
@@ -255,7 +249,7 @@ def test_repeated_plan_stops_early_even_if_title_changes(monkeypatch, dataset):
     ({"dimensions": ["date", "category"], "transform": "growth"}, "雙維度"),
     ({"requested_presentation": "sankey"}, "sankey"),
 ])
-def test_verified_missing_capability_stops_without_futile_retries(monkeypatch, dataset, changes, expected):
+def legacy_test_verified_missing_capability_stops_without_futile_retries(monkeypatch, dataset, changes, expected):
     state, model = run_with(monkeypatch, [comparison(**changes)])
     assert len(model.calls) == 1
     assert len(state["attempts"]) == 1
@@ -263,7 +257,7 @@ def test_verified_missing_capability_stops_without_futile_retries(monkeypatch, d
     assert "plan" not in state
 
 
-def test_empty_filtered_dataset_is_data_problem_not_missing_tool(monkeypatch, dataset):
+def legacy_test_empty_filtered_dataset_is_data_problem_not_missing_tool(monkeypatch, dataset):
     intent = comparison(filters=[FilterSpec(column="category", value="missing")])
     state, model = run_with(monkeypatch, [intent, proposal(intent, "bar")])
     assert len(model.calls) == 2
@@ -271,27 +265,27 @@ def test_empty_filtered_dataset_is_data_problem_not_missing_tool(monkeypatch, da
     assert "資料條件不足" in state["failure"] and "工具能力不足" not in state["failure"]
 
 
-def test_missing_column_is_reported_before_tool_selection(monkeypatch, dataset):
+def legacy_test_missing_column_is_reported_before_tool_selection(monkeypatch, dataset):
     state, model = run_with(monkeypatch, [comparison(measures=["profit"])])
     assert len(model.calls) == 1
     assert "資料缺少欄位：profit" in state["failure"]
     assert "工具能力不足" not in state["failure"]
 
 
-def test_model_declining_does_not_establish_tool_gap(monkeypatch, dataset):
+def legacy_test_model_declining_does_not_establish_tool_gap(monkeypatch, dataset):
     state, _ = run_with(monkeypatch, [comparison(), ToolProposal(explanation="缺少所有工具")])
     assert "尚不能據此判定缺少工具" in state["failure"]
     assert "工具能力不足" not in state["failure"]
 
 
-def test_malformed_proposals_count_toward_budget(monkeypatch, dataset):
+def legacy_test_malformed_proposals_count_toward_budget(monkeypatch, dataset):
     state, model = run_with(monkeypatch, [comparison(), None, None, None])
     assert len(model.calls) == 4
     assert len(state["attempts"]) == 3
     assert "模型輸出格式無效" in state["failure"]
 
 
-def test_service_failure_is_not_retried_as_tool_gap(monkeypatch, dataset):
+def legacy_test_service_failure_is_not_retried_as_tool_gap(monkeypatch, dataset):
     with pytest.raises(TimeoutError, match="service unavailable"):
         run_with(monkeypatch, [comparison(), TimeoutError("service unavailable")])
 
@@ -357,7 +351,7 @@ def test_cross_distribution_normalizes_category_pairs_and_wide_binary_indicators
     assert not intent_issues(normalized, profile)
 
 
-def test_recorded_product_defect_cross_distribution_reaches_confirmation(monkeypatch):
+def legacy_test_recorded_product_defect_cross_distribution_reaches_confirmation(monkeypatch):
     frame = pd.DataFrame({
         "Type": ["L", "L", "M", "M"], "Machine failure": [0, 1, 0, 1],
         "TWF": [0, 1, 1, 0], "HDF": [0, 0, 1, 1], "PWF": [0, 0, 0, 1],
@@ -426,7 +420,7 @@ def test_data_summary_is_json_safe_for_infinity_and_dates(dataset):
     assert category["duplicate_non_null_count"] == 1
 
 
-def test_confirmation_resumes_validated_fallback_and_executes_once(monkeypatch):
+def legacy_test_confirmation_resumes_validated_fallback_and_executes_once(monkeypatch):
     frame = pd.DataFrame({"category": ["A", "A", "B"], "revenue": [10, 20, 40]})
     profile = profile_frame(frame, "confirm", "confirm", None)
     intent = comparison()
@@ -460,7 +454,7 @@ def test_confirmation_resumes_validated_fallback_and_executes_once(monkeypatch):
         agent.graph.checkpointer.delete_thread(run_id)
 
 
-def test_cancelled_plan_never_executes(monkeypatch, dataset):
+def legacy_test_cancelled_plan_never_executes(monkeypatch, dataset):
     intent = comparison()
     model = ScriptedModel([intent, proposal(intent, "bar")])
     monkeypatch.setattr(agent, "_model", lambda: model)

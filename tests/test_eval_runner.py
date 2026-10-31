@@ -65,9 +65,101 @@ def test_early_tool_execution_and_wrong_outcome_fail():
     score = score_case(case, event_rate_run(), trace, tolerance)
     assert not score["passed"] and score["scores"]["trace"] == 0
     failed = {"status": "failed", "planning_report": {"intent": {"contracts": [], "joins": []}}}
-    assert classify_outcome(failed) == "reject"
+    assert classify_outcome(failed) == "error"
     failed["planning_report"]["intent"]["contracts"] = [{"operation": "unsupported"}]
     assert classify_outcome(failed) == "unsupported"
+
+
+def test_only_failed_assert_is_classified_as_a_deliberate_rejection():
+    failed = {"status": "failed", "execution_report": [
+        {"step_id": "keys", "tool": "assert", "status": "failed", "error": "鍵重複"},
+    ]}
+    assert classify_outcome(failed) == "reject"
+    failed["execution_report"][0]["tool"] = "aggregate"
+    assert classify_outcome(failed) == "error"
+    failed["planning_report"] = {"attempts": [{"issues": [{"code": "join_cardinality"}]}]}
+    assert classify_outcome(failed) == "reject"
+
+
+def records_case():
+    return {
+        "expected_table": [{"group": "A", "value": 10}, {"group": "B", "value": 20}],
+        "evaluation": {"numeric_scorer": "records", "row_keys": ["group"],
+                       "output_columns": ["group", "value"]},
+    }
+
+
+def records_run(*tables):
+    outputs = [{"source": f"out_{index}", "title": f"輸出 {index}"}
+               for index in range(len(tables))]
+    charts = [{"title": f"輸出 {index}", "table": table}
+              for index, table in enumerate(tables)]
+    return {"plan": {"workflow": {"outputs": outputs}}, "result": {"charts": charts}}
+
+
+def test_records_scorer_rejects_extra_and_duplicate_key_rows():
+    case = records_case()
+    tolerance = {"absolute": 1e-6, "relative": 1e-6}
+    extra = records_run([
+        {"group": "A", "value": 10}, {"group": "B", "value": 20},
+        {"group": "C", "value": 999},
+    ])
+    score, failures = score_numeric(case, extra, tolerance)
+    assert score < 1
+    assert any("多出 1 列" in failure for failure in failures)
+
+    duplicate = records_run([
+        {"group": "A", "value": 10}, {"group": "A", "value": 999},
+        {"group": "B", "value": 20},
+    ])
+    score, failures = score_numeric(case, duplicate, tolerance)
+    assert score < 1
+    assert any("row_keys 重複" in failure for failure in failures)
+
+
+def test_records_scorer_does_not_pool_partial_rows_across_charts():
+    case = records_case()
+    run = records_run([{"group": "A", "value": 10}], [{"group": "B", "value": 20}])
+    score, failures = score_numeric(case, run, {"absolute": 1e-6, "relative": 1e-6})
+    assert score == 0
+    assert any("多個輸出表" in failure for failure in failures)
+
+
+def test_records_scorer_accepts_repeated_identical_views_of_one_output():
+    case = records_case()
+    rows = [{"group": "A", "value": 10}, {"group": "B", "value": 20}]
+    score, failures = score_numeric(
+        case, records_run(rows, list(reversed(rows))), {"absolute": 1e-6, "relative": 1e-6},
+    )
+    assert score == 1
+    assert failures == []
+
+
+def test_output_title_can_select_the_intended_complete_table():
+    case = records_case()
+    case["evaluation"]["output_title"] = "輸出 1"
+    run = records_run(
+        [{"group": "A", "value": 999}, {"group": "B", "value": 999}],
+        [{"group": "A", "value": 10}, {"group": "B", "value": 20}],
+    )
+    score, failures = score_numeric(
+        case, run, {"absolute": 1e-6, "relative": 1e-6},
+    )
+    assert score == 1
+    assert failures == []
+
+
+def test_legacy_numeric_scorers_reject_unexpected_rows_by_default():
+    cases, _, tolerance = load_suite(Path("evals/fixtures/synthetic-v1"))
+    case = next(item for item in cases if item["id"] == "event_rates")
+    run = event_rate_run()
+    run["result"]["charts"][0]["table"].append({
+        "group": "EXTRA", "event": "converted", "event_count": 1,
+        "valid_rows": 1, "rate_percent": 100,
+    })
+    score, failures = score_numeric(case, run, tolerance)
+    assert score < 1
+    assert failures == ["實際輸出多出 1 列"]
 
 
 def test_safe_clarification_is_accepted_for_duplicate_join_keys():
