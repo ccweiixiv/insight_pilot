@@ -29,7 +29,9 @@ npm run dev
 - `LLM_BACKEND=openai`（預設）：填入 `OPENAI_API_KEY`、`OPENAI_MODEL`，必要時設定 `OPENAI_BASE_URL`。服務須支援工具呼叫與 LangChain 結構化輸出。
 - `LLM_BACKEND=codex`：使用 [Codex Python SDK](https://learn.chatgpt.com/docs/codex-sdk)，先在啟動後端的同一個使用者環境執行 `codex login`。`CODEX_MODEL` 可留空以使用 Codex 設定的預設模型；`CODEX_REASONING_EFFORT` 可留空沿用模型預設，或設為 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`、`ultra`；`CODEX_TIMEOUT_SECONDS` 預設為 120 秒。Codex 僅負責結構化規劃與文字生成，不會接管分析工具或在不同呼叫間保留 thread。
 
-兩種後端不會自動互相備援。前端會定期重新查詢模式；`GET /api/health` 會回傳目前的 `llm_backend`、`llm_model`、`llm_effort`、`llm_configured` 與不含認證資訊的 `llm_error`。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
+背景規劃與執行共用固定大小的 worker pool；`AGENT_MAX_WORKERS` 預設為 2，`AGENT_RUN_TIMEOUT_SECONDS` 預設為 300 秒並套用於每次規劃或確認後執行。超時會停止後續模型與工具步驟並將 run 標成失敗。服務啟動時，先前停在 `planning` 或 `running` 的中斷工作會標成可重試的失敗；等待使用者確認的計畫不受影響。`GET /api/metrics` 另回報各階段的排隊與工作耗時。
+
+兩種後端不會自動互相備援。前端會定期重新查詢模式；`GET /api/health` 會回傳目前的 `llm_backend`、`llm_model`、`llm_effort`、`llm_configured`、`agent_max_workers`、`agent_run_timeout_seconds` 與不含認證資訊的 `llm_error`。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
 
 Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Codex 認證目錄，例如將主機的 `~/.codex` 掛載至容器執行使用者的 `~/.codex`。不要把認證檔複製進映像；API 模式則繼續以環境變數提供金鑰。
 

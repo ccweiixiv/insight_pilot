@@ -479,4 +479,32 @@ def update_run(run_id: str, **fields: Any) -> None:
         conn.execute(f"UPDATE runs SET {assignments} WHERE id = ?", (*fields.values(), run_id))
 
 
+def update_run_if_status(run_id: str, expected_status: str, **fields: Any) -> bool:
+    """Finish a worker only if the run still belongs to that lifecycle stage."""
+    allowed = {"status", "plan", "result", "error", "prompt", "planning_report", "execution_report"}
+    if not fields or set(fields) - allowed:
+        raise ValueError("無效的更新欄位")
+    fields = {key: json.dumps(value, ensure_ascii=False)
+              if key in ("plan", "result", "planning_report", "execution_report") and value is not None
+              else value for key, value in fields.items()}
+    assignments = ", ".join(f"{key} = ?" for key in fields)
+    with connect() as conn:
+        cursor = conn.execute(
+            f"UPDATE runs SET {assignments} WHERE id = ? AND status = ?",
+            (*fields.values(), run_id, expected_status),
+        )
+    return cursor.rowcount == 1
+
+
+def recover_interrupted_runs() -> int:
+    """Fail jobs whose worker disappeared; confirmation waits remain resumable."""
+    message = "服務曾在分析工作執行期間停止；請使用修改或重試重新建立計畫"
+    with connect() as conn:
+        cursor = conn.execute(
+            "UPDATE runs SET status='failed', error=? WHERE status IN ('planning', 'running')",
+            (message,),
+        )
+    return cursor.rowcount
+
+
 initialize()

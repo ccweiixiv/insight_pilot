@@ -25,6 +25,7 @@ from backend.config import (
 from backend.contract_pipeline import prepare as prepare_contracts
 from backend.contracts import ContractError
 from backend.correlation import correlation_scope_notes, default_correlation_columns
+from backend.jobs import check_deadline, remaining_seconds
 from backend.llm import generate_structured, generate_text
 from backend.metrics import timer
 from backend.models import (
@@ -122,7 +123,9 @@ def _model() -> ChatOpenAI:
     if not os.getenv("OPENAI_API_KEY"):
         raise ContractError("model_unavailable", "尚未設定 OPENAI_API_KEY；可啟用 DEMO_MODE 先體驗流程", stage="data")
     base_url = os.getenv("OPENAI_BASE_URL")
-    return ChatOpenAI(model=OPENAI_MODEL, base_url=base_url or None, timeout=35, max_retries=1)
+    timeout = remaining_seconds(35)
+    return ChatOpenAI(model=OPENAI_MODEL, base_url=base_url or None,
+                      timeout=max(0.1, min(35, timeout or 35)), max_retries=1)
 
 
 def _demo_plan(prompt: str, profile: DatasetProfile) -> AnalysisPlan:
@@ -452,8 +455,10 @@ def _structured_call(schema: type[BaseModel], instruction: str, payload: dict, m
 
 
 def _structured_call_impl(schema: type[BaseModel], instruction: str, payload: dict, metric: str) -> BaseModel:
+    check_deadline()
     with timer(metric) as usage:
         response = generate_structured(schema, instruction, payload, _model)
+        check_deadline()
         usage.update(response.usage)
         event("model_response", "received", {
             "metric": metric, "usage": dict(usage), **response.metadata,
@@ -952,7 +957,9 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
                   f"\n問題：{state['prompt']}\n分析計畫：{plan.model_dump_json(exclude={'table_schemas', 'attempts'})}"
                   f"\n計算結果：{evidence}\n限制：{limitations}")
         with span("llm_explain", {"prompt": prompt}) as trace, timer("llm_explain") as usage:
+            check_deadline()
             response = generate_text(prompt, _model)
+            check_deadline()
             usage.update(response.usage)
             answer = response.content
             trace.update(response=answer, usage=dict(usage), **response.metadata)

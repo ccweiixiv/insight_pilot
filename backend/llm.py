@@ -22,6 +22,7 @@ from backend.config import (
     LLM_BACKEND,
     OPENAI_MODEL,
 )
+from backend.jobs import remaining_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -292,14 +293,16 @@ class CodexProvider:
                 completed.put((False, exc))
 
         threading.Thread(target=consume, daemon=True, name="codex-turn").start()
+        remaining = remaining_seconds(self._timeout_seconds)
+        timeout = min(self._timeout_seconds, remaining) if remaining is not None else self._timeout_seconds
         try:
-            ok, value = completed.get(timeout=self._timeout_seconds)
+            ok, value = completed.get(timeout=max(0.001, timeout))
         except queue.Empty as exc:
             try:
                 turn.interrupt()
             except Exception as interrupt_error:
                 logger.warning("Failed to interrupt timed-out Codex turn: %s", interrupt_error)
-            raise TimeoutError(f"Codex 模型呼叫超過 {self._timeout_seconds:g} 秒") from exc
+            raise TimeoutError(f"Codex 模型呼叫超過 {timeout:g} 秒") from exc
         if not ok:
             raise value
         return value

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from backend.analysis import _date_bucket, _filter, parse_dates
 from backend.config import DATA_DIR
+from backend.jobs import check_deadline
 from backend.models import (
     AnalysisIntent,
     ChartResult,
@@ -1265,6 +1266,7 @@ def distribution_figure(data, output):
 
 
 def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: ToolWorkflow, review=None, progress=None, *, final_review=None, source_labels: dict[str, str] | None = None):
+    check_deadline()
     sources = frame if isinstance(frame, dict) else {"source": frame}
     tables = {name: _bounded(data) for name, data in sources.items()}
     if sum(data.size for data in tables.values()) > 12_000_000:
@@ -1276,6 +1278,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
     notes: list[str] = []
     remaining = {name: 0 for name in [*sources, *(step.id for step in workflow.steps)]}
     for step in workflow.steps:
+        check_deadline()
         for ref in step.inputs:
             remaining[ref] = remaining.get(ref, 0) + 1
     for output in workflow.outputs:
@@ -1332,6 +1335,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             raise
     # Global completeness is checked only after all intermediate calculations exist.
     if final_review is not None:
+        check_deadline()
         outputs = [{"output": output.model_dump(),
                     "result": table_summary(tables[output.source], aggregated[output.source])}
                    for output in workflow.outputs]
@@ -1354,6 +1358,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
     # No charts/exports are produced until intermediate and final reviews pass.
     charts = []
     for output in workflow.outputs:
+        check_deadline()
         data = tables[output.source]
         if data.empty:
             raise ValueError(f"{output.title} 沒有可呈現的資料")

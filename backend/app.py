@@ -2,7 +2,6 @@ import asyncio
 import html
 import io
 import json
-import threading
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -13,12 +12,15 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 from backend.agent import _structured_call, delete_run_checkpoints, resume_run, start_run
 from backend.config import (
+    AGENT_MAX_WORKERS,
+    AGENT_RUN_TIMEOUT_SECONDS,
     COLUMN_AI_SUGGESTIONS_ENABLED,
     DATA_DIR,
     DEMO_MODE,
     LLM_CONFIGURED,
     MAX_FILE_BYTES,
 )
+from backend.jobs import shutdown_jobs, submit_job
 from backend.llm import close_provider, provider_status
 from backend.metrics import summary as metric_summary
 from backend.models import (
@@ -48,8 +50,9 @@ from backend.storage import (
     list_datasets,
     list_sessions,
     parse_upload,
+    recover_interrupted_runs,
     save_dataset,
-    update_run,
+    update_run_if_status,
 )
 from backend.tracing import get_events
 
@@ -59,9 +62,11 @@ COMPOSABLE_TOOLS = True
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    recover_interrupted_runs()
     try:
         yield
     finally:
+        shutdown_jobs()
         close_provider()
 
 
@@ -87,7 +92,9 @@ def health() -> dict[str, Any]:
             "llm_backend": status.backend, "llm_model": status.model,
             "llm_effort": status.effort, "llm_error": status.error,
             "multi_dataset_analysis": not DEMO_MODE and status.configured,
-            "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and status.configured}
+            "column_ai_suggestions": COLUMN_AI_SUGGESTIONS_ENABLED and not DEMO_MODE and status.configured,
+            "agent_max_workers": AGENT_MAX_WORKERS,
+            "agent_run_timeout_seconds": AGENT_RUN_TIMEOUT_SECONDS}
 
 
 @app.get("/api/metrics")
@@ -248,21 +255,24 @@ def _plan_worker(run_id: str, session_id: str, dataset_id: str, prompt: str) -> 
                   "clarification_questions": state.get("clarification_questions", []),
                   "request": state.get("request_context"), "table_schemas": state.get("table_schemas", {})}
         if state.get("clarification"):
-            update_run(run_id, status="needs_clarification", error=state["clarification"], planning_report=report)
+            update_run_if_status(run_id, "planning", status="needs_clarification",
+                                 error=state["clarification"], planning_report=report)
         elif state.get("failure"):
-            update_run(run_id, status="failed", error=state["failure"], planning_report=report)
+            update_run_if_status(run_id, "planning", status="failed", error=state["failure"],
+                                 planning_report=report)
         else:
-            update_run(run_id, status="awaiting_confirmation", plan=state["plan"], planning_report=report)
+            update_run_if_status(run_id, "planning", status="awaiting_confirmation",
+                                 plan=state["plan"], planning_report=report)
     except Exception as exc:
-        update_run(run_id, status="failed", error=str(exc))
+        update_run_if_status(run_id, "planning", status="failed", error=str(exc))
 
 
 def _execute_worker(run_id: str) -> None:
     try:
         state = resume_run(run_id, True)
-        update_run(run_id, status="completed", result=state["result"])
+        update_run_if_status(run_id, "running", status="completed", result=state["result"])
     except Exception as exc:
-        update_run(run_id, status="failed", error=str(exc))
+        update_run_if_status(run_id, "running", status="failed", error=str(exc))
 
 
 @app.post("/api/runs", status_code=202)
@@ -272,8 +282,8 @@ def new_run(payload: MessageRequest) -> dict[str, Any]:
         if any(r["status"] in ("planning", "awaiting_confirmation", "running") for r in session_info["runs"]):
             raise HTTPException(409, "請先完成或取消目前的分析計畫")
         run_id = create_run(payload.session_id, payload.text, allow_multiple=not DEMO_MODE)
-        threading.Thread(target=_plan_worker, args=(run_id, payload.session_id,
-                         session_info["dataset_id"], payload.text), daemon=True).start()
+        submit_job("planning", _plan_worker, run_id, payload.session_id,
+                   session_info["dataset_id"], payload.text)
         return get_run(run_id)
     except (KeyError, ValueError) as exc:
         raise _error(exc) from exc
@@ -312,7 +322,7 @@ def confirm(run_id: str, payload: ConfirmRequest) -> dict[str, Any]:
         if not payload.approved:
             resume_run(run_id, False)
         else:
-            threading.Thread(target=_execute_worker, args=(run_id,), daemon=True).start()
+            submit_job("execution", _execute_worker, run_id)
         return get_run(run_id)
     except (KeyError, ValueError) as exc:
         raise _error(exc) from exc
@@ -332,8 +342,8 @@ def revise(run_id: str, payload: ReviseRequest) -> dict[str, Any]:
         new_id = create_run(current["session_id"], prompt, root_prompt=root, revisions=revisions,
                             supersede=run_id if current["status"] != "failed" else None,
                             allow_multiple=not DEMO_MODE)
-        threading.Thread(target=_plan_worker, args=(new_id, current["session_id"],
-                         session_info["dataset_id"], prompt), daemon=True).start()
+        submit_job("planning", _plan_worker, new_id, current["session_id"],
+                   session_info["dataset_id"], prompt)
         return get_run(new_id)
     except (KeyError, ValueError) as exc:
         raise _error(exc) from exc

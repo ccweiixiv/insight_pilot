@@ -32,6 +32,12 @@ if CODEX_REASONING_EFFORT not in CODEX_REASONING_EFFORTS | {None}:
 CODEX_TIMEOUT_SECONDS = float(os.getenv("CODEX_TIMEOUT_SECONDS", "120"))
 if CODEX_TIMEOUT_SECONDS <= 0:
     raise ValueError("CODEX_TIMEOUT_SECONDS 必須大於 0")
+AGENT_RUN_TIMEOUT_SECONDS = float(os.getenv("AGENT_RUN_TIMEOUT_SECONDS", "300"))
+if AGENT_RUN_TIMEOUT_SECONDS <= 0:
+    raise ValueError("AGENT_RUN_TIMEOUT_SECONDS 必須大於 0")
+AGENT_MAX_WORKERS = int(os.getenv("AGENT_MAX_WORKERS", "2"))
+if not 1 <= AGENT_MAX_WORKERS <= 16:
+    raise ValueError("AGENT_MAX_WORKERS 必須介於 1 到 16")
 # Retained for compatibility with existing callers and tests. Codex readiness is checked
 # through the SDK because a cached login cannot be inferred safely from environment variables.
 LLM_CONFIGURED = bool(os.getenv("OPENAI_API_KEY")) if LLM_BACKEND == "openai" else True
