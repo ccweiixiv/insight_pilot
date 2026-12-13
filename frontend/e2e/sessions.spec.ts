@@ -102,9 +102,11 @@ test('clarification stacks multiple questions and preserves custom input while s
   await page.goto('/')
   const questionCards = page.locator('.clarification-questions fieldset')
   await expect(questionCards).toHaveCount(2)
-  const firstBox = await questionCards.nth(0).boundingBox()
-  const secondBox = await questionCards.nth(1).boundingBox()
-  expect(secondBox!.y).toBeGreaterThan(firstBox!.y + firstBox!.height)
+  // Measure both cards in one frame: the conversation smooth-scrolls on load, so two separate
+  // boundingBox() calls can straddle the scroll and compare positions from different offsets.
+  const [first, second] = await questionCards.evaluateAll(cards =>
+    cards.map(card => card.getBoundingClientRect()).map(({top, bottom}) => ({top, bottom})))
+  expect(second.top).toBeGreaterThan(first.bottom)
   const custom = page.getByLabel('第 1 題自行輸入')
   await custom.fill('公司的4-4-5會計季')
   await page.getByRole('radiogroup', {name: '第 1 題選項'}).getByLabel('會計季', {exact: true}).check()
