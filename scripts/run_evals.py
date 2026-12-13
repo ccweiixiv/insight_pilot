@@ -22,6 +22,14 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SUITE = ROOT / "evals" / "fixtures" / "synthetic-v1"
+
+
+def _suite_label(path: Path) -> str:
+    """Repo-relative suite path for reports, so results do not record a local home directory."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
 TERMINAL_PLANNING = {"awaiting_confirmation", "needs_clarification", "failed"}
 
 
@@ -668,7 +676,7 @@ def run(args) -> Path:
         llm.close_provider()
         run_metadata = {"created_at": datetime.now(UTC).isoformat(), "git_sha": git_sha,
                         "git_dirty": git_dirty,
-                        "suite": str(args.suite), "backend": status.backend,
+                        "suite": _suite_label(args.suite), "backend": status.backend,
                         "model": status.model, "effort": status.effort, "repeat": args.repeat,
                         "elapsed_ms": round((time.perf_counter() - started) * 1000)}
         _write_report(output, run_metadata, results)

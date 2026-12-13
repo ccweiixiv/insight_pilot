@@ -75,7 +75,7 @@ flowchart LR
 | [synthetic-v2](evals/fixtures/synthetic-v2/README.md) | 8 個邊界案例：union、broadcast、YTD 轉季增、空鍵 full join、分箱、reshape、日期歧義、重複鍵 | 開發期間 4 次執行：7 → 5 → 6 → 8／8 |
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | v2 的 8 案例，加上 8 個公開真實資料切片（UCI、SEC、台灣金融指標等） | 開發期間 7 次完整執行：11 → 14 → 15 → 14 → 15 → 15 → 16／16 |
 
-這些是**邊開發邊調整**的結果：測的是同一組題目，而且多數在未 commit 的工作目錄上執行，因此能說明改進方向，但不代表對未見過題目的準確率。目前還沒有 held-out 評測集，也還沒有多輪重複執行的變異數據。評測方法與案例設計見 [evals/README.md](evals/README.md)。
+這些是**邊開發邊調整**的結果：測的是同一組題目，而且多數在未 commit 的工作目錄上執行，因此能說明改進方向，但不代表對未見過題目的準確率。目前還沒有 held-out 評測集，也還沒有多輪重複執行的變異數據。評測方法與案例設計見 [evals/README.md](evals/README.md)；保留在 repo 中的執行快照與解讀見 [eval-results/README.md](eval-results/README.md)。
 
 ## 啟動
 
