@@ -170,6 +170,12 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright npm run test:e2e
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.multi.config.ts
 ```
 
+重新產生 README 的示範模式截圖（自動啟動隔離的示範後端與前端，完成後關閉）：
+
+```bash
+node scripts/capture_screenshots.mjs
+```
+
 後端測試隔離 SQLite、checkpoint 與匯出檔案；端到端測試資料存於 `.data/e2e`／`.data/e2e-multi`。多表端到端測試使用 `tests.e2e_server` 的模型替身，資料上傳、版本檢查、合併、加總與匯出皆執行真實程式，不連線模型服務。
 
 ## API
