@@ -1,4 +1,4 @@
-// Regenerate the demo-mode screenshots used in README.md.
+// Regenerate the demo-mode screenshots used in README.md and README.zh-TW.md.
 //
 //   node scripts/capture_screenshots.mjs
 //
