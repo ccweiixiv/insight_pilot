@@ -1,5 +1,7 @@
 # Insight Pilot
 
+[![CI](https://github.com/ccweiixiv/insight_pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/ccweiixiv/insight_pilot/actions/workflows/ci.yml)
+
 **讓 LLM 規劃資料分析，但不讓它寫程式。** 使用者以自然語言提問，Agent 只能從 17 種有型別的工具中組合出分析 DAG；程式先驗證結構、型別、資料血緣與資源上限，使用者確認計畫後，才由 pandas 逐步執行並產生互動圖表與報告。
 
 > *An agent-assisted data analysis workbench. The LLM plans a typed, statically validated DAG of analysis tools instead of generating code; a human approves the plan before pandas executes it, and every number in the result is traceable to a step.*

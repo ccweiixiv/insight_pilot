@@ -1,7 +1,7 @@
 # Insight Pilot 真實模型評測
 
 - 模型：codex / gpt-5.6-luna
-- Git：b4d0284ce740d14fb26ad037c075512b416ecc53
+- Git：b60d87d1897ea8b1f6cbc426e2a1a89897a3b921
 - 案例：10/10 通過
 - 總耗時：373.1 秒
 

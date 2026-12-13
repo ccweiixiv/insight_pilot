@@ -2,7 +2,7 @@
   "schema_version": 1,
   "run": {
     "created_at": "2026-10-26T05:19:36.449099+00:00",
-    "git_sha": "b4d0284ce740d14fb26ad037c075512b416ecc53",
+    "git_sha": "b60d87d1897ea8b1f6cbc426e2a1a89897a3b921",
     "suite": "evals/fixtures/synthetic-v1",
     "backend": "codex",
     "model": "gpt-5.6-luna",
