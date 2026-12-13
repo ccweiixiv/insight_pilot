@@ -23,7 +23,7 @@ test('mode badge refreshes when backend mode changes', async ({ page }) => {
   await expect(page.getByText('示範模式').first()).toBeVisible()
   demoMode = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByText('真實 Agent 模式')).toBeVisible()
+  await expect(page.getByText(/^真實 Agent ·/)).toBeVisible()
 })
 
 test('upload, revise plan, confirm, render and export', async ({ page }) => {

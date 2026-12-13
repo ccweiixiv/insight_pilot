@@ -5,7 +5,7 @@ import ExecutionProgress from './ExecutionProgress'
 import DataEditor from './DataEditor'
 import DatasetPicker from './DatasetPicker'
 import RunTrace from './RunTrace'
-import { api, json, displaySourceText, type ChartSpec, type Dataset, type Run, type Session, type SessionSummary } from './api'
+import { api, json, displaySourceText, isLegacyPlan, type ChartSpec, type Dataset, type Run, type Session, type SessionSummary } from './api'
 
 const examples = ['比較每月趨勢，找出最高點', '各類別的數值排名前十', '這份資料有哪些值得注意的分布？']
 const ChartPlot = lazy(() => import('./ChartPlot'))
@@ -211,7 +211,7 @@ function App() {
   async function confirm(runId: string, approved: boolean) {
     if (!session) return
     const target = session.runs.find(run => run.id === runId)
-    if (approved && target?.plan?.workflow?.workflow_version !== 2) {
+    if (approved && target?.plan && isLegacyPlan(target.plan)) {
       await revise(runId, '依原始需求使用新版可組合 DAG 重新規劃；保留既有歷史紀錄。')
       return
     }

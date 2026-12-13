@@ -1,4 +1,4 @@
-import { displaySourceText, type AnalyticalContract, type Dataset, type Plan } from './api'
+import { displaySourceText, isLegacyPlan, type AnalyticalContract, type Dataset, type Plan } from './api'
 
 const grains: Record<string, string> = { day: '每日', week: '每週', month: '每月', quarter: '每季', year: '每年' }
 
@@ -32,7 +32,7 @@ export default function PlanContext({ plan }: { plan: Plan }) {
   if (!plan.intent) return null
   const previous = (plan.attempts || []).filter(attempt => attempt.issues.length > 0)
   return <div className="plan-context">
-    {plan.workflow?.workflow_version !== 2 && <p className="clarification">這是舊版待確認計畫；開始分析時會依原始需求建立新版 DAG，且不覆寫歷史紀錄。</p>}
+    {isLegacyPlan(plan) && <p className="clarification">這是舊版待確認計畫；開始分析時會依原始需求建立新版 DAG，且不覆寫歷史紀錄。</p>}
     {!!plan.intent.contracts?.length && <details><summary>分析定義與比較方式</summary>
       {plan.intent.contracts.map(contract => <ContractContext key={contract.id} contract={contract} sources={plan.sources}/>)}
     </details>}

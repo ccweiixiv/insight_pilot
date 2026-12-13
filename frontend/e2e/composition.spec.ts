@@ -15,6 +15,7 @@ test('composed plan shows dependencies and preserves failed step review after re
       charts: [{title: '不良比例', chart_type: 'bar', x: 'Type', y: 'rate', series: 'indicator',
         aggregation: 'none', transform: 'none', filters: [], rationale: '共用分母'}],
       workflow: {
+        workflow_version: 2,
         explanation: '以原始組內筆數作為共用分母',
         steps: [{id: 'totals', tool: 'group_count', inputs: ['source'], parameters: {by: ['Type'], output: 'total'}, purpose: '計算每組總筆數'}],
         outputs: [{source: 'totals', title: '不良比例', requirement_ids: ['r1']}],

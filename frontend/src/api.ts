@@ -21,7 +21,9 @@ export type PlanningAttempt = { number: number; issues: {kind: string; requireme
 export type Workflow = { workflow_version?: 1 | 2; steps: {id: string; tool: string; inputs: string[]; parameters: Record<string, unknown>; purpose: string}[]; outputs: {source: string; title: string; requirement_ids: string[]}[]; explanation: string }
 export type Review = { approved: boolean; reason: string }
 export type ExecutionRecord = {step_id: string; tool: string; status: 'running' | 'reviewing' | 'completed' | 'failed'; summary: {rows?: number}; review?: Review | null; error?: string | null}
-export type Plan = { sources?: Dataset[]; dataset_versions?: Record<string, number>; goal: string; steps: string[]; charts: ChartSpec[]; clarification: string | null; intent?: AnalysisIntent | null; attempts?: PlanningAttempt[]; workflow?: Workflow | null; workflow_review?: Review | null }
+export type Plan = { sources?: Dataset[]; dataset_versions?: Record<string, number>; goal: string; steps: string[]; charts: ChartSpec[]; clarification: string | null; intent?: AnalysisIntent | null; attempts?: PlanningAttempt[]; workflow?: Workflow | null; workflow_review?: Review | null; compiler_version?: number }
+// Demo plans (compiler_version -1) run without a DAG; any other non-v2 plan predates the DAG workflow.
+export const isLegacyPlan = (plan: Plan) => plan.compiler_version !== -1 && plan.workflow?.workflow_version !== 2
 export type Chart = { id: string; title: string; figure: { data: unknown[]; layout: object }; table: Record<string, unknown>[]; summary: Record<string, unknown> }
 export type Result = { answer: string; plan: Plan; charts: Chart[]; limitations: string[] }
 export type ClarificationQuestion = { question: string; options: string[] }
