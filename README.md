@@ -4,6 +4,19 @@
 
 > *An agent-assisted data analysis workbench. The LLM plans a typed, statically validated DAG of analysis tools instead of generating code; a human approves the plan before pandas executes it, and every number in the result is traceable to a step.*
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/demo-plan.png" alt="分析計畫：列出要回答的問題與呈現方式，等待使用者確認後才執行"></td>
+    <td width="50%"><img src="docs/images/demo-result.png" alt="分析結果：各地區每月營收的分組長條圖，可下載 CSV 與 HTML 報告"></td>
+  </tr>
+  <tr>
+    <td>① 先產生分析計畫，使用者確認或修改後才執行</td>
+    <td>② 執行後產生互動圖表，可下載 CSV 與 HTML 報告</td>
+  </tr>
+</table>
+
+<sub>以上為不需 API 金鑰的示範模式畫面（範例資料：三個地區 12 個月的營收）。示範模式只依欄位型別與關鍵字建立簡單計畫；真實 Agent 模式會產生可組合的 DAG、程式驗證與多表分析。</sub>
+
 ## 為什麼做這個
 
 「讓 LLM 直接寫 pandas／SQL」的工具很方便，但在業務資料上，最危險的錯誤往往是**靜默**的：
