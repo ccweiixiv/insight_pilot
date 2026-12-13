@@ -883,6 +883,17 @@ def _has_ambiguous_calendar_text(series: pd.Series) -> bool:
     return bool(((first <= 12) & (second <= 12)).any())
 
 
+def _append_rows(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Stack frames row-wise, letting all-null columns adopt the dtype of the other frames.
+
+    pandas is deprecating the implicit version of this (all-NA entries skipped when picking
+    the result dtype), so drop those columns first and restore the column order afterwards.
+    """
+    columns = list(frames[0].columns)
+    trimmed = [frame.dropna(axis=1, how="all") if len(frame) else frame for frame in frames]
+    return pd.concat(trimmed, ignore_index=True).reindex(columns=columns)
+
+
 def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version: int = 1) -> tuple[pd.DataFrame, list[str]]:
     registry = TOOLS_V2 if version == 2 else TOOLS
     p = registry[tool][0].model_validate(parameters)
@@ -1084,7 +1095,7 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
             unmatched_nulls = pd.DataFrame(index=right_null.index, columns=out.columns)
             for column in right_null.columns:
                 unmatched_nulls[column] = right_null[column]
-            out = pd.concat([out, unmatched_nulls], ignore_index=True)
+            out = _append_rows([out, unmatched_nulls])
     elif isinstance(p, UnionParams):
         other = inputs[1]
 
@@ -1103,7 +1114,7 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
             left_kind, right_kind = union_kind(df[column]), union_kind(other[column])
             if left_kind != right_kind and "null" not in (left_kind, right_kind):
                 raise ValueError(f"union 欄位型別不相容：{column}")
-        out = pd.concat([df[p.columns], other[p.columns]], ignore_index=True)
+        out = _append_rows([df[p.columns], other[p.columns]])
     elif isinstance(p, ReshapeParams):
         if p.operation == "melt":
             rows = len(df) * len(p.value_vars)

@@ -198,3 +198,7 @@ node scripts/capture_screenshots.mjs
 - `GET /api/health`：回傳示範模式、模型後端／模型、模型可用性及多表分析與欄位 AI 建議狀態。
 
 API 文件位於 `http://127.0.0.1:8000/docs`。
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。
