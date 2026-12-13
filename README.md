@@ -1,8 +1,68 @@
 # Insight Pilot
 
-先在資料管理保存資料與欄位說明，再建立獨立對話選取資料分析，確認計畫後產生互動圖表的本機工作台。後端使用 FastAPI、LangChain、LangGraph、pandas 與 Plotly；前端使用 React、TypeScript 與 Vite。
+**讓 LLM 規劃資料分析，但不讓它寫程式。** 使用者以自然語言提問，Agent 只能從 17 種有型別的工具中組合出分析 DAG；程式先驗證結構、型別、資料血緣與資源上限，使用者確認計畫後，才由 pandas 逐步執行並產生互動圖表與報告。
 
-[查看目前的 LangGraph 流程圖](docs/langgraph-flow.md)
+> *An agent-assisted data analysis workbench. The LLM plans a typed, statically validated DAG of analysis tools instead of generating code; a human approves the plan before pandas executes it, and every number in the result is traceable to a step.*
+
+## 為什麼做這個
+
+「讓 LLM 直接寫 pandas／SQL」的工具很方便，但在業務資料上，最危險的錯誤往往是**靜默**的：
+
+- 多對多 join 讓金額重複計算而膨脹
+- 累計值（YTD）被當成單期值直接相減
+- `03/04/2024` 這類日期格式有歧義，模型直接猜一種
+- 比例的分母在 join 或 reshape 之後才計算，已經被展開
+
+這些錯誤產生的圖表看起來完全正常。Insight Pilot 的目標是：**每個數字都能追溯到明確的計算步驟；遇到不明確的地方就停下來問，而不是猜。**
+
+## 運作方式
+
+```mermaid
+flowchart LR
+    Q["問題 + 資料與欄位說明"] --> I["需求整理<br/>Agent"]
+    I -->|定義不明| C["追問使用者"]
+    C --> I
+    I --> P["組合分析 DAG<br/>Agent · 17 種工具"]
+    P --> V["程式驗證<br/>結構 / 型別 / 血緣 / 資源"]
+    V -->|可修正，最多三輪| P
+    V --> R["計畫審核<br/>Agent"]
+    R --> H{"使用者確認<br/>LangGraph interrupt"}
+    H -->|同意| E["逐步執行<br/>pandas，不呼叫模型"]
+    E --> F["結果審核<br/>Agent"]
+    F --> O["Plotly 圖表 / CSV / HTML 報告"]
+```
+
+完整節點、驗證規則與持久紀錄見 [docs/langgraph-flow.md](docs/langgraph-flow.md)。
+
+## 關鍵設計決策
+
+| 決策 | 原因 | 代價 |
+| --- | --- | --- |
+| **LLM 產生計畫，不產生程式碼**。DAG 只能使用 `filter`、`join`、`aggregate`、`window`、`reshape` 等 17 種工具，公式是型別化的樹，不接受 Python、SQL 或任意字串。 | 計畫可以在執行前被靜態檢查，也沒有執行任意程式碼的安全風險。 | 表達力受工具目錄限制。目錄無法表達的需求會明確回報 unsupported，並另做一次能力診斷，而不是硬做。 |
+| **執行前由使用者確認，執行中不呼叫模型**。確認後 DAG 即固定，每步只做程式檢查；全部完成後模型才做一次整體審核。 | 結果可重現，成本與延遲有上限，使用者看到的計畫就是實際執行的計畫。 | 多一次人工互動；中間結果有問題時需修訂並重新確認。 |
+| **執行前做靜態語意檢查**（`backend/semantics.py`）。推導每張中間表的欄位型別、可空性、來源血緣、單位與分組粒度。 | 在算之前就擋下混用單位、展開後重複計數、粒度遺失等錯誤。 | 只依賴資料值的條件（例如鍵值唯一性）仍須在執行時檢查。 |
+| **寧可追問，不猜測**。日期或業務期間有歧義、跨表關聯不明時要求補充；預設拒絕多對多 join；空鍵不匹配，未匹配筆數列入結果限制。 | 把「錯但看起來對」的結果，換成「需要補充」或「安全拒絕」。 | 遇到模糊問題時，互動輪數變多。 |
+| **全程可追溯、可重現**。每次分析保存資料版本快照；資料說明或型別變更後，舊計畫必須重新規劃。每次模型呼叫、token 與工具摘要都存成 trace，可在介面查看。 | 任何結果都能回答「用的是哪一版資料、經過哪些步驟、模型看到什麼」。 | 需要額外的 SQLite 儲存與版本檢查邏輯。 |
+
+執行範圍有明確上限：最多 48 步、12 個輸出，單張中間表最多 100 萬列；背景工作使用固定大小的 worker pool，並設有逾時與重啟後復原機制。
+
+## 技術棧
+
+- **後端**：Python 3.12、FastAPI、LangGraph（SQLite checkpoint 與 human-in-the-loop interrupt）、LangChain、pandas／pyarrow、Plotly
+- **前端**：React 19、TypeScript、Vite
+- **模型**：OpenAI 相容 API（需支援工具呼叫與結構化輸出），或 Codex SDK；另有不需金鑰的示範模式
+- **品質**：pytest、ruff、Playwright 端到端測試、真實模型評測 runner，並以 GitHub Actions 執行 CI
+
+## 評測
+
+`scripts/run_evals.py` 會用正式流程（規劃 → 確認 → 執行 → 審核）跑每個案例，並分別依結果類型（complete／clarify／reject／unsupported）、契約、數值答案與 trace 評分。受測模型不會看到標準答案。
+
+| 評測集 | 內容 | 結果（gpt-5.6-luna，effort medium，每次 1 輪） |
+| --- | --- | --- |
+| [synthetic-v2](evals/fixtures/synthetic-v2/README.md) | 8 個邊界案例：union、broadcast、YTD 轉季增、空鍵 full join、分箱、reshape、日期歧義、重複鍵 | 開發期間 4 次執行：7 → 5 → 6 → 8／8 |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | v2 的 8 案例，加上 8 個公開真實資料切片（UCI、SEC、台灣金融指標等） | 開發期間 7 次完整執行：11 → 14 → 15 → 14 → 15 → 15 → 16／16 |
+
+這些是**邊開發邊調整**的結果：測的是同一組題目，而且多數在未 commit 的工作目錄上執行，因此能說明改進方向，但不代表對未見過題目的準確率。目前還沒有 held-out 評測集，也還沒有多輪重複執行的變異數據。評測方法與案例設計見 [evals/README.md](evals/README.md)。
 
 ## 啟動
 
@@ -96,6 +156,8 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=.playwright npm run test:e2e
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.multi.config.ts
 ```
+
+> 多表端到端測試（`playwright.multi.config.ts`）目前尚未跟上 v2 DAG 流程：`tests/e2e_server.py` 的模型替身需要更新，因此 CI 暫不執行這組測試。
 
 後端測試隔離 SQLite、checkpoint 與匯出檔案；端到端測試資料存於 `.data/e2e`／`.data/e2e-multi`。多表端到端測試使用 `tests.e2e_server` 的模型替身，資料上傳、版本檢查、合併、加總與匯出皆執行真實程式，不連線模型服務。
 
