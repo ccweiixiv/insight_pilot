@@ -157,8 +157,6 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright npm run test:e2e
 PLAYWRIGHT_BROWSERS_PATH=.playwright npx playwright test --config playwright.multi.config.ts
 ```
 
-> 多表端到端測試（`playwright.multi.config.ts`）目前尚未跟上 v2 DAG 流程：`tests/e2e_server.py` 的模型替身需要更新，因此 CI 暫不執行這組測試。
-
 後端測試隔離 SQLite、checkpoint 與匯出檔案；端到端測試資料存於 `.data/e2e`／`.data/e2e-multi`。多表端到端測試使用 `tests.e2e_server` 的模型替身，資料上傳、版本檢查、合併、加總與匯出皆執行真實程式，不連線模型服務。
 
 ## API

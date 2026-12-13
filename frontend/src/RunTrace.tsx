@@ -8,6 +8,7 @@ const stages: Record<string, string> = {
   routing: '流程決策', confirmation: '使用者確認', model_response: '模型回應',
   llm_explain: '產生分析說明',
   llm_presentation_repair: '調整呈現方式', presentation_repair: '呈現調整結果',
+  llm_dag_intent: '理解分析需求', llm_dag_workflow: '組合分析 DAG', llm_capability_diagnosis: '工具能力診斷',
 }
 const statuses: Record<string, string> = { started: '開始', completed: '完成', failed: '失敗',
   retry: '重新規劃', intent_retry: '修正需求結構', review_retry: '重新檢查審核意見', stopped: '停止', received: '已收到', approved: '已確認', cancelled: '已取消',

@@ -43,7 +43,7 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: End-to-end (Playwright, demo mode)
+    name: End-to-end (Playwright)
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     timeout-minutes: 20
@@ -63,9 +63,14 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
-      # The multi-source suite (playwright.multi.config.ts) is not run yet: its model double in
-      # tests/e2e_server.py predates the v2 DAG workflow and needs updating first.
-      - run: npm run test:e2e
+      - name: Single-source suite (demo mode)
+        run: npm run test:e2e
+        working-directory: frontend
+        env:
+          CI: "true"
+      # Multi-source suite: real storage, joins and export; only the LLM is a deterministic double.
+      - name: Multi-source suite (model double)
+        run: npx playwright test --config playwright.multi.config.ts
         working-directory: frontend
         env:
           CI: "true"
