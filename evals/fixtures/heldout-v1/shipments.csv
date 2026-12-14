@@ -1,0 +1,11 @@
+shipment_id,store_id,product_code,quantity,amount
+H01,T01,P1,2,200
+H02,T01,P2,1,150
+H03,T02,P1,3,300
+H04,T03,P3,5,500
+H05,T03,P1,1,100
+H06,T04,P2,2,300
+H07,T05,P3,4,400
+H08,T05,P1,2,250
+H09,T09,P2,1,150
+H10,,P1,1,100

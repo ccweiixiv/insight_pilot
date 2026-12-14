@@ -1,0 +1,137 @@
+{
+  "subscriptions.csv": {
+    "description": "訂閱客戶名單；每列一位客戶。",
+    "columns": {
+      "customer_id": {
+        "role": "identifier"
+      },
+      "plan": {
+        "role": "category",
+        "description": "訂閱方案"
+      },
+      "monthly_fee": {
+        "role": "measure",
+        "unit": "TWD"
+      },
+      "churned": {
+        "role": "measure",
+        "codes": "1=已流失；0=仍在使用；空白=尚未確認"
+      }
+    }
+  },
+  "stores.csv": {
+    "description": "門市主檔；每家門市一列。",
+    "columns": {
+      "store_id": {
+        "role": "identifier"
+      },
+      "store_name": {
+        "role": "category"
+      },
+      "region": {
+        "role": "category"
+      }
+    }
+  },
+  "shipments.csv": {
+    "description": "出貨明細；每列一張出貨單。",
+    "columns": {
+      "shipment_id": {
+        "role": "identifier"
+      },
+      "store_id": {
+        "role": "identifier",
+        "description": "收貨門市"
+      },
+      "product_code": {
+        "role": "identifier"
+      },
+      "quantity": {
+        "role": "measure",
+        "unit": "件"
+      },
+      "amount": {
+        "role": "measure",
+        "unit": "TWD",
+        "description": "出貨金額"
+      }
+    }
+  },
+  "price_list.csv": {
+    "description": "產品成本價目表。",
+    "columns": {
+      "product_code": {
+        "role": "identifier"
+      },
+      "category": {
+        "role": "category"
+      },
+      "unit_cost": {
+        "role": "measure",
+        "unit": "TWD",
+        "description": "單位成本"
+      }
+    }
+  },
+  "monthly_active.csv": {
+    "description": "每月活躍用戶數；每列一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "active_users": {
+        "role": "measure",
+        "unit": "人"
+      }
+    }
+  },
+  "survey.csv": {
+    "description": "員工滿意度問卷；每列一份回覆。",
+    "columns": {
+      "response_id": {
+        "role": "identifier"
+      },
+      "department": {
+        "role": "category"
+      },
+      "score": {
+        "role": "measure",
+        "description": "滿意度 1 到 5 分",
+        "codes": "0=未作答，不是分數；空白=問卷未回收"
+      }
+    }
+  },
+  "members.csv": {
+    "description": "會員名單；每列一位會員。",
+    "columns": {
+      "member_id": {
+        "role": "identifier"
+      },
+      "referral_code": {
+        "role": "identifier",
+        "description": "會員推薦碼"
+      },
+      "tier": {
+        "role": "category",
+        "description": "會員等級"
+      }
+    }
+  },
+  "invoices.csv": {
+    "description": "發票明細；每列一張發票。",
+    "columns": {
+      "invoice_id": {
+        "role": "identifier"
+      },
+      "buyer_code": {
+        "role": "identifier",
+        "description": "買方代碼"
+      },
+      "amount": {
+        "role": "measure",
+        "unit": "TWD"
+      }
+    }
+  }
+}

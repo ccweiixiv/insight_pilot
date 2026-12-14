@@ -1,0 +1,15 @@
+customer_id,plan,monthly_fee,churned
+C01,Basic,199,1
+C02,Basic,199,0
+C03,Pro,499,0
+C04,Basic,199,0
+C05,Team,1299,0
+C06,Pro,499,0
+C07,Basic,199,
+C08,Pro,499,1
+C09,Team,1299,0
+C10,Basic,199,1
+C11,Pro,499,0
+C12,Team,1299,
+C13,Pro,499,
+C14,Team,1299,0

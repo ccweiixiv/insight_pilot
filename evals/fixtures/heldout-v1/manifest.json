@@ -1,0 +1,39 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "heldout": true,
+  "datasets": {
+    "subscriptions.csv": {
+      "rows": 14,
+      "sha256": "362445830cc5b1a648524b4331cb0657e2a0d848b33e8fcf7431be64cf80308a"
+    },
+    "stores.csv": {
+      "rows": 5,
+      "sha256": "d00e106cd8095c1afe666220fe89f0d8525a9df77aacf850b24b2f8697712262"
+    },
+    "shipments.csv": {
+      "rows": 10,
+      "sha256": "189e5953252c9487a4ad8feed4e89d5def19379c7980214c534e320d82e8a429"
+    },
+    "price_list.csv": {
+      "rows": 4,
+      "sha256": "1e4a674eb12ad8175f7d28bffba7c7e07746faddf7976691943d87871b19f340"
+    },
+    "monthly_active.csv": {
+      "rows": 5,
+      "sha256": "1a08290c9cf5c3e8f8c13d977428e0224b06d1f4c34275c4f291bc86722718f8"
+    },
+    "survey.csv": {
+      "rows": 16,
+      "sha256": "efe975b915a42f106a9ab763ccd4e1c0e3b8d560a224258c6d37ddf9c34fe3b9"
+    },
+    "members.csv": {
+      "rows": 4,
+      "sha256": "3041fc69696c9de271cfd9fe4b737670a535aa3e350f26eeed8b015397ff2a9c"
+    },
+    "invoices.csv": {
+      "rows": 5,
+      "sha256": "1613df7e7d8f695b9fb135b376d48d0469621e07bb7f2b1bd0f4009388d1c94b"
+    }
+  }
+}

@@ -421,8 +421,9 @@ def classify_outcome(run: dict[str, Any]) -> str:
     if any(item.get("operation") == "unsupported" for item in intent.get("contracts", [])):
         return "unsupported"
     report = run.get("planning_report") or {}
-    codes = {issue.get("code") for attempt in report.get("attempts", [])
-             for issue in attempt.get("issues", [])}
+    # v1 records the reason in the issue code; the v2 capability diagnosis records it in kind.
+    codes = {value for attempt in report.get("attempts", []) for issue in attempt.get("issues", [])
+             for value in (issue.get("code"), issue.get("kind"))}
     if codes & {"missing_tool", "unsupported_method"}:
         return "unsupported"
     if "join_cardinality" in codes:

@@ -1,0 +1,6 @@
+invoice_id,buyer_code,amount
+V01,A101,1200
+V02,A102,800
+V03,A103,500
+V04,A104,300
+V05,A101,700

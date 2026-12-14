@@ -211,3 +211,12 @@ def test_generated_evaluation_specs_match_checked_in_fixture(tmp_path):
     expected_goldens = json.loads((generated / "golden_cases.json").read_text())
     actual_goldens = json.loads(Path("evals/fixtures/synthetic-v1/golden_cases.json").read_text())
     assert actual_goldens == expected_goldens
+
+
+def test_v2_capability_diagnosis_missing_tool_is_classified_as_unsupported():
+    # The v2 pipeline records the verdict in `kind`; the code names the diagnosis step.
+    failed = {"status": "failed", "planning_report": {"attempts": [{"issues": [
+        {"kind": "missing_tool", "code": "capability_diagnosis", "stage": "workflow"}]}]}}
+    assert classify_outcome(failed) == "unsupported"
+    failed["planning_report"]["attempts"][0]["issues"][0]["kind"] = "invalid_plan"
+    assert classify_outcome(failed) == "error"

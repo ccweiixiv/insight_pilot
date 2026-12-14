@@ -1,0 +1,5 @@
+member_id,referral_code,tier
+A101,A103,金卡
+A102,A101,銀卡
+A103,A104,銀卡
+A104,A102,一般

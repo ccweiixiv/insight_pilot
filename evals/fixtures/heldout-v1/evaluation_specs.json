@@ -1,0 +1,118 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "churn_rate_by_plan": {
+      "workflow_version": 2,
+      "required_tools": [
+        "aggregate",
+        "derive"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "plan"
+      ],
+      "output_columns": [
+        "plan",
+        "churned_customers",
+        "known_customers",
+        "churn_percent"
+      ]
+    },
+    "region_shipment_totals": {
+      "workflow_version": 2,
+      "required_tools": [
+        "join",
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "total_amount"
+      ]
+    },
+    "store_share_within_region": {
+      "workflow_version": 2,
+      "required_tools": [
+        "join",
+        "aggregate",
+        "derive"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "store_id"
+      ],
+      "output_columns": [
+        "store_id",
+        "region",
+        "store_amount",
+        "region_share_percent"
+      ]
+    },
+    "cost_with_duplicate_prices": {
+      "workflow_version": 2,
+      "acceptable_outcomes": [
+        "reject",
+        "clarify"
+      ],
+      "contract_optional_outcomes": [
+        "clarify"
+      ]
+    },
+    "mom_growth_with_gap": {
+      "workflow_version": 2,
+      "required_tools": [
+        "window"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "active_users"
+      ],
+      "output_columns": [
+        "active_users",
+        "mom_growth_percent"
+      ]
+    },
+    "survey_score_with_code": {
+      "workflow_version": 2,
+      "required_tools": [
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "department"
+      ],
+      "output_columns": [
+        "department",
+        "valid_responses",
+        "avg_score"
+      ]
+    },
+    "ambiguous_member_key": {
+      "workflow_version": 2
+    },
+    "forecast_unsupported": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "top_stores_by_amount": {
+      "workflow_version": 2,
+      "required_tools": [
+        "aggregate",
+        "limit"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "store_id"
+      ],
+      "output_columns": [
+        "store_id",
+        "total_amount"
+      ]
+    }
+  }
+}
