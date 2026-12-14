@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field, model_validator
 
 from backend.contracts import ContractError, request_context
+from backend.join_keys import ambiguous_join_keys
 from backend.models import (
     AnalysisPlan,
     DagIntent,
@@ -205,6 +206,18 @@ def prepare(state, structured_call, review_workflow, history):
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
                 trace.update(workflow=workflow.model_dump(), schemas=schemas)
+            questions = ambiguous_join_keys(workflow, frames, profiles, request)
+            if questions:
+                attempts.append(PlanningAttempt(number=number, workflow=workflow.model_dump(),
+                                                diagnostics={"ambiguous_join_keys": questions}).model_dump())
+                persist()
+                event("routing", "needs_clarification", {"questions": questions, "reason": "ambiguous_join_key"})
+                return {"intent": intent.model_dump(),
+                        "clarification": "\n".join(item["question"] for item in questions),
+                        "clarification_options": questions[0]["options"] if len(questions) == 1 else [],
+                        "clarification_questions": questions,
+                        "attempts": attempts, "intent_attempts": intent_attempts,
+                        "contract_attempts": [], "request_context": request}
             _load(state)
             review = review_workflow(
                 {**state, "intent": intent.model_dump()}, workflow,
