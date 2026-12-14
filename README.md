@@ -6,18 +6,9 @@ English | [繁體中文](README.zh-TW.md)
 
 **Let the LLM plan the analysis, but never let it write the code.** You ask a question about your data in plain language. The agent can only answer by composing a DAG from 17 typed analysis tools. The program checks that DAG's structure, types, data lineage and resource limits. You approve the plan, and only then does pandas run it step by step to produce interactive charts and a report.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/demo-plan.png" alt="Analysis plan listing the questions to answer and how results will be shown, waiting for the user to confirm before anything runs"></td>
-    <td width="50%"><img src="docs/images/demo-result.png" alt="Result: grouped bar chart of monthly revenue by region, with CSV and HTML report downloads"></td>
-  </tr>
-  <tr>
-    <td>① A plan comes first. Nothing runs until you confirm or edit it.</td>
-    <td>② After execution: an interactive chart, plus CSV and HTML report downloads.</td>
-  </tr>
-</table>
+<img src="docs/images/demo.gif" alt="Recording of the real agent: asked to compare revenue by region across two tables, it first asks which order statuses count as revenue, then shows a plan with the join and tool steps, and after approval runs it and draws a bar chart">
 
-<sub>Screenshots are from demo mode, which needs no API key (sample data: 12 months of revenue for three regions). The UI is in Traditional Chinese. Demo mode builds simple plans from column types and keywords; the real agent mode composes validated DAGs and handles multi-table analysis.</sub>
+<sub>A real run, not demo mode (gpt-5.6-luna through the Codex SDK; the UI is in Traditional Chinese). Asked to chart revenue by region from orders and customers, the agent first asks which order statuses count as revenue, then plans a filter → join → aggregate DAG. Nothing runs until the plan is approved; the unmatched order is reported, not dropped silently. Model wait time is sped up and labelled. Re-record with `node scripts/record_demo.mjs`.</sub>
 
 ## Why
 
@@ -99,6 +90,19 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. `DEMO_MODE=true` is the default, so uploads, plan confirmation, charts and exports work without a key.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/demo-plan.png" alt="Analysis plan listing the questions to answer and how results will be shown, waiting for the user to confirm before anything runs"></td>
+    <td width="50%"><img src="docs/images/demo-result.png" alt="Result: grouped bar chart of monthly revenue by region, with CSV and HTML report downloads"></td>
+  </tr>
+  <tr>
+    <td>① A plan comes first. Nothing runs until you confirm or edit it.</td>
+    <td>② After execution: an interactive chart, plus CSV and HTML report downloads.</td>
+  </tr>
+</table>
+
+<sub>Demo mode, which needs no API key, builds simple plans from column types and keywords: useful for trying the interface, not the agent.</sub>
 
 To use the real agent, set `DEMO_MODE=false` in `.env`, pick a model backend, and **restart the backend** (values in `.env` override environment variables of the same name):
 

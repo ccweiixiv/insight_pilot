@@ -8,18 +8,9 @@
 
 > *An agent-assisted data analysis workbench. The LLM plans a typed, statically validated DAG of analysis tools instead of generating code; a human approves the plan before pandas executes it, and every number in the result is traceable to a step.*
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/demo-plan.png" alt="分析計畫：列出要回答的問題與呈現方式，等待使用者確認後才執行"></td>
-    <td width="50%"><img src="docs/images/demo-result.png" alt="分析結果：各地區每月營收的分組長條圖，可下載 CSV 與 HTML 報告"></td>
-  </tr>
-  <tr>
-    <td>① 先產生分析計畫，使用者確認或修改後才執行</td>
-    <td>② 執行後產生互動圖表，可下載 CSV 與 HTML 報告</td>
-  </tr>
-</table>
+<img src="docs/images/demo.gif" alt="真實 Agent 錄影：以兩份資料比較各地區營收時，先追問哪些訂單狀態計入營收，再顯示含合併與工具步驟的計畫，確認後執行並畫出長條圖">
 
-<sub>以上為不需 API 金鑰的示範模式畫面（範例資料：三個地區 12 個月的營收）。示範模式只依欄位型別與關鍵字建立簡單計畫；真實 Agent 模式會產生可組合的 DAG、程式驗證與多表分析。</sub>
+<sub>真實 Agent 執行錄影，不是示範模式（Codex SDK 的 gpt-5.6-luna）。要求以訂單與客戶兩份資料比較各地區營收時，Agent 先追問哪些訂單狀態算營收，再規劃 filter → join → aggregate 的 DAG；確認前不執行，未匹配的訂單會列入限制而不是被默默丟掉。等待模型的時間已加速並標示。以 `node scripts/record_demo.mjs` 重新錄製。</sub>
 
 ## 為什麼做這個
 
@@ -101,6 +92,19 @@ npm run dev
 ```
 
 打開 `http://127.0.0.1:5173`。預設 `DEMO_MODE=true`，不用金鑰即可驗證上傳、計畫確認、繪圖與匯出。示範模式通常依欄位型別產生簡單計畫；明確的相關矩陣需求可直接使用固定分析流程，不會進行完整的模型推理。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/demo-plan.png" alt="分析計畫：列出要回答的問題與呈現方式，等待使用者確認後才執行"></td>
+    <td width="50%"><img src="docs/images/demo-result.png" alt="分析結果：各地區每月營收的分組長條圖，可下載 CSV 與 HTML 報告"></td>
+  </tr>
+  <tr>
+    <td>① 先產生分析計畫，使用者確認或修改後才執行</td>
+    <td>② 執行後產生互動圖表，可下載 CSV 與 HTML 報告</td>
+  </tr>
+</table>
+
+<sub>以上為不需 API 金鑰的示範模式畫面。示範模式只依欄位型別與關鍵字建立簡單計畫，適合試用介面，不代表 Agent 的規劃能力。</sub>
 
 後端啟動時會自動讀取專案根目錄的 `.env`，其中設定優先於啟動程序繼承的同名環境變數。要啟用真實 Agent，把 `DEMO_MODE` 改為 `false`，再選擇以下模型後端，然後**重新啟動後端**：
 
