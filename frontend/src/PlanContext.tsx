@@ -56,8 +56,8 @@ export default function PlanContext({ plan }: { plan: Plan }) {
       </div>)}
       <details><summary>查看工具組合（{plan.workflow.steps.length} 步）</summary>
         {plan.workflow.steps.map(step => <div key={step.id}>
-          <p><strong>{step.id}</strong> · {step.tool} ← {step.inputs.join('、')}：{step.purpose}</p>
-          <pre style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{JSON.stringify(step.parameters, null, 2)}</pre>
+          <p><strong>{step.id}</strong> · {step.tool} ← {displaySourceText(step.inputs.join('、'), plan.sources)}：{step.purpose}</p>
+          <pre style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{displaySourceText(JSON.stringify(step.parameters, null, 2), plan.sources)}</pre>
         </div>)}
       </details>
     </div>}

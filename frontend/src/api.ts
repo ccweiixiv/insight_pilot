@@ -45,5 +45,10 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 export const json = (value: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
 
 export function displaySourceText(text: string, sources: Dataset[] = []): string {
-  return sources.reduce((value, source) => source.source ? value.split(`${source.source}::`).join(`${source.name}${source.sheet ? `（${source.sheet}）` : ''} · `) : value, text)
+  // Qualified columns (`handle::column`) first, then bare handles such as a requirement's source list.
+  return sources.reduce((value, source) => {
+    if (!source.source) return value
+    const name = `${source.name}${source.sheet ? `（${source.sheet}）` : ''}`
+    return value.split(`${source.source}::`).join(`${name} · `).split(source.source).join(name)
+  }, text)
 }

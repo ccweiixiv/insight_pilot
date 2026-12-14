@@ -1377,6 +1377,12 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             raise ValueError("圖表結果超過 5,000 列；請先彙總或明確要求抽樣")
         if output.y and not pd.api.types.is_numeric_dtype(data[output.y]):
             raise ValueError("圖表 Y 欄位必須是數值")
+        # Keep stable references in the plan/table; human-readable source names in the chart.
+        def display_label(label):
+            for source, name in (source_labels or {}).items():
+                label = label.replace(f"{source}::", f"{name} · ")
+            return label
+
         if output.chart_type == "box" and {"q1", "median", "q3", "n"}.issubset(data.columns):
             fig = distribution_figure(data, output)
         elif output.chart_type == "pivot":
@@ -1386,7 +1392,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             fig = px.pie(data, names=output.x, values=output.y, title=output.title)
         elif output.chart_type == "table":
             fig = go.Figure(data=[go.Table(
-                header={"values": [str(column) for column in data.columns]},
+                header={"values": [display_label(str(column)) for column in data.columns]},
                 cells={"values": [data[column].tolist() for column in data.columns]},
             )])
             fig.update_layout(title=output.title)
@@ -1400,12 +1406,6 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
             fig = renderer(data, **kwargs)
             if output.independent_axes:
                 fig.update_yaxes(matches=None)
-        # Keep stable references in the plan/table; human-readable source names in the chart.
-        def display_label(label):
-            for source, name in (source_labels or {}).items():
-                label = label.replace(f"{source}::", f"{name} · ")
-            return label
-
         for axis in ("xaxis", "yaxis"):
             title = getattr(fig.layout, axis).title.text
             if title:

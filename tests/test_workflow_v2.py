@@ -630,3 +630,30 @@ def test_v2_full_join_preserves_null_keys_without_matching_them():
     assert set(null_rows["left_value"].dropna()) == {"left-null"}
     assert set(null_rows["right_value"].dropna()) == {"right-null"}
     assert "空關聯鍵不互相匹配" in notes[0]
+
+
+def test_multi_source_table_header_shows_file_names_not_source_handles():
+    orders, customers = "data_orders01", "data_customers01"
+    frames = {
+        orders: pd.DataFrame({f"{orders}::customer_id": ["C1", "C2"], f"{orders}::amount": [10.0, 20.0]}),
+        customers: pd.DataFrame({f"{customers}::id": ["C1", "C2"], f"{customers}::region": ["North", "South"]}),
+    }
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "combined", "tool": "join", "inputs": [orders, customers],
+             "parameters": {"left_on": [f"{orders}::customer_id"], "right_on": [f"{customers}::id"],
+                            "how": "left", "cardinality": "many_to_one"}, "purpose": "join"},
+            {"id": "totals", "tool": "aggregate", "inputs": ["combined"],
+             "parameters": {"by": [f"{customers}::region"],
+                            "metrics": [{"column": f"{orders}::amount", "operation": "sum", "output": "revenue"}]},
+             "purpose": "sum"}],
+        "outputs": [{"source": "totals", "requirement_ids": ["r"], "title": "Revenue", "chart_type": "table",
+                     "x": f"{customers}::region"}],
+        "explanation": "join then sum",
+    })
+    charts, _, _ = execute_workflow(frames, workflow, source_labels={orders: "orders.csv", customers: "customers.csv"})
+    header = charts[0].figure["data"][0]["header"]["values"]
+    assert header == ["customers.csv · region", "revenue"]
+    # The exported table keeps the stable qualified name.
+    assert f"{customers}::region" in charts[0].table[0]

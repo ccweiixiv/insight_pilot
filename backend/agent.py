@@ -952,6 +952,7 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
     else:
         evidence = [{"chart": c.title, "summary": c.summary, "table_sample": c.table[:8]} for c in charts]
         prompt = ("請以繁體中文回答原問題。僅根據提供的工具計算結果陳述數字；"
+                  "介面以純文字顯示回答，請用短段落與「-」條列，不使用 Markdown 表格、標題或粗體語法；"
                   "指出最重要的趨勢與限制；不要將相關性說成因果，不要補造數據。"
                   "若為代表性探索，只描述已執行的候選問題並說明尚未涵蓋的範圍，不得聲稱已分析全部候選。"
                   f"\n問題：{state['prompt']}\n分析計畫：{plan.model_dump_json(exclude={'table_schemas', 'attempts'})}"
