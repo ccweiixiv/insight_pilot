@@ -67,7 +67,7 @@ uv run python -m scripts.run_evals \
   --repeat 3 --output eval-results/model-a
 ```
 
-Codex backend 可另傳 `--effort`。`--env-file` 可指定其他設定檔，`--jev` 才會啟用Jev。
+Codex backend 可另傳 `--effort`。`--env-file` 可指定其他設定檔。
 輸出包含 `report.md`、機器可讀的 `results.json`，以及每題的plan、精簡結果表、完整trace與評分artifact。
 runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪除；報告不保存API key。
 

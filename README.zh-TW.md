@@ -113,7 +113,7 @@ npm run dev
 
 背景規劃與執行共用固定大小的 worker pool；`AGENT_MAX_WORKERS` 預設為 2，`AGENT_RUN_TIMEOUT_SECONDS` 預設為 300 秒並套用於每次規劃或確認後執行。超時會停止後續模型與工具步驟並將 run 標成失敗。服務啟動時，先前停在 `planning` 或 `running` 的中斷工作會標成可重試的失敗；等待使用者確認的計畫不受影響。`GET /api/metrics` 另回報各階段的排隊與工作耗時。
 
-兩種後端不會自動互相備援。前端會定期重新查詢模式；`GET /api/health` 會回傳目前的 `llm_backend`、`llm_model`、`llm_effort`、`llm_configured`、`agent_max_workers`、`agent_run_timeout_seconds` 與不含認證資訊的 `llm_error`。若設定 `JEV_ENABLED=true` 和 `TYPESAFE_API_KEY`，會嘗試用 TypeSafe Jev 在候選圖型間做選擇；它不可用時自動使用 LLM 規劃的圖型。
+兩種後端不會自動互相備援。前端會定期重新查詢模式；`GET /api/health` 會回傳目前的 `llm_backend`、`llm_model`、`llm_effort`、`llm_configured`、`agent_max_workers`、`agent_run_timeout_seconds` 與不含認證資訊的 `llm_error`。
 
 Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Codex 認證目錄，例如將主機的 `~/.codex` 掛載至容器執行使用者的 `~/.codex`。不要把認證檔複製進映像；API 模式則繼續以環境變數提供金鑰。
 
@@ -155,10 +155,10 @@ Docker 使用 Codex SDK 時，容器必須以唯讀方式取得已登入的 Code
 - 提出「比較欄位間的正負相關性」或「Correlation Matrix」時，會規劃單張熱圖；預設使用所有非識別碼的數值欄位，不因類別角色或取值種類少而排除；亦可指定欄位與資料列篩選。計畫與結果會列出未納入欄位的原因，納入數值類別時會說明編碼的解讀限制。工具兩兩計算 Pearson 相關係數，缺值採成對有效資料，匯出 CSV 為相關矩陣。已辨識為篩選需求卻無法轉換時會報錯；示範模式只解析性別和明確的 `欄位=值` 條件。
 - 兩個分組欄位可產生分組或堆疊長條、多序列折線及交叉表熱圖；交叉表 CSV 匯出為矩陣。
 - 分布分析支援數值直方圖、按另一欄位分組的箱形圖，以及類別筆數／占比的長條或圓餅圖。數值欄位自身的分布不重複以同一欄位分組；類別分布排除的缺值筆數會列於資料限制。
-- 完整資料存於本機 `.data`，模型只接收欄位摘要和工具計算出的必要結果。若使用雲端 LLM／Jev，這些摘要會送至所設定的服務。
+- 完整資料存於本機 `.data`，模型只接收欄位摘要和工具計算出的必要結果。若使用雲端 LLM，這些摘要會送至所設定的服務。
 - 圖表工具支援折線、長條、散點、直方、箱形、熱圖與圓餅圖。CSV 匯出為圖表資料；PNG 可透過圖表右上角相機按鈕下載；報告可下載 HTML。
 - 原型以單機、單人使用為目標，未提供帳號與遠端資料庫連線。
-- `GET /api/metrics` 提供各階段平均耗時、模型 token 與回退次數；`scripts/benchmark_routing.py` 可在同一資料集上比較啟用／停用 Jev 的計畫延遲與圖型結果。
+- `GET /api/metrics` 提供各階段平均耗時、模型 token 與回退次數。
 
 ## 測試
 

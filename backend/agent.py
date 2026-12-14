@@ -17,8 +17,6 @@ from backend.config import (
     CODEX_REASONING_EFFORT,
     DATA_DIR,
     DEMO_MODE,
-    JEV_CONFIDENCE,
-    JEV_ENABLED,
     LLM_BACKEND,
     OPENAI_MODEL,
 )
@@ -34,7 +32,6 @@ from backend.models import (
     AnalysisPlan,
     AnalysisRequirement,
     AnalysisResult,
-    ChartSpec,
     DatasetProfile,
     FilterSpec,
     PlanningAttempt,
@@ -384,58 +381,6 @@ def _correlation_plan(prompt: str, profile: DatasetProfile) -> AnalysisPlan:
                         charts=[chart_for_requirement(requirement, "heatmap")])
 
 
-def _candidate_chart_types(profile: DatasetProfile, spec: ChartSpec) -> list[str]:
-    types = {c.name: c.dtype for c in profile.columns}
-    if spec.aggregation != "none":
-        return ["line", "bar", "pie"] if types.get(spec.x) == "date" else ["bar", "line", "pie"]
-    if spec.y and types.get(spec.y) == "number":
-        return ["scatter", "box", "line", "bar"]
-    if types.get(spec.x) == "number":
-        return ["histogram", "box", "bar"]
-    return ["bar", "pie"]
-
-
-def _jev_select(plan: AnalysisPlan, profile: DatasetProfile) -> AnalysisPlan:
-    if not JEV_ENABLED or not os.getenv("TYPESAFE_API_KEY"):
-        return plan
-    try:
-        from typesafe_sdk import Choice, TypeSafeClient
-
-        with TypeSafeClient() as client:
-            for spec in plan.charts:
-                requirement = next((req for req in plan.intent.requirements if req.id == spec.requirement_id), None) if plan.intent else None
-                if requirement and (requirement.requested_presentation
-                                    or requirement.kind in ("distribution", "indicator_distribution")):
-                    continue
-                if spec.series or spec.chart_type in ("heatmap", "pivot"):
-                    continue
-                # An explicit chart request takes precedence over routing.
-                if any(word in plan.goal.lower() for word in ("折線", "長條", "散點", "圓餅", "histogram", "line chart", "bar chart")):
-                    continue
-                candidates = _candidate_chart_types(profile, spec)
-                if len(candidates) < 2:
-                    continue
-                with timer("jev_chart_choice") as usage:
-                    response = client.system_one(
-                        state={"goal": plan.goal, "x": spec.x, "y": spec.y,
-                               "aggregation": spec.aggregation, "rationale": spec.rationale},
-                        questions={"chart": Choice(instructions="Choose the chart that best communicates this analysis",
-                                                   criteria={name: name for name in candidates})},
-                    )
-                    if response.usage:
-                        usage.update(input_tokens=response.usage.input_tokens,
-                                     output_tokens=response.usage.output_tokens)
-                    answer = response.choices["chart"]
-                    if answer.confidence < JEV_CONFIDENCE:
-                        usage["fallback"] = True
-                if answer.confidence >= JEV_CONFIDENCE and answer.choice in candidates:
-                    spec.chart_type = answer.choice
-    except Exception as exc:
-        # Optional routing must not prevent the analysis.
-        logger.warning("Jev chart routing failed; using planned chart: %s", exc)
-    return plan
-
-
 def _history(session_id: str) -> list[dict[str, Any]]:
     runs = get_session(session_id)["runs"][-4:]
     return [{"question": r["prompt"], "answer": (r["result"] or {}).get("answer", "")[:600],
@@ -669,9 +614,6 @@ def _tool_proposal(state: AnalysisState, intent: AnalysisIntent, profile: Datase
                                  "previous_attempts": state.get("attempts", []),
                                  "previous_proposals": state.get("fingerprints", [])}, "llm_tool_selection")
     proposal = compile_tool_selection(intent, selection, profile)
-    if proposal.charts and not state.get("attempts"):
-        routed = _jev_select(AnalysisPlan(goal=intent.goal, steps=[], charts=proposal.charts, intent=intent), profile)
-        proposal.charts = routed.charts
     return proposal
 
 

@@ -80,7 +80,6 @@ def dataset(monkeypatch):
     monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
     monkeypatch.setattr(agent, "_history", lambda _id: [])
     monkeypatch.setattr(agent, "DEMO_MODE", False)
-    monkeypatch.setattr(agent, "JEV_ENABLED", False)
 
     def forbid_execution(*_args, **_kwargs):
         pytest.fail("analysis must not execute before confirmation")
@@ -428,7 +427,6 @@ def legacy_test_confirmation_resumes_validated_fallback_and_executes_once(monkey
     monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
     monkeypatch.setattr(agent, "_history", lambda _id: [])
     monkeypatch.setattr(agent, "DEMO_MODE", False)
-    monkeypatch.setattr(agent, "JEV_ENABLED", False)
     monkeypatch.setattr(agent, "_model", lambda: model)
     executions = []
 

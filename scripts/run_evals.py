@@ -616,7 +616,6 @@ def _write_runtime_env(path: Path, args, data_dir: Path) -> None:
     source = args.env_file or (ROOT / ".env")
     values = dict(dotenv_values(source)) if source.exists() else {}
     values.update({"DATA_DIR": str(data_dir), "DEMO_MODE": "false",
-                   "JEV_ENABLED": "true" if args.jev else "false",
                    "COLUMN_AI_SUGGESTIONS_ENABLED": "false"})
     if args.backend:
         values["LLM_BACKEND"] = args.backend
@@ -694,7 +693,6 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--model", help="覆寫所選 backend 的模型")
     result.add_argument("--effort", help="Codex reasoning effort")
     result.add_argument("--env-file", type=Path, help="模型設定來源，預設專案 .env")
-    result.add_argument("--jev", action="store_true", help="啟用 Jev 呈現路由")
     result.add_argument("--list", action="store_true", help="列出案例，不呼叫模型")
     return result
 

@@ -27,7 +27,6 @@ def recorded_case(monkeypatch):
                             dimensions=[name], aggregation="count", transform="share")
         for name in frame])
     monkeypatch.setattr(agent, "DEMO_MODE", False)
-    monkeypatch.setattr(agent, "JEV_ENABLED", False)
     monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
     monkeypatch.setattr(agent, "_history", lambda _id: [])
     return frame, profile, intent

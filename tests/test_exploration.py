@@ -32,7 +32,6 @@ def exploration(monkeypatch):
     monkeypatch.setattr(agent, "get_dataset", lambda _id: (frame, profile))
     monkeypatch.setattr(agent, "_history", lambda _id: [])
     monkeypatch.setattr(agent, "DEMO_MODE", False)
-    monkeypatch.setattr(agent, "JEV_ENABLED", False)
     requirements = []
     for index, column in enumerate(frame):
         numeric = column in ("Age", "Fare")
