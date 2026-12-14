@@ -76,8 +76,9 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 | --- | --- | --- |
 | [synthetic-v2](evals/fixtures/synthetic-v2/README.md) | 8 edge cases: union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys | 4 runs during development: 7 → 5 → 6 → 8 of 8 |
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | The 8 v2 cases plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 7 full runs during development: 11 → 14 → 15 → 14 → 15 → 15 → 16 of 16 |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 new cases written after development and frozen before the first run. Questions state business definitions but never name tools. | **One run, not tuned: 8 of 9** |
 
-These numbers come from **tuning while developing**: the same cases were run repeatedly, mostly on uncommitted work, so they show the direction of improvement, not accuracy on unseen questions. There is no held-out set yet and no variance data from repeated runs. Method and case design: [evals/README.md](evals/README.md). Tracked run snapshots and how to read them: [eval-results/README.md](eval-results/README.md) (both in Chinese).
+These numbers come from **tuning while developing**: the same cases were run repeatedly, mostly on uncommitted work, so they show the direction of improvement, not accuracy on unseen questions. heldout-v1 is the honest number. Its one failure is a real one: asked to compare member tiers when two columns could each be the join key, the agent assumed one instead of asking. It listed the assumption on the plan screen, but not in the final answer. There is no variance data from repeated runs yet. Method and case design: [evals/README.md](evals/README.md). Tracked run snapshots and how to read them: [eval-results/README.md](eval-results/README.md) (both in Chinese).
 
 ## Getting started
 
