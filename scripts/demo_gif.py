@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 FPS = 12
 WAIT_SECONDS = 2.0  # how long each model wait lasts in the GIF
+PALETTE_SAMPLES = 12  # frames the shared palette is built from
 FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 
 
@@ -76,12 +77,27 @@ def main(frames_dir: Path, output: Path):
         else:
             picks.append([index, tag, 1])
 
-    images, durations = [], []
-    for index, tag, ticks in picks:
+    def render(index, tag):
         frame = Image.open(frames_dir / frames[index]["file"]).convert("RGB")
         if tag:
             label(frame, tag)
-        images.append(frame.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE))
+        return frame
+
+    # One palette for every frame: with a palette per frame, unchanged pixels get new
+    # indices, so the GIF can't store just the part of the screen that changed.
+    sample = picks[:: max(1, len(picks) // PALETTE_SAMPLES)]
+    sample += [next(p for p in picks if p[1])] if any(p[1] for p in picks) else []
+    strip = None
+    for row, (index, tag, _) in enumerate(sample):
+        frame = render(index, tag)
+        if strip is None:
+            strip = Image.new("RGB", (frame.width, frame.height * len(sample)))
+        strip.paste(frame, (0, row * frame.height))
+    palette = strip.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+    images, durations = [], []
+    for index, tag, ticks in picks:
+        images.append(render(index, tag).quantize(palette=palette, dither=Image.Dither.NONE))
         durations.append(round(ticks * step * 1000))
     durations[-1] += 2500  # rest on the result before looping
     images[0].save(output, save_all=True, append_images=images[1:], duration=durations,
