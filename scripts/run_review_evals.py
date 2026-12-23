@@ -144,11 +144,6 @@ class Workspace:
                      "result": {"charts": tables, "limitations": limitations}}, self.tolerance[case["suite"]])
         if score < 1:
             return "broken", failures[0]
-        # The answer grader strips source prefixes, so a requested name is checked literally here.
-        if "輸出欄名用" in golden["question"]:
-            wanted = set(golden["evaluation"]["output_columns"])
-            if not any(wanted <= set(row) for table in tables for row in table["table"][:1]):
-                return "broken", f"沒有任何輸出表使用指定欄名：{'、'.join(sorted(wanted))}"
         return "sound", "執行結果與標準答案一致"
 
 

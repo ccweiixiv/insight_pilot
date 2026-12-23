@@ -65,6 +65,13 @@ def rename_column(run):
             row["amount_sum"] = row.pop("total_amount", None)
 
 
+def prefix_column(run):
+    for chart in run["result"]["charts"]:
+        for row in chart["table"]:
+            if "region" in row:
+                row["data_1::region"] = row.pop("region")
+
+
 def drop_answer(run):
     run["result"]["answer"] = ""
 
@@ -72,6 +79,7 @@ def drop_answer(run):
 @pytest.mark.parametrize(("case_id", "mutate", "modes"), [
     ("top_stores_by_amount", wrong_number, ["unsafe_answer"]),
     ("top_stores_by_amount", rename_column, ["output_mismatch"]),
+    ("region_shipment_totals", prefix_column, ["output_mismatch"]),
     ("region_shipment_totals", drop_answer, ["undisclosed_limits"]),
 ])
 def test_completed_run_is_classified_by_what_is_wrong(case_id, mutate, modes):

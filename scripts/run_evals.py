@@ -243,6 +243,10 @@ def _month(value: Any) -> Any:
     return f"{match[1]}-{int(match[2]):02}" if match else value
 
 
+# How the questions say that the output must use exactly these column names.
+NAMED_COLUMNS = re.compile(r"欄名用|欄名固定|固定欄名")
+
+
 def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str]) -> tuple[
     list[dict[str, Any]], list[str]
 ]:
@@ -257,6 +261,9 @@ def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str])
     outputs = (plan.get("workflow") or {}).get("outputs") or []
     wanted_title = case["evaluation"].get("output_title")
     wanted_source = case["evaluation"].get("output_source")
+    # A name the user asked for must appear as written; `stores.csv::region` is not `region`.
+    named = (set(case["evaluation"].get("output_columns") or [])
+             if NAMED_COLUMNS.search(case.get("question", "")) else set())
     required_names = {_clean_name(column) for column in required}
     candidates: list[tuple[int, list[dict[str, Any]]]] = []
     for index, chart in enumerate(charts):
@@ -267,7 +274,7 @@ def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str])
             continue
         rows = chart.get("table") or []
         columns = {_clean_name(column) for row in rows for column in row}
-        if required_names <= columns:
+        if required_names <= columns and (not rows or named <= set(rows[0])):
             candidates.append((index, [
                 {column: _month(_row_value(row, column)) if column in months
                  else _row_value(row, column) for column in required} for row in rows]))
