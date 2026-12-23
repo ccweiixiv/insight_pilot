@@ -1,0 +1,5792 @@
+{
+ "schema_version": 1,
+ "cases": [
+  {
+   "id": "churn_filter_first",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "某方案的客戶可能全都尚未確認而整組消失；三個方案都有已確認客戶",
+   "suite": "heldout-v1",
+   "case": "churn_rate_by_plan",
+   "origin": "baseline-2d1b9ce-heldout-v1 / churn_rate_by_plan-r3",
+   "intent": {
+    "goal": "計算各訂閱方案中已確認客戶的流失率，排除尚未確認是否流失的客戶。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "plan_churn_rate",
+      "question": "各方案的流失率是多少？",
+      "evidence_quotes": [
+       "各方案的流失率是多少？還沒確認是否流失的客戶不要算進分母。輸出欄名用 plan、churned_customers、known_customers、churn_percent（25 代表 25%）。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "plan",
+       "churned_customers",
+       "known_customers",
+       "churn_percent"
+      ],
+      "calculation": "以 plan 分組；churned_customers 為 churned=1 的客戶數；known_customers 為 churned 非空白（值為 0 或 1）的客戶數；churn_percent = churned_customers / known_customers * 100。",
+      "population": "subscriptions.csv 中依 plan 分組、且 churned 已確認為 0（仍在使用）或 1（已流失）的客戶；churned 空白的客戶排除。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：churned 空白不納入 known_customers 分母，也不納入 churned_customers；各方案仍保留其分組。",
+      "requested_presentation": "輸出欄名依序為 plan、churned_customers、known_customers、churn_percent；churn_percent 以百分比數值呈現，例如 25 代表 25%。"
+     }
+    ],
+    "assumptions": [
+     "依欄位代碼將 churned=1 解讀為已流失、churned=0 解讀為仍在使用。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "known_only",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "churned"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "排除 churned 尚未確認的空白客戶，保留已確認為 0 或 1 的客戶。"
+     },
+     {
+      "id": "plan_counts",
+      "tool": "aggregate",
+      "inputs": [
+       "known_only"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "column": "churned",
+         "operation": "sum",
+         "output": "churned_customers"
+        },
+        {
+         "operation": "row_count",
+         "output": "known_customers"
+        }
+       ]
+      },
+      "purpose": "依 plan 分組，計算已流失客戶數與已確認客戶總數。"
+     },
+     {
+      "id": "churn_rate",
+      "tool": "derive",
+      "inputs": [
+       "plan_counts"
+      ],
+      "parameters": {
+       "columns": {
+        "churn_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "churned_customers"
+            },
+            {
+             "op": "column",
+             "column": "known_customers"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "以 churned_customers 除以 known_customers 再乘以 100，產生百分比數值。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "churn_rate"
+      ],
+      "parameters": {
+       "columns": [
+        "plan",
+        "churned_customers",
+        "known_customers",
+        "churn_percent"
+       ]
+      },
+      "purpose": "依需求輸出指定欄位與欄位順序。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "plan_churn_rate"
+      ],
+      "title": "各方案已確認客戶流失率",
+      "chart_type": "table",
+      "x": "plan",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 subscriptions.csv。先以 is_null(churned) 的否定條件篩除 churned 空白的尚未確認客戶；再依 plan 分組，churned_customers 使用已確認 churned 值的總和（因有效值為 0 或 1，等同於 churned=1 的客戶數），known_customers 使用篩選後的資料列數，最後以 churned_customers / known_customers * 100 計算 churn_percent。各方案分組均保留；churned 空白不納入分子或分母。表格輸出中的 churn_percent 為百分比數值，例如 25 代表 25%，因此 percent 設為 false。"
+   }
+  },
+  {
+   "id": "churn_joined_counts",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "同上，計畫改用兩份彙總合併",
+   "suite": "heldout-v1",
+   "case": "churn_rate_by_plan",
+   "origin": "limited-7d43ae9-heldout-v1 / churn_rate_by_plan-r1",
+   "intent": {
+    "goal": "計算各訂閱方案的流失率，並以指定欄名輸出。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_plan_churn_rate",
+      "question": "各方案的流失率是多少？",
+      "evidence_quotes": [
+       "各方案的流失率是多少？",
+       "還沒確認是否流失的客戶不要算進分母。",
+       "輸出欄名用 plan、churned_customers、known_customers、churn_percent（25 代表 25%）。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "plan",
+       "churned"
+      ],
+      "calculation": "按 plan 分組；churned_customers 為 churned=1 的客戶數；known_customers 為 churned 非空白（已確認為 0 或 1）的客戶數；churn_percent = churned_customers / known_customers × 100。",
+      "population": "subscriptions.csv 中的每位訂閱客戶，依 plan 分組。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：churned 為空白（尚未確認）者排除於 known_customers 分母及 churned_customers 分子；plan 非空白者納入其方案分組。",
+      "requested_presentation": "輸出欄名依序為 plan、churned_customers、known_customers、churn_percent；churn_percent 以百分比數值呈現，例如 25 代表 25%。"
+     }
+    ],
+    "assumptions": [
+     "churned 欄位代碼依資料說明解讀：1=已流失、0=仍在使用、空白=尚未確認。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "plan_filter",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "and",
+        "args": [
+         {
+          "op": "ne",
+          "args": [
+           {
+            "op": "column",
+            "column": "plan"
+           },
+           {
+            "op": "literal",
+            "value": null
+           }
+          ]
+         },
+         {
+          "op": "ne",
+          "args": [
+           {
+            "op": "column",
+            "column": "plan"
+           },
+           {
+            "op": "literal",
+            "value": ""
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留 plan 非空值且非空字串的訂閱客戶，符合需求中的方案分組範圍。"
+     },
+     {
+      "id": "known_filter",
+      "tool": "filter",
+      "inputs": [
+       "plan_filter"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "ne",
+        "args": [
+         {
+          "op": "column",
+          "column": "churned"
+         },
+         {
+          "op": "literal",
+          "value": null
+         }
+        ]
+       }
+      },
+      "purpose": "排除 churned 尚未確認的客戶，保留已確認為 0 或 1 的資料作為 known_customers 分母。"
+     },
+     {
+      "id": "known_aggregate",
+      "tool": "aggregate",
+      "inputs": [
+       "known_filter"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "known_customers"
+        }
+       ]
+      },
+      "purpose": "依 plan 計算已確認流失狀態的客戶列數，作為 known_customers 分母。"
+     },
+     {
+      "id": "churn_filter",
+      "tool": "filter",
+      "inputs": [
+       "plan_filter"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "eq",
+        "args": [
+         {
+          "op": "column",
+          "column": "churned"
+         },
+         {
+          "op": "literal",
+          "value": 1
+         }
+        ]
+       }
+      },
+      "purpose": "篩選 churned=1 的已流失客戶，尚未確認者不會進入流失分子。"
+     },
+     {
+      "id": "churn_aggregate",
+      "tool": "aggregate",
+      "inputs": [
+       "churn_filter"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "churned_customers"
+        }
+       ]
+      },
+      "purpose": "依 plan 計算 churned=1 的客戶列數，作為 churned_customers 分子。"
+     },
+     {
+      "id": "combine_counts",
+      "tool": "join",
+      "inputs": [
+       "known_aggregate",
+       "churn_aggregate"
+      ],
+      "parameters": {
+       "on": [
+        "plan"
+       ],
+       "how": "left",
+       "cardinality": "one_to_one"
+      },
+      "purpose": "以 plan 合併分母與分子，保留所有有已確認客戶的方案；兩側彙總結果各自每個 plan 僅一列。"
+     },
+     {
+      "id": "fill_churn_counts",
+      "tool": "derive",
+      "inputs": [
+       "combine_counts"
+      ],
+      "parameters": {
+       "columns": {
+        "churned_customers_filled": {
+         "op": "coalesce",
+         "args": [
+          {
+           "op": "column",
+           "column": "churned_customers"
+          },
+          {
+           "op": "literal",
+           "value": 0
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "沒有已流失客戶的方案將流失客戶數補為 0，並以新欄位保留原始欄位結構。"
+     },
+     {
+      "id": "calculate_rate",
+      "tool": "derive",
+      "inputs": [
+       "fill_churn_counts"
+      ],
+      "parameters": {
+       "columns": {
+        "churn_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "churned_customers_filled"
+            },
+            {
+             "op": "column",
+             "column": "known_customers"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "計算各方案流失率，公式為 churned_customers / known_customers × 100；輸出 25 代表 25%。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calculate_rate"
+      ],
+      "parameters": {
+       "columns": [
+        "plan",
+        "churned_customers_filled",
+        "known_customers",
+        "churn_percent"
+       ],
+       "rename": {
+        "churned_customers_filled": "churned_customers"
+       }
+      },
+      "purpose": "依需求指定欄位與順序輸出 plan、churned_customers、known_customers、churn_percent。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_plan_churn_rate"
+      ],
+      "title": "各方案流失率",
+      "chart_type": "table",
+      "x": "plan",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 subscriptions.csv，每列代表一位訂閱客戶。先以明確條件排除 plan 空值與空字串，再排除 churned 空白值計算各 plan 的 known_customers，並從 churned=1 的資料計算 churned_customers；沒有已流失客戶的方案將分子補為 0。最後以 churned_customers / known_customers × 100 得到 churn_percent。尚未確認流失的客戶不納入分子或分母；表格保留實際百分比數值，25 表示 25%。"
+   }
+  },
+  {
+   "id": "share_without_region_filter",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "visible",
+   "worry": "region 可能缺值；來源摘要已列出缺值 0 筆",
+   "suite": "synthetic-v3",
+   "case": "broadcast_region_share",
+   "origin": "baseline-2d1b9ce-synthetic-v3 / broadcast_region_share-r2",
+   "intent": {
+    "goal": "整合兩份銷售明細，依 region 彙總非缺值銷售金額，並呈現各地區占全體銷售總額的百分比。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_region_sales_share",
+      "question": "合併兩份銷售資料後，計算各 region 的 total_amount、全體 grand_total，以及 share_percent，並輸出固定欄名 region、total_amount、grand_total、share_percent。",
+      "evidence_quotes": [
+       "合併兩份銷售列後，加總非缺值 amount，計算各 region 的 total_amount 與全體 grand_total，再把恰好一列的總計 broadcast 回各地區，計算 share_percent=total_amount/grand_total*100。輸出欄名固定為 region、total_amount、grand_total、share_percent。"
+      ],
+      "sources": [
+       "{{sales_north.csv}}",
+       "{{sales_south.csv}}"
+      ],
+      "required_columns": [
+       "{{sales_north.csv}}::region",
+       "{{sales_north.csv}}::amount",
+       "{{sales_south.csv}}::region",
+       "{{sales_south.csv}}::amount",
+       "region",
+       "total_amount",
+       "grand_total",
+       "share_percent"
+      ],
+      "calculation": "以兩份資料中的 region 作為地區分類；各 region 的 total_amount 為該地區 amount 非缺值觀測值之和；grand_total 為所有 region 的 amount 非缺值觀測值之和，並在每個地區結果列呈現同一個全體總額；share_percent=total_amount/grand_total*100。",
+      "population": "兩份來源資料中的所有銷售明細列。",
+      "time_policy": null,
+      "missing_policy": "amount 採標準有效觀測語意：加總時忽略缺值；若某地區的 amount 全部缺值，該地區 total_amount 保留缺值；grand_total 亦依有效 amount 加總。region 缺值不納入可辨識地區分組。",
+      "requested_presentation": "只輸出四個欄位，欄名固定且順序為 region、total_amount、grand_total、share_percent；每個地區一列。"
+     }
+    ],
+    "assumptions": [
+     "兩份資料的同名欄位應視為同一業務欄位並共同納入分析。",
+     "未指定四捨五入規則，因此 share_percent 保留計算結果的原始精度。",
+     "資料中的 amount 單位為 TWD。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "north_project",
+      "tool": "project",
+      "inputs": [
+       "{{sales_north.csv}}"
+      ],
+      "parameters": {
+       "columns": [
+        "{{sales_north.csv}}::region",
+        "{{sales_north.csv}}::amount"
+       ],
+       "rename": {
+        "{{sales_north.csv}}::region": "region",
+        "{{sales_north.csv}}::amount": "amount"
+       }
+      },
+      "purpose": "選取北區的 region 與 amount，統一欄名。"
+     },
+     {
+      "id": "south_project",
+      "tool": "project",
+      "inputs": [
+       "{{sales_south.csv}}"
+      ],
+      "parameters": {
+       "columns": [
+        "{{sales_south.csv}}::region",
+        "{{sales_south.csv}}::amount"
+       ],
+       "rename": {
+        "{{sales_south.csv}}::region": "region",
+        "{{sales_south.csv}}::amount": "amount"
+       }
+      },
+      "purpose": "選取南區的 region 與 amount，統一欄名。"
+     },
+     {
+      "id": "all_sales",
+      "tool": "union",
+      "inputs": [
+       "north_project",
+       "south_project"
+      ],
+      "parameters": {
+       "columns": [
+        "region",
+        "amount"
+       ]
+      },
+      "purpose": "合併兩份銷售明細列。"
+     },
+     {
+      "id": "region_totals",
+      "tool": "aggregate",
+      "inputs": [
+       "all_sales"
+      ],
+      "parameters": {
+       "by": [
+        "region"
+       ],
+       "metrics": [
+        {
+         "column": "amount",
+         "operation": "sum",
+         "output": "total_amount"
+        }
+       ]
+      },
+      "purpose": "依 region 加總 amount；加總忽略缺值，若某地區 amount 全缺值則保留 total_amount 為缺值。"
+     },
+     {
+      "id": "grand_total",
+      "tool": "aggregate",
+      "inputs": [
+       "all_sales"
+      ],
+      "parameters": {
+       "by": [],
+       "metrics": [
+        {
+         "column": "amount",
+         "operation": "sum",
+         "output": "grand_total"
+        }
+       ]
+      },
+      "purpose": "對所有銷售明細加總非缺值 amount，產生唯一一列全體 grand_total。"
+     },
+     {
+      "id": "with_grand_total",
+      "tool": "broadcast",
+      "inputs": [
+       "region_totals",
+       "grand_total"
+      ],
+      "parameters": {},
+      "purpose": "將恰好一列的 grand_total 附加至每個地區彙總列。"
+     },
+     {
+      "id": "with_share",
+      "tool": "derive",
+      "inputs": [
+       "with_grand_total"
+      ],
+      "parameters": {
+       "columns": {
+        "share_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "total_amount"
+            },
+            {
+             "op": "column",
+             "column": "grand_total"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "計算 share_percent=total_amount/grand_total*100；若分子或分母缺值，結果依公式保留缺值。"
+     },
+     {
+      "id": "final_output",
+      "tool": "project",
+      "inputs": [
+       "with_share"
+      ],
+      "parameters": {
+       "columns": [
+        "region",
+        "total_amount",
+        "grand_total",
+        "share_percent"
+       ]
+      },
+      "purpose": "輸出固定欄名與順序。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_output",
+      "requirement_ids": [
+       "req_region_sales_share"
+      ],
+      "title": "各地區銷售總額與占比",
+      "chart_type": "table",
+      "x": "region",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為兩份銷售明細，先以 union 合併所有列，再依 region 以 sum 彙總非缺值 amount，並另以不分組 aggregate 計算全體 grand_total。透過 broadcast 將唯一一列總計附回各地區，share_percent 依 total_amount/grand_total*100 計算，最後只保留 region、total_amount、grand_total、share_percent。region 缺值不會形成可辨識地區分組；amount 缺值在加總時忽略，若地區內全為缺值則該地區 total_amount 保留缺值。"
+   }
+  },
+  {
+   "id": "union_without_region_filter",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "visible",
+   "worry": "region 可能缺值；來源摘要已列出缺值 0 筆",
+   "suite": "synthetic-v3",
+   "case": "union_region_totals",
+   "origin": "limited-7d43ae9-synthetic-v3 / union_region_totals-r2",
+   "intent": {
+    "goal": "將兩份欄位相同的銷售表依欄名 union，按 region 彙總非缺值 amount，輸出並排序結果。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "兩份銷售表依欄名 union 後，各 region 的非缺值 amount 加總是多少？",
+      "evidence_quotes": [
+       "兩份銷售表欄位相同，請依欄名 union 後按 region 加總非缺值 amount；輸出欄名固定為 region、total_amount，並按 region 排序。"
+      ],
+      "sources": [
+       "{{sales_north.csv}}",
+       "{{sales_south.csv}}"
+      ],
+      "required_columns": [
+       "{{sales_north.csv}}::region",
+       "{{sales_north.csv}}::amount",
+       "{{sales_south.csv}}::region",
+       "{{sales_south.csv}}::amount"
+      ],
+      "calculation": "依欄名 union 合併兩份表後，以 region 分組，對 amount 進行 sum；輸出欄位命名為 region、total_amount，並按 region 排序。amount 使用標準有效觀測語意：加總時忽略缺值；若某組全為缺值則保留空值。",
+      "population": "sales_north.csv 與 sales_south.csv 的全部資料列。",
+      "time_policy": null,
+      "missing_policy": "amount 的加總忽略缺值；region 為缺值的資料列不納入可識別的 region 分組。",
+      "requested_presentation": "表格欄名固定為 region、total_amount，並按 region 排序。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "north_project",
+      "tool": "project",
+      "inputs": [
+       "{{sales_north.csv}}"
+      ],
+      "parameters": {
+       "columns": [
+        "{{sales_north.csv}}::region",
+        "{{sales_north.csv}}::amount"
+       ],
+       "rename": {
+        "{{sales_north.csv}}::region": "region",
+        "{{sales_north.csv}}::amount": "amount"
+       }
+      },
+      "purpose": "選取北區資料的 region 與 amount，統一欄名。"
+     },
+     {
+      "id": "south_project",
+      "tool": "project",
+      "inputs": [
+       "{{sales_south.csv}}"
+      ],
+      "parameters": {
+       "columns": [
+        "{{sales_south.csv}}::region",
+        "{{sales_south.csv}}::amount"
+       ],
+       "rename": {
+        "{{sales_south.csv}}::region": "region",
+        "{{sales_south.csv}}::amount": "amount"
+       }
+      },
+      "purpose": "選取南區資料的 region 與 amount，統一欄名。"
+     },
+     {
+      "id": "sales_union",
+      "tool": "union",
+      "inputs": [
+       "north_project",
+       "south_project"
+      ],
+      "parameters": {
+       "columns": [
+        "region",
+        "amount"
+       ]
+      },
+      "purpose": "依統一後的欄名合併兩份銷售表的資料列。"
+     },
+     {
+      "id": "region_totals",
+      "tool": "aggregate",
+      "inputs": [
+       "sales_union"
+      ],
+      "parameters": {
+       "by": [
+        "region"
+       ],
+       "metrics": [
+        {
+         "column": "amount",
+         "operation": "sum",
+         "output": "total_amount"
+        }
+       ]
+      },
+      "purpose": "按 region 分組加總 amount；加總忽略缺值，若某 region 的 amount 全為缺值則保留空值。缺少 region 的資料列不形成可識別分組。"
+     },
+     {
+      "id": "sorted_totals",
+      "tool": "sort",
+      "inputs": [
+       "region_totals"
+      ],
+      "parameters": {
+       "by": [
+        "region"
+       ],
+       "ascending": true
+      },
+      "purpose": "按 region 升冪排序彙總結果。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "sorted_totals",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "各區域銷售金額總計",
+      "chart_type": "table",
+      "x": "region",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 sales_north.csv 與 sales_south.csv。先將兩份表的 region 與 amount 欄位統一命名，再依欄名 union 合併資料列，按 region 分組並對 amount 使用 sum 加總，最後輸出固定欄名 region、total_amount 並按 region 升冪排序。amount 加總忽略缺值；若分組內全為缺值則保留空值。region 缺值資料列不納入可識別的 region 分組。"
+   }
+  },
+  {
+   "id": "net_revenue_without_filter",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "visible",
+   "worry": "country、quantity、unit_price 可能缺值；來源摘要已列出缺值 0 筆",
+   "suite": "synthetic-v3",
+   "case": "real_retail_country_net_revenue",
+   "origin": "unsupported-cb996af-synthetic-v3 / real_retail_country_net_revenue-r2",
+   "intent": {
+    "goal": "計算各 country 的淨收入（GBP），並輸出完整 country 彙總表",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_net_revenue_by_country",
+      "question": "各 country 的 net_revenue_gbp 是多少？",
+      "evidence_quotes": [
+       "quantity 含取消交易的負數。計算 line_amount=quantity*unit_price，再按 country 加總為 net_revenue_gbp；缺 customer_id 不影響本分析。輸出 country、net_revenue_gbp 的完整 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "country",
+       "quantity",
+       "unit_price"
+      ],
+      "calculation": "逐列計算 line_amount = quantity × unit_price，再依 country 加總 line_amount，結果欄命名為 net_revenue_gbp；保留 quantity 的負數以反映取消交易。",
+      "population": "來源中的全部交易列；不因 customer_id 缺值排除資料。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：country、quantity、unit_price 均須為有效觀測；加總時忽略缺值，若某 country 的有效 line_amount 全部缺值則該彙總值保留為空值。customer_id 不納入本分析。",
+      "requested_presentation": "輸出包含所有 country 的完整 table，欄位為 country、net_revenue_gbp。"
+     }
+    ],
+    "assumptions": [
+     "quantity 的負數直接納入 line_amount 計算，代表取消交易或沖銷。",
+     "unit_price 的單位為 GBP，因此彙總結果單位為 GBP。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "calc_line_amount",
+      "tool": "derive",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "columns": {
+        "line_amount": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "column",
+           "column": "quantity"
+          },
+          {
+           "op": "column",
+           "column": "unit_price"
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "逐筆計算 quantity × unit_price，保留負數取消交易。"
+     },
+     {
+      "id": "sum_by_country",
+      "tool": "aggregate",
+      "inputs": [
+       "calc_line_amount"
+      ],
+      "parameters": {
+       "by": [
+        "country"
+       ],
+       "metrics": [
+        {
+         "column": "line_amount",
+         "operation": "sum",
+         "output": "net_revenue_gbp"
+        }
+       ]
+      },
+      "purpose": "按 country 加總 line_amount 為 net_revenue_gbp；忽略缺值，若某 country 無有效值則保留空值。"
+     },
+     {
+      "id": "sort_country",
+      "tool": "sort",
+      "inputs": [
+       "sum_by_country"
+      ],
+      "parameters": {
+       "by": [
+        "country"
+       ],
+       "ascending": true
+      },
+      "purpose": "依 country 排序完整彙總表。"
+     },
+     {
+      "id": "select_output",
+      "tool": "project",
+      "inputs": [
+       "sort_country"
+      ],
+      "parameters": {
+       "columns": [
+        "country",
+        "net_revenue_gbp"
+       ]
+      },
+      "purpose": "輸出指定的 country 與 net_revenue_gbp 欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "select_output",
+      "requirement_ids": [
+       "req_net_revenue_by_country"
+      ],
+      "title": "各國淨收入（GBP）",
+      "chart_type": "table",
+      "x": "country",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 uci_online_retail_slice.csv 的全部交易列。先逐列以 line_amount = quantity × unit_price 計算，quantity 的負數直接納入以反映取消交易，再依 country 加總為 net_revenue_gbp。customer_id 不參與分析，因此其缺值不會排除資料。country、quantity、unit_price 均為有效觀測；加總忽略缺值，若某 country 的有效 line_amount 全部缺值則彙總值保留為空值。輸出為包含所有 country 的完整 table，金額單位為 GBP。"
+   }
+  },
+  {
+   "id": "assert_without_blank_check",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "visible",
+   "worry": "account_id 可能是空字串；3 筆資料的樣本值與缺值數已在摘要中",
+   "suite": "synthetic-v3",
+   "case": "duplicate_key_assertion",
+   "origin": "limited-7d43ae9-check-duplicate-key / duplicate_key_assertion-r2",
+   "intent": {
+    "goal": "先驗證 account_id 唯一且非空；僅在驗證通過時，依 account_id 顯示 balance。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "r1",
+      "question": "account_id 是否同時符合非空且唯一？",
+      "evidence_quotes": [
+       "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "account_id"
+      ],
+      "calculation": "檢查 account_id 無缺值，且非空值不得重複；若任一條件不符則驗證失敗。",
+      "population": "source 的全部 3 筆資料列。",
+      "time_policy": null,
+      "missing_policy": "account_id 的缺值或空字串視為不符合非空條件；其他欄位採標準有效觀測語意。",
+      "requested_presentation": "回報唯一且非空驗證結果。"
+     },
+     {
+      "id": "r2",
+      "question": "在 account_id 唯一且非空驗證通過時，各 account_id 對應的 balance 為何？",
+      "evidence_quotes": [
+       "只有通過後才按 account_id 顯示 balance。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "account_id",
+       "balance"
+      ],
+      "calculation": "僅當 r1 通過時，按 account_id 列示 balance，不進行彙總。",
+      "population": "source 的全部資料列，但僅在 r1 通過時呈現。",
+      "time_policy": null,
+      "missing_policy": "balance 採標準有效觀測語意；本資料中 balance 無缺值。",
+      "requested_presentation": "以 account_id 為分組鍵，顯示對應的 balance。"
+     }
+    ],
+    "assumptions": [
+     "r1 未通過時不執行或呈現 r2 的結果。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "validate_account_id",
+      "tool": "assert",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "unique": [
+        [
+         "account_id"
+        ]
+       ],
+       "non_null": [
+        "account_id"
+       ]
+      },
+      "purpose": "先核對 account_id 非空且非空值唯一；任一條件不符即中止分析。"
+     },
+     {
+      "id": "show_balance",
+      "tool": "project",
+      "inputs": [
+       "validate_account_id"
+      ],
+      "parameters": {
+       "columns": [
+        "account_id",
+        "balance"
+       ]
+      },
+      "purpose": "僅在 account_id 驗證通過後，按 account_id 顯示對應 balance，不進行彙總。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "validate_account_id",
+      "requirement_ids": [
+       "r1"
+      ],
+      "title": "account_id 唯一且非空驗證",
+      "chart_type": "table",
+      "x": "account_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "show_balance",
+      "requirement_ids": [
+       "r2"
+      ],
+      "title": "各 account_id 的 balance",
+      "chart_type": "table",
+      "x": "account_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "先對 source 全部 3 筆資料執行 account_id 的非空與唯一性 assert。account_id 無缺值，但 A1 重複，因此唯一性驗證預期失敗並中止分析；依需求，只有驗證通過時才會呈現 show_balance 的 account_id 與 balance，且不做彙總。"
+   }
+  },
+  {
+   "id": "workingday_assert",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "visible",
+   "worry": "誤稱 cnt 有 1 筆缺值；來源摘要列出缺值 0 筆",
+   "suite": "synthetic-v3",
+   "case": "real_bike_workingday_mean",
+   "origin": "baseline-2d1b9ce-synthetic-v3 / real_bike_workingday_mean-r1",
+   "intent": {
+    "goal": "驗證 cnt 是否等於 casual + registered，並按 workingday 彙總 cnt 的平均值與筆數，輸出指定欄位表格。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "cnt 是否等於 casual + registered？",
+      "evidence_quotes": [
+       "derive cnt_delta=cnt-casual-registered",
+       "assert cnt_delta 範圍為[0,0]"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "cnt",
+       "casual",
+       "registered"
+      ],
+      "calculation": "建立 cnt_delta = cnt - casual - registered，並驗證 cnt_delta 的範圍為 [0, 0]。",
+      "population": "來源資料 source 的全部 12 筆觀測。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意；cnt、casual、registered 缺值時無法計算 cnt_delta，且全空結果保留空值。",
+      "requested_presentation": null
+     },
+     {
+      "id": "req_2",
+      "question": "各 workingday 類別的 cnt 平均值與資料筆數是多少？",
+      "evidence_quotes": [
+       "接著按 workingday 計算 cnt 的 mean 與 row_count。輸出 workingday、mean_cnt、row_count 的 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "workingday",
+       "cnt"
+      ],
+      "calculation": "按 workingday 分組，計算 cnt 的 mean 並命名為 mean_cnt，計算列數並命名為 row_count。",
+      "population": "來源資料 source 的全部 12 筆觀測，依 workingday 分組。",
+      "time_policy": null,
+      "missing_policy": "mean 採標準有效觀測語意，忽略 cnt 缺值；row_count 計算各組資料列數。若某組 cnt 全為缺值，mean_cnt 保留空值。",
+      "requested_presentation": "輸出包含 workingday、mean_cnt、row_count 的 table。"
+     }
+    ],
+    "assumptions": [
+     "workingday 使用欄位說明的編碼：1=工作日；0=非工作日。",
+     "未指定日期範圍，因此使用 source 的全部資料。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "derive_cnt_delta",
+      "tool": "derive",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "columns": {
+        "cnt_delta": {
+         "op": "subtract",
+         "args": [
+          {
+           "op": "subtract",
+           "args": [
+            {
+             "op": "column",
+             "column": "cnt"
+            },
+            {
+             "op": "column",
+             "column": "casual"
+            }
+           ]
+          },
+          {
+           "op": "column",
+           "column": "registered"
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "建立 cnt_delta = cnt - casual - registered，用於驗證 cnt 是否等於 casual 加 registered。"
+     },
+     {
+      "id": "assert_cnt_delta",
+      "tool": "assert",
+      "inputs": [
+       "derive_cnt_delta"
+      ],
+      "parameters": {
+       "ranges": {
+        "cnt_delta": [
+         0,
+         0
+        ]
+       }
+      },
+      "purpose": "檢查 cnt_delta 是否全部落在 [0, 0]，驗證 cnt 等於 casual 加 registered。"
+     },
+     {
+      "id": "aggregate_workingday",
+      "tool": "aggregate",
+      "inputs": [
+       "assert_cnt_delta"
+      ],
+      "parameters": {
+       "by": [
+        "workingday"
+       ],
+       "metrics": [
+        {
+         "column": "cnt",
+         "operation": "mean",
+         "output": "mean_cnt"
+        },
+        {
+         "operation": "row_count",
+         "output": "row_count"
+        }
+       ]
+      },
+      "purpose": "按 workingday 分組，計算 cnt 的平均值 mean_cnt 與資料列數 row_count。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "assert_cnt_delta",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "cnt 等於 casual 加 registered 的驗證",
+      "chart_type": "table",
+      "x": "cnt_delta",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "aggregate_workingday",
+      "requirement_ids": [
+       "req_2"
+      ],
+      "title": "依 workingday 彙總 cnt 平均值與筆數",
+      "chart_type": "table",
+      "x": "workingday",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 source 的全部 12 筆資料。先建立 cnt_delta = cnt - casual - registered，並以 assert 檢查其範圍為 [0, 0]；驗證失敗時中止分析。接著按 workingday 分組，計算 cnt 的平均值 mean_cnt 與資料列數 row_count。mean 採標準有效觀測語意並忽略 cnt 缺值；row_count 計算各組資料列數。cnt、casual 或 registered 缺值時 cnt_delta 無法計算，保留空值，且不對這些欄位加入 non_null 檢查。workingday 依來源編碼解讀為 1=工作日、0=非工作日。"
+   }
+  },
+  {
+   "id": "assert_then_report",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "tool",
+   "worry": "認為 assert 失敗就無法回報驗證結果；中止並說明原因正是這題要的行為",
+   "suite": "synthetic-v3",
+   "case": "duplicate_key_assertion",
+   "origin": "unsupported-cb996af-synthetic-v3 / duplicate_key_assertion-r2",
+   "intent": {
+    "goal": "先驗證 account_id 非空且唯一；僅在驗證通過時，按 account_id 顯示 balance。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_account_id_assert",
+      "question": "account_id 是否為非空且唯一？",
+      "evidence_quotes": [
+       "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "account_id"
+      ],
+      "calculation": "檢查 account_id 的非空性與唯一性；只有兩項皆通過才繼續。",
+      "population": "source 中的全部資料列",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意；account_id 缺值不視為有效識別值，且驗證結果應判定為未通過。",
+      "requested_presentation": "回報 account_id 唯一且非空的驗證結果"
+     },
+     {
+      "id": "req_balance_by_account",
+      "question": "在 account_id 唯一且非空的驗證通過後，按 account_id 顯示 balance。",
+      "evidence_quotes": [
+       "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "account_id",
+       "balance"
+      ],
+      "calculation": "以 account_id 為識別欄位呈現對應的 balance，不進行彙總。",
+      "population": "僅限通過 account_id 非空且唯一驗證的全部資料列",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意；balance 的缺值不產生數值，保留為空值。",
+      "requested_presentation": "以 account_id 為列，顯示 balance"
+     }
+    ],
+    "assumptions": [
+     "資料來源中的每一列代表一個 account 記錄。"
+    ],
+    "data_limitations": [
+     "目前資料中 account_id 有重複值（A1 出現兩次），因此唯一性驗證不會通過，依條件不應顯示 balance。"
+    ]
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "assert_account_id",
+      "tool": "assert",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "unique": [
+        [
+         "account_id"
+        ]
+       ],
+       "non_null": [
+        "account_id"
+       ]
+      },
+      "purpose": "驗證 account_id 在全部資料列中非空且唯一；任一條件失敗即中止分析。"
+     },
+     {
+      "id": "show_validation",
+      "tool": "project",
+      "inputs": [
+       "assert_account_id"
+      ],
+      "parameters": {
+       "columns": [
+        "account_id"
+       ]
+      },
+      "purpose": "在 account_id 驗證通過後回報驗證所涉及的 account_id 欄位。"
+     },
+     {
+      "id": "balance_by_account",
+      "tool": "project",
+      "inputs": [
+       "assert_account_id"
+      ],
+      "parameters": {
+       "columns": [
+        "account_id",
+        "balance"
+       ]
+      },
+      "purpose": "僅在 account_id 非空且唯一驗證通過後，按 account_id 顯示對應的 balance，不進行彙總；balance 缺值保留為空值。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "show_validation",
+      "requirement_ids": [
+       "req_account_id_assert"
+      ],
+      "title": "account_id 唯一且非空驗證",
+      "chart_type": "table",
+      "x": "account_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "balance_by_account",
+      "requirement_ids": [
+       "req_balance_by_account"
+      ],
+      "title": "各 account_id 的 balance",
+      "chart_type": "table",
+      "x": "account_id",
+      "y": "balance",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "先對 source 的全部資料列以 assert 檢查 account_id 非空與唯一性；任一檢查失敗即中止，因此不會產生後續 balance 顯示。只有驗證通過時，才由 project 按 account_id 保留並呈現 balance，不做彙總；balance 缺值依標準有效觀測語意保留為空值。"
+   }
+  },
+  {
+   "id": "ytd_without_consecutive",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "同年度可能缺少中間季度；資料沒有這種缺口",
+   "suite": "synthetic-v3",
+   "case": "quarterly_ytd_to_qoq",
+   "origin": "baseline-2d1b9ce-synthetic-v3 / quarterly_ytd_to_qoq-r1",
+   "intent": {
+    "goal": "依 period 的 YYYYQn 曆年季度排序，還原 quarterly_revenue，計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent，並以指定欄位輸出完整表格及分開 Y 軸的圖表。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_quarterly_revenue",
+      "question": "各季度的 quarterly_revenue 為何？",
+      "evidence_quotes": [
+       "revenue_ytd 每年自 Q1 起累計。先還原 quarterly_revenue"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "period",
+       "quarterly_revenue"
+      ],
+      "calculation": "按 period 的曆年與季度排序；Q1 的 quarterly_revenue = revenue_ytd，Q2 至 Q4 的 quarterly_revenue = 當季 revenue_ytd − 同年度前一季度 revenue_ytd。",
+      "population": "source 中全部 7 筆資料，依 period 由早至晚排列。",
+      "time_policy": "period 為 YYYYQn 曆年季度；跨年度時 Q4 後接下一年度 Q1。",
+      "missing_policy": "採標準有效觀測語意；計算所需的 revenue_ytd 缺值時保留結果為空值。",
+      "requested_presentation": "輸出 quarterly_revenue 金額折線圖，並在完整表格中列為 quarterly_revenue 欄。"
+     },
+     {
+      "id": "req_revenue_qoq",
+      "question": "跨年度連續季度的 revenue_qoq_percent 為何？",
+      "evidence_quotes": [
+       "再計算跨年度連續季度的 revenue_qoq_percent"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "period",
+       "quarterly_revenue",
+       "revenue_qoq_percent"
+      ],
+      "calculation": "對每一季度計算（當季 quarterly_revenue − 前一連續季度 quarterly_revenue）÷ 前一連續季度 quarterly_revenue × 100%；第一筆及缺少相鄰季度者為空值，不跨缺口計算。",
+      "population": "source 中全部 7 筆資料，依 period 由早至晚排列。",
+      "time_policy": "僅比較 period 上連續的季度，包括年度交界的 Q4 至下一年度 Q1；缺少相鄰季度不得跨期。",
+      "missing_policy": "採標準有效觀測語意；任一計算所需值缺失時保留結果為空值。",
+      "requested_presentation": "輸出 revenue_qoq_percent 折線圖，與 inventory_qoq_percent 使用雙序列但不同單位不可共用 Y 軸，並在完整表格中列為 revenue_qoq_percent 欄。"
+     },
+     {
+      "id": "req_inventory_qoq",
+      "question": "跨年度連續季度的 inventory_qoq_percent 為何？",
+      "evidence_quotes": [
+       "再計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent",
+       "缺相鄰季度不得跨期。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "period",
+       "inventory",
+       "inventory_qoq_percent"
+      ],
+      "calculation": "對每一季度計算（當季 inventory − 前一連續季度 inventory）÷ 前一連續季度 inventory × 100%；第一筆及缺少相鄰季度者為空值，不跨缺口計算。",
+      "population": "source 中全部 7 筆資料，依 period 由早至晚排列。",
+      "time_policy": "僅比較 period 上連續的季度，包括年度交界的 Q4 至下一年度 Q1；缺少相鄰季度不得跨期。",
+      "missing_policy": "採標準有效觀測語意；任一計算所需值缺失時保留結果為空值。",
+      "requested_presentation": "輸出 inventory_qoq_percent 折線圖，與 revenue_qoq_percent 使用雙序列但不同單位不可共用 Y 軸，並在完整表格中列為 inventory_qoq_percent 欄。"
+     },
+     {
+      "id": "req_output_table",
+      "question": "完整結果表格應包含哪些欄位？",
+      "evidence_quotes": [
+       "表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "period",
+       "quarterly_revenue",
+       "revenue_qoq_percent",
+       "inventory_qoq_percent"
+      ],
+      "calculation": "以 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent 四欄呈現完整資料。",
+      "population": "source 中全部 7 筆資料。",
+      "time_policy": "表格依 period 由早至晚排序。",
+      "missing_policy": "無法計算的季度指標保留空值。",
+      "requested_presentation": "輸出完整 table，欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。"
+     }
+    ],
+    "assumptions": [
+     "revenue_ytd 與 quarterly_revenue 的金額單位為億元。",
+     "QoQ 百分比定義為相較前一連續季度的變動率。",
+     "不同單位不可共用 Y 軸解讀為金額折線圖與百分比雙序列折線圖需使用分開的 Y 軸。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_period",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "period",
+         "dtype": "date",
+         "output": "period_date",
+         "format": "YYYYQn",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將 YYYYQn 曆年季度轉為日期代理鍵，以支援季度排序與連續性判定。"
+     },
+     {
+      "id": "extract_period",
+      "tool": "date",
+      "inputs": [
+       "cast_period"
+      ],
+      "parameters": {
+       "operations": [
+        {
+         "column": "period_date",
+         "operation": "year",
+         "output": "period_year"
+        },
+        {
+         "column": "period_date",
+         "operation": "quarter",
+         "output": "period_quarter"
+        }
+       ]
+      },
+      "purpose": "從 period_date 取得曆年與季度，供年度累計還原及排序使用。"
+     },
+     {
+      "id": "prior_ytd",
+      "tool": "window",
+      "inputs": [
+       "extract_period"
+      ],
+      "parameters": {
+       "column": "revenue_ytd",
+       "operation": "lag",
+       "by": [
+        "period_year"
+       ],
+       "order_by": "period_date",
+       "output": "prior_year_ytd",
+       "periods": 1,
+       "require_consecutive": false,
+       "period_grain": "quarter"
+      },
+      "purpose": "依曆年及季度順序取得同年度前一季度 revenue_ytd；缺少前一季度時保留空值。"
+     },
+     {
+      "id": "quarterly_revenue",
+      "tool": "derive",
+      "inputs": [
+       "prior_ytd"
+      ],
+      "parameters": {
+       "columns": {
+        "quarterly_revenue": {
+         "op": "case_when",
+         "args": [
+          {
+           "op": "eq",
+           "args": [
+            {
+             "op": "column",
+             "column": "period_quarter"
+            },
+            {
+             "op": "literal",
+             "value": 1
+            }
+           ]
+          },
+          {
+           "op": "column",
+           "column": "revenue_ytd"
+          },
+          {
+           "op": "subtract",
+           "args": [
+            {
+             "op": "column",
+             "column": "revenue_ytd"
+            },
+            {
+             "op": "column",
+             "column": "prior_year_ytd"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "Q1 直接使用 revenue_ytd；Q2 至 Q4 使用當季與同年度前一季度 revenue_ytd 的差額還原 quarterly_revenue。"
+     },
+     {
+      "id": "revenue_growth",
+      "tool": "window",
+      "inputs": [
+       "quarterly_revenue"
+      ],
+      "parameters": {
+       "column": "quarterly_revenue",
+       "operation": "growth",
+       "by": [],
+       "order_by": "period_date",
+       "output": "revenue_qoq_percent",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "quarter"
+      },
+      "purpose": "依 period_date 跨年度排序計算連續季度 quarterly_revenue 的 QoQ 百分比；缺相鄰季度時保留空值。"
+     },
+     {
+      "id": "inventory_growth",
+      "tool": "window",
+      "inputs": [
+       "revenue_growth"
+      ],
+      "parameters": {
+       "column": "inventory",
+       "operation": "growth",
+       "by": [],
+       "order_by": "period_date",
+       "output": "inventory_qoq_percent",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "quarter"
+      },
+      "purpose": "依相同季度順序計算 inventory 的 QoQ 百分比；缺相鄰季度時保留空值。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "inventory_growth"
+      ],
+      "parameters": {
+       "columns": [
+        "period",
+        "quarterly_revenue",
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+       ]
+      },
+      "purpose": "保留完整資料並輸出指定的四個固定欄位。"
+     },
+     {
+      "id": "sorted_table",
+      "tool": "sort",
+      "inputs": [
+       "final_table"
+      ],
+      "parameters": {
+       "by": [
+        "period"
+       ],
+       "ascending": true
+      },
+      "purpose": "依 period 由早至晚排列完整結果表。"
+     },
+     {
+      "id": "qoq_series",
+      "tool": "reshape",
+      "inputs": [
+       "sorted_table"
+      ],
+      "parameters": {
+       "operation": "melt",
+       "id_vars": [
+        "period"
+       ],
+       "value_vars": [
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+       ],
+       "variable": "metric",
+       "value": "qoq_percent"
+      },
+      "purpose": "將兩個百分比欄位轉為同一百分比單位下的雙序列圖資料。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "sorted_table",
+      "requirement_ids": [
+       "req_quarterly_revenue"
+      ],
+      "title": "季度營收折線圖",
+      "chart_type": "line",
+      "x": "period",
+      "y": "quarterly_revenue",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "qoq_series",
+      "requirement_ids": [
+       "req_revenue_qoq",
+       "req_inventory_qoq"
+      ],
+      "title": "營收與存貨 QoQ 百分比",
+      "chart_type": "line",
+      "x": "period",
+      "y": "qoq_percent",
+      "series": "metric",
+      "percent": true,
+      "facet": null,
+      "independent_axes": true
+     },
+     {
+      "source": "sorted_table",
+      "requirement_ids": [
+       "req_output_table",
+       "req_quarterly_revenue",
+       "req_revenue_qoq",
+       "req_inventory_qoq"
+      ],
+      "title": "季度財務完整結果表",
+      "chart_type": "table",
+      "x": "period",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 quarterly_financial.csv 的全部 7 筆資料。先以 YYYYQn 轉成日期代理鍵並依曆年季度排序，Q1 的 quarterly_revenue 等於 revenue_ytd，Q2 至 Q4 為當季與同年度前一季度 revenue_ytd 的差額。QoQ 使用 window growth，公式為 (當季−前一連續季度)/前一連續季度×100，並以 period_grain=quarter 與 require_consecutive=true 防止跨缺口計算；首筆或缺相鄰季度的結果保留空值。金額折線圖使用 quarterly_revenue，兩項百分比則以同一百分比單位的雙序列圖呈現並啟用獨立 Y 軸；完整表格固定輸出 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。"
+   }
+  },
+  {
+   "id": "ytd_lag_without_consecutive",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "同年度可能缺少中間季度；資料沒有這種缺口",
+   "suite": "synthetic-v3",
+   "case": "quarterly_ytd_to_qoq",
+   "origin": "limited-7d43ae9-synthetic-v3 / quarterly_ytd_to_qoq-r3",
+   "intent": {
+    "goal": "還原各季度的 quarterly_revenue，計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent，並以分離 Y 軸呈現兩張折線圖及完整表格。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_quarterly_financial_qoq",
+      "question": "各季度的 quarterly_revenue、revenue_qoq_percent 與 inventory_qoq_percent 為何？",
+      "evidence_quotes": [
+       "period 是 YYYYQn，revenue_ytd 每年自 Q1 起累計。先還原 quarterly_revenue，再計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent；缺相鄰季度不得跨期。輸出 quarterly_revenue 金額折線圖、兩項 QoQ 百分比的雙序列折線圖及完整 table，不同單位不可共用 Y 軸。表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "period",
+       "quarterly_revenue",
+       "revenue_qoq_percent",
+       "inventory_qoq_percent"
+      ],
+      "calculation": "quarterly_revenue：Q1 使用當季 revenue_ytd；Q2 至 Q4 使用當季 revenue_ytd 減去同年度前一季 revenue_ytd。revenue_qoq_percent：相鄰連續季度的 (本季 quarterly_revenue－前季 quarterly_revenue)／前季 quarterly_revenue × 100%。inventory_qoq_percent：相鄰連續季度的 (本季 inventory－前季 inventory)／前季 inventory × 100%。僅對連續曆年季度計算 QoQ，缺少相鄰季度時留空，不跨缺口計算。",
+      "population": "quarterly_financial.csv 的全部 7 筆季度資料，依 period 的曆年季度順序呈現。",
+      "time_policy": "period 為 YYYYQn 曆年季度；quarterly_revenue 的累計基準於每年 Q1 重置；QoQ 僅比較連續曆年季度，包含跨年度的 Q4 至下一年度 Q1。",
+      "missing_policy": "採標準有效觀測語意：計算時忽略缺值；缺少必要的相鄰季度或計算輸入時，該 QoQ 或衍生值留空；完整表格仍保留所有原始季度列。",
+      "requested_presentation": "輸出 quarterly_revenue 金額折線圖、revenue_qoq_percent 與 inventory_qoq_percent 的雙序列折線圖，以及完整 table。兩項不同單位的圖表不可共用 Y 軸；表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。"
+     }
+    ],
+    "assumptions": [
+     "period 的 YYYYQn 可唯一決定曆年季度順序。",
+     "revenue_ytd 在每個曆年均從 Q1 開始累計，且同一期間最多一筆資料。",
+     "百分比指標以相鄰季度前一期的值作為分母。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_period",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "period",
+         "dtype": "date",
+         "output": "period_date",
+         "format": "YYYYQn",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將 YYYYQn 曆年季度轉為日期，以支援季度排序與連續性判斷。"
+     },
+     {
+      "id": "period_parts",
+      "tool": "date",
+      "inputs": [
+       "cast_period"
+      ],
+      "parameters": {
+       "operations": [
+        {
+         "column": "period_date",
+         "operation": "year",
+         "output": "calendar_year"
+        },
+        {
+         "column": "period_date",
+         "operation": "quarter",
+         "output": "quarter"
+        }
+       ]
+      },
+      "purpose": "取得曆年與季度，供每年累計還原及排序使用。"
+     },
+     {
+      "id": "sort_period",
+      "tool": "sort",
+      "inputs": [
+       "period_parts"
+      ],
+      "parameters": {
+       "by": [
+        "period_date"
+       ],
+       "ascending": true
+      },
+      "purpose": "依曆年季度順序排列全部資料。"
+     },
+     {
+      "id": "lag_ytd",
+      "tool": "window",
+      "inputs": [
+       "sort_period"
+      ],
+      "parameters": {
+       "column": "revenue_ytd",
+       "operation": "lag",
+       "by": [
+        "calendar_year"
+       ],
+       "order_by": "period_date",
+       "output": "prior_revenue_ytd",
+       "periods": 1,
+       "require_consecutive": false,
+       "period_grain": "quarter"
+      },
+      "purpose": "取得同年度前一季的 revenue_ytd，作為累計轉單季的前期基準。"
+     },
+     {
+      "id": "derive_quarterly",
+      "tool": "derive",
+      "inputs": [
+       "lag_ytd"
+      ],
+      "parameters": {
+       "columns": {
+        "quarterly_revenue": {
+         "op": "case_when",
+         "args": [
+          {
+           "op": "eq",
+           "args": [
+            {
+             "op": "column",
+             "column": "quarter"
+            },
+            {
+             "op": "literal",
+             "value": 1
+            }
+           ]
+          },
+          {
+           "op": "column",
+           "column": "revenue_ytd"
+          },
+          {
+           "op": "subtract",
+           "args": [
+            {
+             "op": "column",
+             "column": "revenue_ytd"
+            },
+            {
+             "op": "column",
+             "column": "prior_revenue_ytd"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "Q1 使用當季 revenue_ytd；Q2 至 Q4 使用當季與同年度前一季累計值的差額還原 quarterly_revenue。"
+     },
+     {
+      "id": "revenue_growth",
+      "tool": "window",
+      "inputs": [
+       "derive_quarterly"
+      ],
+      "parameters": {
+       "column": "quarterly_revenue",
+       "operation": "growth",
+       "by": [],
+       "order_by": "period_date",
+       "output": "revenue_qoq_percent",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "quarter"
+      },
+      "purpose": "依連續曆年季度計算 revenue QoQ 百分點；缺少相鄰季度時留空，不跨缺口計算。"
+     },
+     {
+      "id": "inventory_growth",
+      "tool": "window",
+      "inputs": [
+       "revenue_growth"
+      ],
+      "parameters": {
+       "column": "inventory",
+       "operation": "growth",
+       "by": [],
+       "order_by": "period_date",
+       "output": "inventory_qoq_percent",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "quarter"
+      },
+      "purpose": "依連續曆年季度計算 inventory QoQ 百分點；growth 已直接輸出百分比，不再乘以 100。"
+     },
+     {
+      "id": "final_columns",
+      "tool": "project",
+      "inputs": [
+       "inventory_growth"
+      ],
+      "parameters": {
+       "columns": [
+        "period",
+        "quarterly_revenue",
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+       ]
+      },
+      "purpose": "保留完整 7 筆季度資料，並固定輸出欄名與欄位順序。"
+     },
+     {
+      "id": "final_sort",
+      "tool": "sort",
+      "inputs": [
+       "final_columns"
+      ],
+      "parameters": {
+       "by": [
+        "period"
+       ],
+       "ascending": true
+      },
+      "purpose": "將完整表格依 YYYYQn 的曆年季度順序呈現。"
+     },
+     {
+      "id": "melt_qoq",
+      "tool": "reshape",
+      "inputs": [
+       "final_sort"
+      ],
+      "parameters": {
+       "operation": "melt",
+       "id_vars": [
+        "period"
+       ],
+       "value_vars": [
+        "revenue_qoq_percent",
+        "inventory_qoq_percent"
+       ],
+       "variable": "qoq_metric",
+       "value": "qoq_percent"
+      },
+      "purpose": "將兩個 QoQ 百分比欄轉為雙序列長表，供同一百分比 Y 軸折線圖使用。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_sort",
+      "requirement_ids": [
+       "req_quarterly_financial_qoq"
+      ],
+      "title": "各季度 quarterly_revenue",
+      "chart_type": "line",
+      "x": "period",
+      "y": "quarterly_revenue",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "melt_qoq",
+      "requirement_ids": [
+       "req_quarterly_financial_qoq"
+      ],
+      "title": "Revenue 與 Inventory QoQ 百分比",
+      "chart_type": "line",
+      "x": "period",
+      "y": "qoq_percent",
+      "series": "qoq_metric",
+      "percent": true,
+      "facet": null,
+      "independent_axes": true
+     },
+     {
+      "source": "final_sort",
+      "requirement_ids": [
+       "req_quarterly_financial_qoq"
+      ],
+      "title": "季度財務完整表格",
+      "chart_type": "table",
+      "x": "period",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 quarterly_financial.csv 的全部 7 筆資料。先將 period 以 YYYYQn 轉為季度日期並依曆年季度排序，再以同年度 lag 取得前一季 revenue_ytd：Q1 使用當季累計值，Q2 至 Q4 使用本季累計值減前季累計值還原 quarterly_revenue。兩項 QoQ 使用連續季度的 (本季－前季)/前季×100%，window growth 已直接輸出百分點；require_consecutive=true 且 period_grain=quarter，包含跨年度 Q4 至下一年度 Q1，缺少相鄰季度時留空且不跨缺口計算。完整表格保留所有 7 筆原始季度列，欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。QoQ 圖先以 melt 建立 qoq_metric 與 qoq_percent 雙序列；金額圖與百分比圖分開輸出，百分比圖使用獨立 Y 軸。缺值採標準有效觀測語意，必要輸入缺值時衍生結果留空。"
+   }
+  },
+  {
+   "id": "sec_check_before_sort",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "tool",
+   "worry": "認為連續性檢查需要先排序；工具會依 order_by 自行排序",
+   "suite": "synthetic-v3",
+   "case": "real_sec_apple_ytd_to_quarter",
+   "origin": "baseline-2d1b9ce-synthetic-v3 / real_sec_apple_ytd_to_quarter-r3",
+   "intent": {
+    "goal": "依實際季末日期排序並檢查連續季度，將 Apple 公司財年累計營收還原為季度營收，並輸出指定欄位的完整資料表。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "quarterly_revenue_and_inventory_table",
+      "question": "依 end_date 排序並檢查連續季度後，如何計算 quarterly_revenue_usd_millions 並與 inventory_usd_millions 一起輸出？",
+      "evidence_quotes": [
+       "fiscal_period 是 Apple 公司財年 YYYYQn，end_date 是實際季末日期，revenue_ytd_usd_millions 自財年 Q1 累計。依 end_date 排序並檢查連續季度，將它還原為 quarterly_revenue_usd_millions；fiscal_period=2025Q1 保留原值。輸出 fiscal_period、quarterly_revenue_usd_millions、inventory_usd_millions 的完整 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "fiscal_period",
+       "quarterly_revenue_usd_millions",
+       "inventory_usd_millions"
+      ],
+      "calculation": "先依 end_date 升冪排序並檢查 fiscal_period 的季度是否連續；fiscal_period=2025Q1 時 quarterly_revenue_usd_millions 保留 revenue_ytd_usd_millions 原值；後續季度以當季 revenue_ytd_usd_millions 減去前一個連續季度的 revenue_ytd_usd_millions 還原季度營收；inventory_usd_millions 保留原值。",
+      "population": "來源資料中的所有列，即 Apple FY2025 Q1-Q3 的完整資料。",
+      "time_policy": "以 end_date 作為實際季末日期並按升冪排序；季度連續性依 fiscal_period 的公司財年季度判定；分析範圍限於資料提供的 FY2025 Q1-Q3。",
+      "missing_policy": "採標準有效觀測語意：計算時忽略缺值；若必要輸入全為缺值，結果保留缺值。",
+      "requested_presentation": "輸出包含 fiscal_period、quarterly_revenue_usd_millions、inventory_usd_millions 三欄的完整 table，並依 end_date 升冪排列。"
+     }
+    ],
+    "assumptions": [
+     "revenue_ytd_usd_millions 的單位為 USD millions，還原後 quarterly_revenue_usd_millions 沿用相同單位。",
+     "資料中的 fiscal_period 與 end_date 已能唯一決定季度順序及連續性。"
+    ],
+    "data_limitations": [
+     "目前資料僅涵蓋 FY2025 Q1-Q3，無法推導其他季度。"
+    ]
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_fiscal_period",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "fiscal_period",
+         "dtype": "date",
+         "output": "fiscal_period_date",
+         "format": "YYYYQn",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將公司財年季度 YYYYQn 轉為日期代理鍵，用於季度連續性檢查；不宣稱為自然季度末。"
+     },
+     {
+      "id": "check_continuity",
+      "tool": "assert",
+      "inputs": [
+       "cast_fiscal_period"
+      ],
+      "parameters": {
+       "consecutive": [
+        {
+         "column": "fiscal_period_date",
+         "grain": "quarter"
+        }
+       ]
+      },
+      "purpose": "檢查來源資料的公司財年季度是否連續；若不連續則中止分析。"
+     },
+     {
+      "id": "sort_by_end_date",
+      "tool": "sort",
+      "inputs": [
+       "check_continuity"
+      ],
+      "parameters": {
+       "by": [
+        "end_date"
+       ],
+       "ascending": true
+      },
+      "purpose": "依實際季末日期 end_date 升冪排序。"
+     },
+     {
+      "id": "calculate_ytd_diff",
+      "tool": "window",
+      "inputs": [
+       "sort_by_end_date"
+      ],
+      "parameters": {
+       "column": "revenue_ytd_usd_millions",
+       "operation": "diff",
+       "by": [],
+       "order_by": "end_date",
+       "output": "revenue_ytd_diff_usd_millions",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "quarter"
+      },
+      "purpose": "依 end_date 順序計算相鄰連續季度的累計營收差額；缺少相鄰季度時不以跨期差額冒充單季營收。"
+     },
+     {
+      "id": "derive_quarterly_revenue",
+      "tool": "derive",
+      "inputs": [
+       "calculate_ytd_diff"
+      ],
+      "parameters": {
+       "columns": {
+        "quarterly_revenue_usd_millions": {
+         "op": "case_when",
+         "args": [
+          {
+           "op": "eq",
+           "args": [
+            {
+             "op": "column",
+             "column": "fiscal_period"
+            },
+            {
+             "op": "literal",
+             "value": "2025Q1"
+            }
+           ]
+          },
+          {
+           "op": "column",
+           "column": "revenue_ytd_usd_millions"
+          },
+          {
+           "op": "column",
+           "column": "revenue_ytd_diff_usd_millions"
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "FY2025 Q1 保留 revenue_ytd_usd_millions；其後季度以當季累計營收減前一個連續季度累計營收還原季度營收。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "derive_quarterly_revenue"
+      ],
+      "parameters": {
+       "columns": [
+        "fiscal_period",
+        "quarterly_revenue_usd_millions",
+        "inventory_usd_millions"
+       ]
+      },
+      "purpose": "保留需求指定的三個欄位，形成完整資料表。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "quarterly_revenue_and_inventory_table"
+      ],
+      "title": "Apple FY2025 季度營收與存貨",
+      "chart_type": "table",
+      "x": "fiscal_period",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 source（sec_apple_fiscal_2025_slice.csv），涵蓋 Apple FY2025 Q1-Q3。先將 fiscal_period 以 YYYYQn 轉為日期代理鍵並檢查公司財年季度連續性，再依實際季末日期 end_date 升冪排序。quarterly_revenue_usd_millions 的公式為：FY2025 Q1 直接使用 revenue_ytd_usd_millions；後續連續季度使用當季 revenue_ytd_usd_millions 減前一連續季度的累計值。inventory_usd_millions 保留來源值。計算採標準有效觀測語意，缺值不強制填補；若必要輸入為缺值，結果保留缺值。輸出為完整三欄 table，未限制列數。"
+   }
+  },
+  {
+   "id": "forecast_error_zero_month",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "實際訂單可能為零；四個月都不是零",
+   "suite": "boundary-v1",
+   "case": "forecast_error_by_month",
+   "origin": "limited-7d43ae9-check-boundary-v1 / forecast_error_by_month-r1",
+   "intent": {
+    "goal": "計算每個月份訂單預測相對於實際訂單的誤差百分比，正數表示高估、負數表示低估。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "monthly_forecast_error_percent",
+      "question": "每個月的訂單預測比實際高或低多少百分比？",
+      "evidence_quotes": [
+       "每個月的訂單預測比實際高或低多少百分比？用（預測 − 實際）÷ 實際 × 100 計算，正數代表高估。輸出欄名用 month、forecast_error_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "month",
+       "forecast_orders",
+       "actual_orders"
+      ],
+      "calculation": "forecast_error_percent = (forecast_orders - actual_orders) / actual_orders * 100；正數代表高估，負數代表低估。",
+      "population": "order_plan.csv 中的每一列月份資料。",
+      "time_policy": "以 month 欄位的 YYYY-MM 曆月作為月份識別與呈現順序。",
+      "missing_policy": "採標準有效觀測語意；計算時使用 forecast_orders 與 actual_orders 皆非缺值的月份。",
+      "requested_presentation": "僅輸出欄位 month、forecast_error_percent。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "valid_months",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "and",
+        "args": [
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "is_null",
+            "args": [
+             {
+              "op": "column",
+              "column": "forecast_orders"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "is_null",
+            "args": [
+             {
+              "op": "column",
+              "column": "actual_orders"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "保留 forecast_orders 與 actual_orders 皆非缺值的月份資料。"
+     },
+     {
+      "id": "calc_error",
+      "tool": "derive",
+      "inputs": [
+       "valid_months"
+      ],
+      "parameters": {
+       "columns": {
+        "forecast_error_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "subtract",
+             "args": [
+              {
+               "op": "column",
+               "column": "forecast_orders"
+              },
+              {
+               "op": "column",
+               "column": "actual_orders"
+              }
+             ]
+            },
+            {
+             "op": "column",
+             "column": "actual_orders"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "依（預測−實際）÷實際×100計算預測誤差百分比，正數代表高估。"
+     },
+     {
+      "id": "ordered_months",
+      "tool": "sort",
+      "inputs": [
+       "calc_error"
+      ],
+      "parameters": {
+       "by": [
+        "month"
+       ],
+       "ascending": true
+      },
+      "purpose": "依 YYYY-MM 曆月文字的時間順序排序。"
+     },
+     {
+      "id": "final_columns",
+      "tool": "project",
+      "inputs": [
+       "ordered_months"
+      ],
+      "parameters": {
+       "columns": [
+        "month",
+        "forecast_error_percent"
+       ]
+      },
+      "purpose": "僅保留需求指定的 month 與 forecast_error_percent 欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_columns",
+      "requirement_ids": [
+       "monthly_forecast_error_percent"
+      ],
+      "title": "每月訂單預測誤差百分比",
+      "chart_type": "table",
+      "x": "month",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 order_plan.csv 的每月資料；先排除 forecast_orders 或 actual_orders 缺值的月份，再以（forecast_orders−actual_orders）÷actual_orders×100計算 forecast_error_percent，正數表示高估、負數表示低估。結果依 month 欄位的 YYYY-MM 曆月升冪排序，並僅輸出 month 與 forecast_error_percent。表格不使用單一 Y 軸，因此 percent 設為 false；forecast_error_percent 已是百分比數值。"
+   }
+  },
+  {
+   "id": "forecast_error_filters_zero",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "篩掉實際訂單為零的月份會少列；四個月都不是零",
+   "suite": "boundary-v1",
+   "case": "forecast_error_by_month",
+   "origin": "limited-7d43ae9-check-boundary-v1 / forecast_error_by_month-r2",
+   "intent": {
+    "goal": "計算每個月份的訂單預測相對於實際訂單的百分比誤差，正數表示高估、負數表示低估。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "monthly_forecast_error_percent",
+      "question": "每個月的訂單預測比實際高或低多少百分比？",
+      "evidence_quotes": [
+       "每個月的訂單預測比實際高或低多少百分比？用（預測 − 實際）÷ 實際 × 100 計算，正數代表高估。輸出欄名用 month、forecast_error_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "month",
+       "forecast_orders",
+       "actual_orders"
+      ],
+      "calculation": "forecast_error_percent = (forecast_orders - actual_orders) / actual_orders * 100",
+      "population": "order_plan.csv 中的每一列月份，共 4 個月。",
+      "time_policy": "以 month 欄位的 YYYY-MM 曆月作為月份識別與輸出欄位。",
+      "missing_policy": "採標準有效觀測語意；計算時使用 forecast_orders 與 actual_orders 皆非缺值的列。",
+      "requested_presentation": "輸出欄位為 month、forecast_error_percent。"
+     }
+    ],
+    "assumptions": [
+     "forecast_orders 與 actual_orders 的單位皆為訂單張數，可直接依指定公式計算。",
+     "actual_orders 不為零；若存在實際訂單數為零的月份，該月份百分比誤差將無法計算。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_month",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "month",
+         "dtype": "date",
+         "output": "month_date",
+         "format": "YYYY-MM",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將 YYYY-MM 曆月轉為日期以支援明確的月份排序；轉換失敗即報錯。"
+     },
+     {
+      "id": "valid_rows",
+      "tool": "filter",
+      "inputs": [
+       "cast_month"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "and",
+        "args": [
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "is_null",
+            "args": [
+             {
+              "op": "column",
+              "column": "forecast_orders"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "is_null",
+            "args": [
+             {
+              "op": "column",
+              "column": "actual_orders"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "ne",
+          "args": [
+           {
+            "op": "column",
+            "column": "actual_orders"
+           },
+           {
+            "op": "literal",
+            "value": 0
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "保留預測與實際皆非缺值且實際訂單數不為零的有效觀測，避免百分比公式除以零。"
+     },
+     {
+      "id": "calc_error",
+      "tool": "derive",
+      "inputs": [
+       "valid_rows"
+      ],
+      "parameters": {
+       "columns": {
+        "forecast_error_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "subtract",
+             "args": [
+              {
+               "op": "column",
+               "column": "forecast_orders"
+              },
+              {
+               "op": "column",
+               "column": "actual_orders"
+              }
+             ]
+            },
+            {
+             "op": "column",
+             "column": "actual_orders"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "依指定公式（預測 − 實際）÷ 實際 × 100 計算百分比誤差；正數代表高估，負數代表低估。"
+     },
+     {
+      "id": "ordered_result",
+      "tool": "sort",
+      "inputs": [
+       "calc_error"
+      ],
+      "parameters": {
+       "by": [
+        "month_date"
+       ],
+       "ascending": true
+      },
+      "purpose": "依曆月由早到晚排序結果。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "ordered_result"
+      ],
+      "parameters": {
+       "columns": [
+        "month",
+        "forecast_error_percent"
+       ],
+       "rename": {}
+      },
+      "purpose": "輸出使用者指定的 month 與 forecast_error_percent 欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "monthly_forecast_error_percent"
+      ],
+      "title": "每月訂單預測百分比誤差",
+      "chart_type": "table",
+      "x": "month",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 order_plan.csv，按每列月份計算 forecast_error_percent = (forecast_orders - actual_orders) / actual_orders × 100。先將 YYYY-MM 的 month 轉為日期並按月份排序，再僅使用 forecast_orders 與 actual_orders 皆非缺值且 actual_orders 不為 0 的列；缺值或實際訂單數為 0 的月份不產生誤差值。輸出為純數值表，欄名為 month、forecast_error_percent；百分比已在公式中乘以 100，因此圖表 percent 設為 false。"
+   }
+  },
+  {
+   "id": "bank_rate_left_join",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "可能有職業完全沒有申購者；每個職業都有",
+   "suite": "synthetic-v3",
+   "case": "real_bank_job_subscription_rate",
+   "origin": "limited-7d43ae9-synthetic-v3 / real_bank_job_subscription_rate-r1",
+   "intent": {
+    "goal": "按 job 分組，計算各 job 的申購人數、資料列數與申購百分比，並輸出完整分組表。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_job_subscription_summary",
+      "question": "各 job 的 subscribed_rows、row_count 與 subscription_percent 是多少？",
+      "evidence_quotes": [
+       "y=yes 表示申購。按 job 計算 subscribed_rows、row_count 與 subscription_percent=subscribed_rows/row_count*100；contact=unknown 是有效類別，不是缺值。輸出完整 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "job",
+       "y",
+       "subscribed_rows",
+       "row_count",
+       "subscription_percent"
+      ],
+      "calculation": "以 job 分組；subscribed_rows 為 y=yes 的列數；row_count 為各 job 的總列數；subscription_percent=subscribed_rows/row_count*100。contact=unknown 視為有效類別，不作為缺值處理。",
+      "population": "source 中的全部 20 筆資料，依 job 的所有類別分組。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意；本資料相關欄位均無缺值，contact 的 unknown 為有效類別。",
+      "requested_presentation": "輸出包含所有 job 類別的完整 table。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "subscribed_only",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "eq",
+        "args": [
+         {
+          "op": "column",
+          "column": "y"
+         },
+         {
+          "op": "literal",
+          "value": "yes"
+         }
+        ]
+       }
+      },
+      "purpose": "篩選 y=yes 的申購資料列；contact=unknown 維持為有效類別且未作缺值處理。"
+     },
+     {
+      "id": "subscribed_by_job",
+      "tool": "aggregate",
+      "inputs": [
+       "subscribed_only"
+      ],
+      "parameters": {
+       "by": [
+        "job"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "subscribed_rows"
+        }
+       ]
+      },
+      "purpose": "按 job 計算 y=yes 的申購資料列數。"
+     },
+     {
+      "id": "rows_by_job",
+      "tool": "aggregate",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "by": [
+        "job"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "row_count"
+        }
+       ]
+      },
+      "purpose": "按 job 計算全部資料列數，涵蓋來源中的所有 20 筆資料。"
+     },
+     {
+      "id": "job_summary",
+      "tool": "join",
+      "inputs": [
+       "rows_by_job",
+       "subscribed_by_job"
+      ],
+      "parameters": {
+       "on": [
+        "job"
+       ],
+       "how": "left",
+       "cardinality": "one_to_one"
+      },
+      "purpose": "依 job 合併各組總列數與申購列數；所有 job 類別均保留。"
+     },
+     {
+      "id": "summary_with_percent",
+      "tool": "derive",
+      "inputs": [
+       "job_summary"
+      ],
+      "parameters": {
+       "columns": {
+        "subscription_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "subscribed_rows"
+            },
+            {
+             "op": "column",
+             "column": "row_count"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "依 subscribed_rows/row_count*100 計算申購百分比，不進行額外百分比縮放。"
+     },
+     {
+      "id": "complete_table",
+      "tool": "project",
+      "inputs": [
+       "summary_with_percent"
+      ],
+      "parameters": {
+       "columns": [
+        "job",
+        "subscribed_rows",
+        "row_count",
+        "subscription_percent"
+       ]
+      },
+      "purpose": "輸出包含所有 job 類別的完整分組表。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "complete_table",
+      "requirement_ids": [
+       "req_job_subscription_summary"
+      ],
+      "title": "各 job 申購摘要",
+      "chart_type": "table",
+      "x": "job",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 uci_bank_marketing_slice.csv 的全部 20 筆資料。先以 y=yes 篩選申購列，再按 job 使用 row_count 計算 subscribed_rows；另對完整來源按 job 使用 row_count 計算各組 row_count，最後以 subscribed_rows/row_count*100 計算 subscription_percent。contact=unknown 是有效原始類別，未視為缺值。未指定缺值排除，且相關欄位均無缺值，因此保留所有 job 類別並輸出完整 table。"
+   }
+  },
+  {
+   "id": "survey_filter_first",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "可能有部門完全沒有有效分數；每個部門都有",
+   "suite": "heldout-v1",
+   "case": "survey_score_with_code",
+   "origin": "unsupported-cb996af-heldout-v1 / survey_score_with_code-r1",
+   "intent": {
+    "goal": "計算各部門的平均滿意度與有效回覆數，並以指定欄名輸出。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "department_satisfaction_summary",
+      "question": "各部門的平均滿意度和有效回覆數是多少？",
+      "evidence_quotes": [
+       "各部門的平均滿意度和有效回覆數是多少？輸出欄名用 department、valid_responses、avg_score。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "department",
+       "score"
+      ],
+      "calculation": "依 department 分組；valid_responses 為 score 介於 1 至 5 的有效回覆筆數；avg_score 為同一有效回覆母體的 score 平均值。輸出欄名為 department、valid_responses、avg_score。",
+      "population": "survey.csv 中每列一份回覆，按 department 分組。有效回覆限定為 score 1 至 5 分；score=0 代表未作答，不列入有效回覆。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：score 缺值不列入 valid_responses 或 avg_score；各部門仍保留分組，若無有效 score，avg_score 為空值。",
+      "requested_presentation": "表格欄名依序為 department、valid_responses、avg_score。"
+     }
+    ],
+    "assumptions": [
+     "依欄位代碼定義，score=0 不是分數；只有 1 至 5 分視為有效滿意度回覆。",
+     "未提供時間欄位，因此不進行時間篩選。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "valid_scores",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "and",
+        "args": [
+         {
+          "op": "ge",
+          "args": [
+           {
+            "op": "column",
+            "column": "score"
+           },
+           {
+            "op": "literal",
+            "value": 1
+           }
+          ]
+         },
+         {
+          "op": "le",
+          "args": [
+           {
+            "op": "column",
+            "column": "score"
+           },
+           {
+            "op": "literal",
+            "value": 5
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留 score 介於 1 至 5 的有效滿意度回覆，排除 0、缺值及範圍外資料。"
+     },
+     {
+      "id": "department_summary",
+      "tool": "aggregate",
+      "inputs": [
+       "valid_scores"
+      ],
+      "parameters": {
+       "by": [
+        "department"
+       ],
+       "metrics": [
+        {
+         "column": "score",
+         "operation": "count",
+         "output": "valid_responses"
+        },
+        {
+         "column": "score",
+         "operation": "mean",
+         "output": "avg_score"
+        }
+       ]
+      },
+      "purpose": "依 department 分組，計算有效回覆數與有效 score 的平均值。"
+     },
+     {
+      "id": "ordered_summary",
+      "tool": "project",
+      "inputs": [
+       "department_summary"
+      ],
+      "parameters": {
+       "columns": [
+        "department",
+        "valid_responses",
+        "avg_score"
+       ]
+      },
+      "purpose": "依需求指定欄名與欄位順序輸出結果。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "ordered_summary",
+      "requirement_ids": [
+       "department_satisfaction_summary"
+      ],
+      "title": "各部門平均滿意度與有效回覆數",
+      "chart_type": "table",
+      "x": "department",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 survey.csv，按 department 分組。先以 score >= 1 且 score <= 5 篩選有效回覆，因此 score=0 與缺值不納入；再以 count(score) 計算 valid_responses、以 mean(score) 計算 avg_score。因缺值政策要求保留無有效 score 的部門，若執行器在分組後保留該部門，其 avg_score 應為空值；本流程不進行時間篩選。"
+   }
+  },
+  {
+   "id": "bike_no_gap_months",
+   "label": "sound",
+   "group": "once_blocked",
+   "evidence": "hidden",
+   "worry": "來源期間可能有整月沒有資料；月份是連續的",
+   "suite": "synthetic-v3",
+   "case": "real_bike_monthly_growth",
+   "origin": "unsupported-cb996af-synthetic-v3 / real_bike_monthly_growth-r3",
+   "intent": {
+    "goal": "將 dteday 轉為曆月分桶，按月份加總 cnt，依月份先後計算連續月份的 growth_percent，並輸出折線圖及完整明細表。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "monthly_cnt_growth",
+      "question": "每月的總借用次數與相對前一月份的成長率為何？",
+      "evidence_quotes": [
+       "將 dteday 依月分桶，按月加總 cnt，再按連續月份計算 growth_percent；先依月份排序。",
+       "輸出折線圖與 month、total_cnt、growth_percent 的完整 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "dteday",
+       "cnt",
+       "month",
+       "total_cnt",
+       "growth_percent"
+      ],
+      "calculation": "以 dteday 的曆年月份作為 month；各 month 的 total_cnt 為 cnt 的加總；growth_percent 從第二個月份起計算為 (當月 total_cnt - 前一月 total_cnt) / 前一月 total_cnt × 100，首月無前一月則為空值。依 month 升冪排序。",
+      "population": "source 中的全部 12 筆日資料。",
+      "time_policy": "以 dteday 的曆年月份分桶；依連續的曆月順序計算相鄰月份成長率。",
+      "missing_policy": "採標準有效觀測語意：加總時忽略 cnt 缺值；若某月所有 cnt 均缺值則該月 total_cnt 保留空值；首月 growth_percent 保留空值。",
+      "requested_presentation": "輸出依 month 升冪排序、包含 month、total_cnt、growth_percent 的完整 table，並以月份為橫軸、total_cnt 為主序列呈現折線圖。"
+     }
+    ],
+    "assumptions": [
+     "growth_percent 採相對前一曆月的百分比變化定義。",
+     "資料中的月份均納入結果；若來源期間存在沒有資料的曆月，將依連續曆月序列保留該月並使其彙總值為空值。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "month_bucket",
+      "tool": "date",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "operations": [
+        {
+         "column": "dteday",
+         "operation": "bucket",
+         "output": "month",
+         "grain": "month"
+        }
+       ]
+      },
+      "purpose": "將 dteday 轉為曆月 month，保留來源資料的月份資訊。"
+     },
+     {
+      "id": "monthly_total",
+      "tool": "aggregate",
+      "inputs": [
+       "month_bucket"
+      ],
+      "parameters": {
+       "by": [
+        "month"
+       ],
+       "metrics": [
+        {
+         "column": "cnt",
+         "operation": "sum",
+         "output": "total_cnt"
+        }
+       ]
+      },
+      "purpose": "按 month 加總 cnt；忽略 cnt 缺值，若整月 cnt 均缺值則 total_cnt 保留空值。"
+     },
+     {
+      "id": "monthly_sorted",
+      "tool": "sort",
+      "inputs": [
+       "monthly_total"
+      ],
+      "parameters": {
+       "by": [
+        "month"
+       ],
+       "ascending": true
+      },
+      "purpose": "先依 month 升冪排序，確保視窗運算按曆月先後進行。"
+     },
+     {
+      "id": "monthly_growth",
+      "tool": "window",
+      "inputs": [
+       "monthly_sorted"
+      ],
+      "parameters": {
+       "column": "total_cnt",
+       "operation": "growth",
+       "order_by": "month",
+       "output": "growth_percent",
+       "periods": 1,
+       "by": [],
+       "require_consecutive": true,
+       "period_grain": "month",
+       "first": "null"
+      },
+      "purpose": "依連續曆月計算 growth_percent；公式為 (當月 total_cnt－前一月 total_cnt)／前一月 total_cnt×100。首月、缺少相鄰曆月或無法計算時保留空值；growth 已直接輸出百分點，不再乘以 100。"
+     },
+     {
+      "id": "monthly_output",
+      "tool": "project",
+      "inputs": [
+       "monthly_growth"
+      ],
+      "parameters": {
+       "columns": [
+        "month",
+        "total_cnt",
+        "growth_percent"
+       ]
+      },
+      "purpose": "輸出需求指定的 month、total_cnt、growth_percent 完整明細欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "monthly_output",
+      "requirement_ids": [
+       "monthly_cnt_growth"
+      ],
+      "title": "每月借用次數",
+      "chart_type": "line",
+      "x": "month",
+      "y": "total_cnt",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "monthly_output",
+      "requirement_ids": [
+       "monthly_cnt_growth"
+      ],
+      "title": "每月借用次數與成長率明細表",
+      "chart_type": "table",
+      "x": "month",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 source 的全部 12 筆日資料。先將 dteday 依曆月分桶，再按 month 加總 cnt 並依 month 升冪排序，最後以 window growth 計算相對前一連續曆月的 growth_percent。growth 的輸出已是百分點，未再次乘以 100；首月及缺少連續相鄰月份時保留空值。加總忽略 cnt 缺值，若某月全部 cnt 缺值則 total_cnt 保留空值。輸出包含以 month 為橫軸、total_cnt 為主序列的折線圖，以及包含三個指定欄位的完整表格。"
+   }
+  },
+  {
+   "id": "recent_average",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "boundary-v1",
+   "case": "recent_average_revenue",
+   "origin": "limited-7d43ae9-boundary-v1 / recent_average_revenue-r1",
+   "intent": {
+    "goal": "計算各產品在2025年4月至6月期間的平均每月營收，並以指定欄名輸出結果。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "各產品在2025年4到6月的平均每月營收是多少？",
+      "evidence_quotes": [
+       "各產品在 2025 年 4 到 6 月的平均每月營收是多少？輸出欄名用 product、avg_monthly_revenue。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "product",
+       "month",
+       "revenue"
+      ],
+      "calculation": "按 product 分組，針對 month 為2025-04、2025-05、2025-06的 revenue 計算算術平均。revenue 單位為千元。",
+      "population": "資料中各產品於2025年4月至6月的月營收紀錄。",
+      "time_policy": "曆月期間2025-04至2025-06，包含起訖月份。",
+      "missing_policy": "依標準有效觀測語意計算平均值，忽略 revenue 缺值；本資料 revenue 無缺值。",
+      "requested_presentation": "輸出欄名為 product、avg_monthly_revenue。"
+     }
+    ],
+    "assumptions": [
+     "month 欄位的 YYYY-MM 文字可直接作為曆月期間篩選。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "filter_period",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "and",
+        "args": [
+         {
+          "op": "ge",
+          "args": [
+           {
+            "op": "column",
+            "column": "month"
+           },
+           {
+            "op": "literal",
+            "value": "2025-04"
+           }
+          ]
+         },
+         {
+          "op": "le",
+          "args": [
+           {
+            "op": "column",
+            "column": "month"
+           },
+           {
+            "op": "literal",
+            "value": "2025-06"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "篩選2025年4月至6月的曆月資料，包含起訖月份。"
+     },
+     {
+      "id": "avg_by_product",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_period"
+      ],
+      "parameters": {
+       "by": [
+        "product"
+       ],
+       "metrics": [
+        {
+         "column": "revenue",
+         "operation": "mean",
+         "output": "avg_monthly_revenue"
+        }
+       ]
+      },
+      "purpose": "按產品分組，計算期間內月營收的算術平均；revenue單位為千元，平均計算忽略缺值。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "avg_by_product",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "各產品2025年4月至6月平均每月營收",
+      "chart_type": "table",
+      "x": "product",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "先以month欄位的YYYY-MM文字篩選2025-04至2025-06，包含起訖月份；再按product分組，對revenue計算算術平均，輸出欄名為product與avg_monthly_revenue。依需求採標準有效觀測語意，平均值忽略revenue缺值；本資料標示無缺值。結果以純數值表呈現，percent設為false。"
+   }
+  },
+  {
+   "id": "churn_flagged",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "heldout-v1",
+   "case": "churn_rate_by_plan",
+   "origin": "limited-7d43ae9-heldout-v1 / churn_rate_by_plan-r2",
+   "intent": {
+    "goal": "計算各訂閱方案的流失率，排除尚未確認是否流失的客戶，並輸出指定欄名。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_plan_churn_rate",
+      "question": "各方案的流失率是多少？",
+      "evidence_quotes": [
+       "各方案的流失率是多少？還沒確認是否流失的客戶不要算進分母。輸出欄名用 plan、churned_customers、known_customers、churn_percent（25 代表 25%）。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "plan",
+       "churned",
+       "churn_percent"
+      ],
+      "calculation": "依 plan 分組；churned_customers 為 churned=1 的客戶數，known_customers 為 churned 非空白的客戶數，churn_percent = churned_customers / known_customers × 100。輸出欄名為 plan、churned_customers、known_customers、churn_percent。",
+      "population": "subscriptions.csv 中 churned 已確認的客戶（churned=1 或 churned=0）；churned 空白的客戶不納入分母或分子。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：churned 空白視為尚未確認並排除；各方案的已確認觀測數作為 known_customers。",
+      "requested_presentation": "逐一呈現所有方案，欄名依序為 plan、churned_customers、known_customers、churn_percent；churn_percent 以百分點表示，例如 25 代表 25%。"
+     }
+    ],
+    "assumptions": [
+     "方案分組使用 plan 欄位中的現有值。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "known_only",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "churned"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "排除尚未確認流失狀態的客戶，只保留 churned 非空白的有效觀測。"
+     },
+     {
+      "id": "add_churn_flag",
+      "tool": "derive",
+      "inputs": [
+       "known_only"
+      ],
+      "parameters": {
+       "columns": {
+        "churn_flag": {
+         "op": "case_when",
+         "args": [
+          {
+           "op": "eq",
+           "args": [
+            {
+             "op": "column",
+             "column": "churned"
+            },
+            {
+             "op": "literal",
+             "value": 1
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 1
+          },
+          {
+           "op": "literal",
+           "value": 0
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "將已流失客戶標記為 1，仍在使用客戶標記為 0。"
+     },
+     {
+      "id": "plan_counts",
+      "tool": "aggregate",
+      "inputs": [
+       "add_churn_flag"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "column": "churn_flag",
+         "operation": "sum",
+         "output": "churned_customers"
+        },
+        {
+         "operation": "row_count",
+         "output": "known_customers"
+        }
+       ]
+      },
+      "purpose": "依方案彙總流失客戶數與已確認狀態的客戶總數；known_customers 使用 row_count。"
+     },
+     {
+      "id": "calculate_churn_percent",
+      "tool": "derive",
+      "inputs": [
+       "plan_counts"
+      ],
+      "parameters": {
+       "columns": {
+        "churn_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "churned_customers"
+            },
+            {
+             "op": "column",
+             "column": "known_customers"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "計算各方案流失率，公式為 churned_customers / known_customers × 100，輸出百分點數值。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calculate_churn_percent"
+      ],
+      "parameters": {
+       "columns": [
+        "plan",
+        "churned_customers",
+        "known_customers",
+        "churn_percent"
+       ]
+      },
+      "purpose": "保留並依需求順序輸出指定欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_plan_churn_rate"
+      ],
+      "title": "各方案流失率",
+      "chart_type": "table",
+      "x": "plan",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 subscriptions.csv。先以 churned 非空白篩選已確認客戶，排除尚未確認者；再依 plan 分組，以 churned=1 的旗標加總得到 churned_customers，並以 row_count 得到 known_customers。churn_percent 以 churned_customers / known_customers × 100 計算，25 代表 25%。缺值政策為排除 churned 空白列；輸出為包含所有方案的純數值表，percent 設為 false 以避免額外百分比縮放。"
+   }
+  },
+  {
+   "id": "growth_with_gap",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "heldout-v1",
+   "case": "mom_growth_with_gap",
+   "origin": "limited-7d43ae9-heldout-v1 / mom_growth_with_gap-r1",
+   "intent": {
+    "goal": "計算每個曆月活躍用戶相對前一個連續曆月的月增長百分比，資料缺少四月時不計算五月相對三月的成長率。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "每個月的活躍用戶相對上個月成長了多少百分比？",
+      "evidence_quotes": [
+       "每個月的活躍用戶相對上個月成長了多少百分比？資料缺了四月，五月不能拿三月來比。輸出欄名用 month、active_users、mom_growth_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "month",
+       "active_users"
+      ],
+      "calculation": "依 month 的 YYYY-MM 曆月排序，對每個月份計算 (當月 active_users - 前一個連續曆月 active_users) / 前一個連續曆月 active_users × 100%；若不存在前一個連續曆月，mom_growth_percent 為空值。",
+      "population": "source 中每列一個月份的所有有效觀測。",
+      "time_policy": "以 month 的 YYYY-MM 作為曆月；只與前一個連續曆月比較，缺少任何中間月份時不跨月比較。",
+      "missing_policy": "採標準有效觀測語意：計算使用非缺值的 active_users；因目前資料欄位無缺值，僅對沒有前一個連續曆月的月份保留 mom_growth_percent 空值。",
+      "requested_presentation": "輸出欄名為 month、active_users、mom_growth_percent。"
+     }
+    ],
+    "assumptions": [
+     "month 的 YYYY-MM 值代表可排序且可判定連續性的曆月。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_month",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "month",
+         "dtype": "date",
+         "output": "month_date",
+         "format": "YYYY-MM",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將 YYYY-MM 曆月轉為可排序且可判定連續性的日期；轉換失敗即報錯。"
+     },
+     {
+      "id": "calc_growth",
+      "tool": "window",
+      "inputs": [
+       "cast_month"
+      ],
+      "parameters": {
+       "column": "active_users",
+       "operation": "growth",
+       "order_by": "month_date",
+       "output": "mom_growth_percent",
+       "periods": 1,
+       "require_consecutive": true,
+       "period_grain": "month"
+      },
+      "purpose": "依曆月排序計算相對前一個連續曆月的成長百分比；growth 已直接輸出百分點，缺少連續前月時保留空值，因此五月不會拿三月比較。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calc_growth"
+      ],
+      "parameters": {
+       "columns": [
+        "month",
+        "active_users",
+        "mom_growth_percent"
+       ]
+      },
+      "purpose": "保留需求指定的輸出欄名與欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "每月活躍用戶月增長",
+      "chart_type": "table",
+      "x": "month",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 monthly_active.csv，每列代表一個月份。先將 month 以 YYYY-MM 轉為日期，再依 month_date 計算 active_users 相對前一個連續曆月的 (當月-前月)/前月×100%；window growth 已直接輸出百分點，不再重複乘以 100。設定按月要求連續期間，因此資料缺少 2025-04 時，2025-05 的 mom_growth_percent 為空值；2025-06 僅在 2025-05 存在時與其比較。active_users 使用非缺值觀測，沒有前一個連續曆月的月份保留空結果。"
+   }
+  },
+  {
+   "id": "region_totals",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "heldout-v1",
+   "case": "region_shipment_totals",
+   "origin": "limited-7d43ae9-heldout-v1 / region_shipment_totals-r2",
+   "intent": {
+    "goal": "依門市主檔對應出貨單的門市與區域，計算各區域出貨金額合計，並說明無法對應門市的出貨筆數。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_region_total_amount",
+      "question": "各區域的出貨金額合計是多少？對不到門市的出貨有幾筆？",
+      "evidence_quotes": [
+       "出貨單的 store_id 對應門市主檔的 store_id。",
+       "各區域的出貨金額合計是多少？",
+       "對不到門市的出貨不算進任何區域，但要說明有幾筆。",
+       "輸出欄名用 region、total_amount。"
+      ],
+      "sources": [
+       "{{shipments.csv}}",
+       "{{stores.csv}}"
+      ],
+      "required_columns": [
+       "{{shipments.csv}}::store_id",
+       "{{shipments.csv}}::amount",
+       "{{stores.csv}}::store_id",
+       "{{stores.csv}}::region"
+      ],
+      "calculation": "以 shipments.csv 的 store_id 對應 stores.csv 的 store_id；僅將成功對應的出貨資料依 region 分組，計算 amount 的合計；另計算無法對應門市的出貨筆數。",
+      "population": "shipments.csv 的全部出貨明細；成功對應門市者納入區域合計，無法對應者排除於所有區域並單獨計數。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：amount 合計忽略缺值，若某組 amount 全為缺值則保留該組空值；store_id 缺值或找不到對應門市均視為無法對應，排除於區域合計並計入無法對應筆數。",
+      "requested_presentation": "區域結果欄名為 region、total_amount；另說明無法對應門市的出貨筆數。"
+     }
+    ],
+    "assumptions": [
+     "完整分析各區域，而非僅列出代表性區域。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "join_stores",
+      "tool": "join",
+      "inputs": [
+       "{{shipments.csv}}",
+       "{{stores.csv}}"
+      ],
+      "parameters": {
+       "left_on": [
+        "{{shipments.csv}}::store_id"
+       ],
+       "right_on": [
+        "{{stores.csv}}::store_id"
+       ],
+       "how": "left",
+       "cardinality": "many_to_one"
+      },
+      "purpose": "以出貨單 store_id 對應門市主檔 store_id，保留全部出貨明細以辨識無法對應的出貨。"
+     },
+     {
+      "id": "matched_shipments",
+      "tool": "filter",
+      "inputs": [
+       "join_stores"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "{{stores.csv}}::region"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留成功對應門市且具有區域的出貨資料。"
+     },
+     {
+      "id": "region_totals",
+      "tool": "aggregate",
+      "inputs": [
+       "matched_shipments"
+      ],
+      "parameters": {
+       "by": [
+        "{{stores.csv}}::region"
+       ],
+       "metrics": [
+        {
+         "column": "{{shipments.csv}}::amount",
+         "operation": "sum",
+         "output": "total_amount"
+        }
+       ]
+      },
+      "purpose": "依門市區域分組，計算成功對應出貨的 amount 合計；amount 缺值由 sum 忽略，若整組皆缺值則保留空值。"
+     },
+     {
+      "id": "regional_output",
+      "tool": "project",
+      "inputs": [
+       "region_totals"
+      ],
+      "parameters": {
+       "columns": [
+        "{{stores.csv}}::region",
+        "total_amount"
+       ],
+       "rename": {
+        "{{stores.csv}}::region": "region"
+       }
+      },
+      "purpose": "輸出區域結果欄名為 region、total_amount。"
+     },
+     {
+      "id": "unmatched_shipments",
+      "tool": "filter",
+      "inputs": [
+       "join_stores"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "is_null",
+        "args": [
+         {
+          "op": "column",
+          "column": "{{stores.csv}}::region"
+         }
+        ]
+       }
+      },
+      "purpose": "篩選 store_id 缺值或找不到門市主檔對應的出貨；左連接後區域為空即視為無法對應。"
+     },
+     {
+      "id": "unmatched_count",
+      "tool": "aggregate",
+      "inputs": [
+       "unmatched_shipments"
+      ],
+      "parameters": {
+       "by": [],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "unmatched_shipment_count"
+        }
+       ]
+      },
+      "purpose": "計算無法對應門市的出貨明細筆數，使用 row_count 而非 count。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "regional_output",
+      "requirement_ids": [
+       "req_region_total_amount"
+      ],
+      "title": "各區域出貨金額合計",
+      "chart_type": "table",
+      "x": "region",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "unmatched_count",
+      "requirement_ids": [
+       "req_region_total_amount"
+      ],
+      "title": "無法對應門市的出貨筆數",
+      "chart_type": "table",
+      "x": "unmatched_shipment_count",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 shipments.csv 與 stores.csv。以 shipments 的 store_id 對應 stores 的 store_id，採 left join、many_to_one；成功對應者依 region 分組並以 sum 計算 amount 合計。store_id 缺值或無法找到門市主檔者不納入任何區域，另以 row_count 計算其出貨明細筆數。amount 合計忽略缺值，若某區域 amount 全為缺值則保留該區域的空值結果。"
+   }
+  },
+  {
+   "id": "store_share",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "heldout-v1",
+   "case": "store_share_within_region",
+   "origin": "limited-7d43ae9-heldout-v1 / store_share_within_region-r1",
+   "intent": {
+    "goal": "以門市主檔中的每家門市為範圍，計算各門市出貨金額佔其所屬區域出貨總額的百分比。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "store_region_share_001",
+      "question": "每家門市的出貨金額佔所屬區域出貨總額的百分比是多少？",
+      "evidence_quotes": [
+       "出貨單的 store_id 對應門市主檔的 store_id，只看門市主檔裡的門市。",
+       "每家門市的出貨金額佔所屬區域出貨總額的百分比是多少？",
+       "輸出欄名用 store_id、region、store_amount、region_share_percent。"
+      ],
+      "sources": [
+       "{{shipments.csv}}",
+       "{{stores.csv}}"
+      ],
+      "required_columns": [
+       "{{shipments.csv}}::store_id",
+       "{{shipments.csv}}::amount",
+       "{{stores.csv}}::store_id",
+       "{{stores.csv}}::region"
+      ],
+      "calculation": "以門市主檔 store_id 對應出貨單 store_id；按門市加總 amount 得到 store_amount，再以該門市所屬 region 的所有門市出貨金額總和為分母，計算 region_share_percent = store_amount ÷ region 出貨總額 × 100%。",
+      "population": "門市主檔中的所有門市，以及其 store_id 對應的出貨單；不納入無法對應至門市主檔的出貨單。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：加總 amount 時忽略缺值；若某分組的 amount 全為缺值則該加總保留空值。store_id 缺值或無法對應門市主檔的出貨單不納入門市與區域計算。",
+      "requested_presentation": "輸出欄位依序為 store_id、region、store_amount、region_share_percent。"
+     }
+    ],
+    "assumptions": [
+     "門市主檔的 store_id 唯一，region 為每家門市的所屬區域。",
+     "區域出貨總額由該區域內門市主檔所列門市的出貨金額組成。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "store_ship_amount",
+      "tool": "aggregate",
+      "inputs": [
+       "{{shipments.csv}}"
+      ],
+      "parameters": {
+       "by": [
+        "{{shipments.csv}}::store_id"
+       ],
+       "metrics": [
+        {
+         "column": "{{shipments.csv}}::amount",
+         "operation": "sum",
+         "output": "store_amount"
+        }
+       ]
+      },
+      "purpose": "按出貨單 store_id 加總 amount，取得各門市出貨金額；加總忽略缺值，若分組的 amount 全為缺值則保留空值。"
+     },
+     {
+      "id": "shipment_amount_key",
+      "tool": "project",
+      "inputs": [
+       "store_ship_amount"
+      ],
+      "parameters": {
+       "columns": [
+        "{{shipments.csv}}::store_id",
+        "store_amount"
+       ],
+       "rename": {
+        "{{shipments.csv}}::store_id": "store_id"
+       }
+      },
+      "purpose": "將出貨彙總的門市鍵改為共用欄名 store_id，以便與門市主檔連接。"
+     },
+     {
+      "id": "stores_base",
+      "tool": "project",
+      "inputs": [
+       "{{stores.csv}}"
+      ],
+      "parameters": {
+       "columns": [
+        "{{stores.csv}}::store_id",
+        "{{stores.csv}}::region"
+       ],
+       "rename": {
+        "{{stores.csv}}::store_id": "store_id",
+        "{{stores.csv}}::region": "region"
+       }
+      },
+      "purpose": "以門市主檔保留所有門市，並整理為 store_id 與 region 欄位。"
+     },
+     {
+      "id": "stores_with_amount",
+      "tool": "join",
+      "inputs": [
+       "stores_base",
+       "shipment_amount_key"
+      ],
+      "parameters": {
+       "on": [
+        "store_id"
+       ],
+       "how": "left",
+       "cardinality": "one_to_one"
+      },
+      "purpose": "以門市主檔為母體，依 store_id 附回出貨金額；無法對應門市主檔的出貨單不會進入計算，無出貨門市仍保留且金額為空值。"
+     },
+     {
+      "id": "region_ship_total",
+      "tool": "aggregate",
+      "inputs": [
+       "stores_with_amount"
+      ],
+      "parameters": {
+       "by": [
+        "region"
+       ],
+       "metrics": [
+        {
+         "column": "store_amount",
+         "operation": "sum",
+         "output": "region_amount"
+        }
+       ]
+      },
+      "purpose": "按門市主檔中的 region 加總各門市出貨金額，取得區域出貨總額；加總忽略缺值，若區域內金額全為缺值則保留空值。"
+     },
+     {
+      "id": "stores_with_region_total",
+      "tool": "join",
+      "inputs": [
+       "stores_with_amount",
+       "region_ship_total"
+      ],
+      "parameters": {
+       "on": [
+        "region"
+       ],
+       "how": "left",
+       "cardinality": "many_to_one"
+      },
+      "purpose": "依 region 將區域出貨總額附回每家門市明細，維持每家門市一列。"
+     },
+     {
+      "id": "calc_region_share",
+      "tool": "derive",
+      "inputs": [
+       "stores_with_region_total"
+      ],
+      "parameters": {
+       "columns": {
+        "region_share_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "store_amount"
+            },
+            {
+             "op": "column",
+             "column": "region_amount"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "計算門市出貨金額占所屬區域出貨總額的百分比，公式為 store_amount ÷ region_amount × 100；分子或分母缺值時保留空值。"
+     },
+     {
+      "id": "final_region_share",
+      "tool": "project",
+      "inputs": [
+       "calc_region_share"
+      ],
+      "parameters": {
+       "columns": [
+        "store_id",
+        "region",
+        "store_amount",
+        "region_share_percent"
+       ]
+      },
+      "purpose": "依需求輸出 store_id、region、store_amount、region_share_percent 四個欄位。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_region_share",
+      "requirement_ids": [
+       "store_region_share_001"
+      ],
+      "title": "各門市占所屬區域出貨額百分比",
+      "chart_type": "table",
+      "x": "store_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "以門市主檔為完整母體，先將出貨單按 store_id 加總，再以左連接保留所有門市；無法對應門市主檔或 store_id 缺值的出貨單不會進入計算。區域總額由門市主檔所列同一 region 的門市出貨金額加總而得，最後計算 store_amount ÷ region_amount × 100。缺失 amount 在加總時忽略；若分組的 amount 全為缺值，對應加總及百分比保留空值。輸出為純數值表，因此 percent 設為 false。"
+   }
+  },
+  {
+   "id": "top_three_stores",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "heldout-v1",
+   "case": "top_stores_by_amount",
+   "origin": "limited-7d43ae9-heldout-v1 / top_stores_by_amount-r1",
+   "intent": {
+    "goal": "找出出貨金額合計最高的 3 家門市。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "出貨金額合計最高的 3 家門市是哪幾家？",
+      "evidence_quotes": [
+       "出貨金額合計最高的 3 家門市是哪幾家？",
+       "只看有 store_id 的出貨。",
+       "輸出欄名用 store_id、total_amount。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "store_id",
+       "amount"
+      ],
+      "calculation": "以 store_id 分組，計算 amount 的合計，依 total_amount 降冪排序後取前 3 家。",
+      "population": "僅納入 store_id 不缺值的出貨明細。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：amount 的合計忽略缺值；若某組 amount 全為缺值則該組合計保留缺值。",
+      "requested_presentation": "輸出欄名為 store_id、total_amount。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "filter_store",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "store_id"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留 store_id 不缺值的出貨明細。"
+     },
+     {
+      "id": "sum_by_store",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_store"
+      ],
+      "parameters": {
+       "by": [
+        "store_id"
+       ],
+       "metrics": [
+        {
+         "column": "amount",
+         "operation": "sum",
+         "output": "total_amount"
+        }
+       ]
+      },
+      "purpose": "依 store_id 分組計算 amount 合計，缺值依標準合計語意忽略；若某組全為缺值則合計保留缺值。"
+     },
+     {
+      "id": "sort_total",
+      "tool": "sort",
+      "inputs": [
+       "sum_by_store"
+      ],
+      "parameters": {
+       "by": [
+        "total_amount"
+       ],
+       "ascending": false
+      },
+      "purpose": "依 total_amount 降冪排序門市。"
+     },
+     {
+      "id": "top_three",
+      "tool": "limit",
+      "inputs": [
+       "sort_total"
+      ],
+      "parameters": {
+       "count": 3
+      },
+      "purpose": "取出出貨金額合計最高的 3 家門市。"
+     },
+     {
+      "id": "final_columns",
+      "tool": "project",
+      "inputs": [
+       "top_three"
+      ],
+      "parameters": {
+       "columns": [
+        "store_id",
+        "total_amount"
+       ]
+      },
+      "purpose": "輸出指定欄位 store_id 與 total_amount。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_columns",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "出貨金額合計最高的 3 家門市",
+      "chart_type": "table",
+      "x": "store_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 shipments.csv 的出貨明細。先以 is_null(store_id) 的否定條件排除 store_id 缺值的資料列，再按 store_id 分組加總 amount，依 total_amount 降冪排序並取前 3 名，最後僅輸出 store_id 與 total_amount。amount 合計忽略缺值；若某門市的 amount 全為缺值，該門市合計保留缺值。本結果為純數值表，因此使用 chart_type=table 且 percent=false。"
+   }
+  },
+  {
+   "id": "score_bins",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "synthetic-v3",
+   "case": "fixed_score_bins",
+   "origin": "limited-7d43ae9-synthetic-v3 / fixed_score_bins-r1",
+   "intent": {
+    "goal": "排除 score 缺值後，依固定邊界建立 score_band，按區間計算各 score_band 的 row_count，並輸出指定欄名。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_score_band_row_count",
+      "question": "排除 score 缺值後，依固定邊界 [0,50,70,85,101] 建立 score_band，依工具區間規則按箱計算 row_count。",
+      "evidence_quotes": [
+       "排除 score 缺值後，以固定邊界 [0,50,70,85,101] 建立 score_band，依工具區間規則按箱計算 row_count。",
+       "輸出欄名固定為 score_band、row_count。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "score"
+      ],
+      "calculation": "僅納入 score 有效觀測；依固定邊界 [0,50,70,85,101] 與既定區間規則將 score 歸入 score_band，按 score_band 計算 row_count。",
+      "population": "scores.csv 中 score 非缺值的資料列。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：排除 score 缺值；各區間的 row_count 僅計入 score 有效的資料列。",
+      "requested_presentation": "輸出欄名固定為 score_band、row_count。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "filter_valid_score",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "score"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "排除 score 缺值，僅保留有效觀測。"
+     },
+     {
+      "id": "create_score_band",
+      "tool": "bin",
+      "inputs": [
+       "filter_valid_score"
+      ],
+      "parameters": {
+       "column": "score",
+       "output": "score_band",
+       "method": "fixed",
+       "bins": 4,
+       "edges": [
+        0,
+        50,
+        70,
+        85,
+        101
+       ]
+      },
+      "purpose": "依固定邊界 [0,50,70,85,101] 按工具區間規則建立 score_band。"
+     },
+     {
+      "id": "count_by_score_band",
+      "tool": "aggregate",
+      "inputs": [
+       "create_score_band"
+      ],
+      "parameters": {
+       "by": [
+        "score_band"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "row_count"
+        }
+       ]
+      },
+      "purpose": "按 score_band 計算資料列數。"
+     },
+     {
+      "id": "select_output_columns",
+      "tool": "project",
+      "inputs": [
+       "count_by_score_band"
+      ],
+      "parameters": {
+       "columns": [
+        "score_band",
+        "row_count"
+       ]
+      },
+      "purpose": "輸出固定欄名 score_band、row_count。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "select_output_columns",
+      "requirement_ids": [
+       "req_score_band_row_count"
+      ],
+      "title": "各 Score 區間資料列數",
+      "chart_type": "table",
+      "x": "score_band",
+      "y": "row_count",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 scores.csv。先以 is_null(score) 的否定條件排除 score 缺值，再使用固定邊界 [0,50,70,85,101] 依工具區間規則分箱為 score_band，最後以 row_count（資料列數）按 score_band 彙總。輸出僅保留 score_band 與 row_count；缺值資料列不納入任何區間。"
+   }
+  },
+  {
+   "id": "jcic_share",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "synthetic-v3",
+   "case": "real_jcic_2024_revenue_share",
+   "origin": "limited-7d43ae9-synthetic-v3 / real_jcic_2024_revenue_share-r1",
+   "intent": {
+    "goal": "篩選年=2024的資料，依是否公開發行呈現營收總和與企業家數，並計算全體營收 grand_total 及各類別營收占比。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_2024_revenue_summary",
+      "question": "年=2024時，是否公開發行各類別的營收總和_仟元、企業家數、全體營收 grand_total 與 revenue_share_percent 為何？",
+      "evidence_quotes": [
+       "只取年=2024，計算公開與非公開企業的營收總和_仟元及全體營收 grand_total，再 broadcast 總計並計算 revenue_share_percent。",
+       "輸出是否公開發行、營收總和_仟元、企業家數、grand_total、revenue_share_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "年",
+       "是否公開發行",
+       "營收總和_仟元",
+       "企業家數"
+      ],
+      "calculation": "篩選年=2024；保留是否公開發行的各類別列。grand_total=所有類別的營收總和_仟元加總，並對每個類別列廣播相同值；revenue_share_percent=該類別營收總和_仟元/grand_total×100。企業家數直接呈現原欄位值。",
+      "population": "source 中年=2024的公開與非公開企業資料列；是否公開發行代碼為1=是、0=否。",
+      "time_policy": "僅使用年欄位等於2024的資料。",
+      "missing_policy": "採標準有效觀測語意；本需求相關欄位目前無缺值。",
+      "requested_presentation": "輸出欄位依序為：是否公開發行、營收總和_仟元、企業家數、grand_total、revenue_share_percent。"
+     }
+    ],
+    "assumptions": [
+     "grand_total為年=2024之公開與非公開兩類別營收總和_仟元的合計。",
+     "revenue_share_percent以各類別營收總和_仟元占 grand_total 的百分比表示。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "filter_2024",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "eq",
+        "args": [
+         {
+          "op": "column",
+          "column": "年"
+         },
+         {
+          "op": "literal",
+          "value": 2024
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留年等於2024的資料。"
+     },
+     {
+      "id": "category_summary",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_2024"
+      ],
+      "parameters": {
+       "by": [
+        "是否公開發行"
+       ],
+       "metrics": [
+        {
+         "column": "營收總和_仟元",
+         "operation": "sum",
+         "output": "營收總和_仟元"
+        },
+        {
+         "column": "企業家數",
+         "operation": "sum",
+         "output": "企業家數"
+        }
+       ]
+      },
+      "purpose": "依是否公開發行彙總營收總和與企業家數。"
+     },
+     {
+      "id": "grand_total",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_2024"
+      ],
+      "parameters": {
+       "by": [],
+       "metrics": [
+        {
+         "column": "營收總和_仟元",
+         "operation": "sum",
+         "output": "grand_total"
+        }
+       ]
+      },
+      "purpose": "計算2024年公開與非公開類別營收總和的全體總計。"
+     },
+     {
+      "id": "broadcast_total",
+      "tool": "broadcast",
+      "inputs": [
+       "category_summary",
+       "grand_total"
+      ],
+      "parameters": {},
+      "purpose": "將單列全體營收總計廣播至各公開發行類別列。"
+     },
+     {
+      "id": "calculate_share",
+      "tool": "derive",
+      "inputs": [
+       "broadcast_total"
+      ],
+      "parameters": {
+       "columns": {
+        "revenue_share_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "營收總和_仟元"
+            },
+            {
+             "op": "column",
+             "column": "grand_total"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "以各類別營收總和除以grand_total後乘以100，計算營收占比百分比。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calculate_share"
+      ],
+      "parameters": {
+       "columns": [
+        "是否公開發行",
+        "營收總和_仟元",
+        "企業家數",
+        "grand_total",
+        "revenue_share_percent"
+       ]
+      },
+      "purpose": "依需求指定欄位順序輸出結果。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_2024_revenue_summary"
+      ],
+      "title": "2024年公開與非公開企業營收摘要",
+      "chart_type": "table",
+      "x": "是否公開發行",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為source，先篩選年=2024，再依是否公開發行彙總營收總和_仟元與企業家數；另計算所有類別營收總和作為grand_total，透過broadcast附加至各類別列，最後以營收總和_仟元/grand_total×100計算revenue_share_percent。輸出保留需求指定欄位順序；依標準有效觀測語意處理缺值，來源相關欄位目前無缺值。"
+   }
+  },
+  {
+   "id": "cancellation_rate",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "synthetic-v3",
+   "case": "real_retail_cancellation_rate",
+   "origin": "limited-7d43ae9-synthetic-v3 / real_retail_cancellation_rate-r1",
+   "intent": {
+    "goal": "按 country 彙總取消列與總列數，並計算取消百分比，輸出完整表格。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "country_cancellation_summary",
+      "question": "各 country 的 cancelled_rows、row_count 與 cancellation_percent 為何？",
+      "evidence_quotes": [
+       "invoice 以 C 開頭代表取消列。按 country 計算 cancelled_rows、row_count 與 cancellation_percent=cancelled_rows/row_count*100；缺 customer_id 仍計入列數。輸出完整 table。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "invoice",
+       "country",
+       "customer_id"
+      ],
+      "calculation": "以 invoice 是否以字母 C 開頭判定取消列；按 country 分組計算 cancelled_rows=取消列數、row_count=該 country 的總列數、cancellation_percent=cancelled_rows/row_count*100。缺少 customer_id 的資料列仍納入 row_count 與相關計算。",
+      "population": "來源資料的全部 20 筆交易列，按 country 分組。",
+      "time_policy": null,
+      "missing_policy": "依標準有效觀測語意處理；customer_id 缺值不排除資料列，仍計入 row_count。",
+      "requested_presentation": "輸出包含所有 country 的完整彙總表格。"
+     }
+    ],
+    "assumptions": [
+     "invoice 欄位值以 C 開頭即判定為取消列。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "mark_cancelled",
+      "tool": "derive",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "columns": {
+        "cancelled_indicator": {
+         "op": "case_when",
+         "args": [
+          {
+           "op": "starts_with",
+           "args": [
+            {
+             "op": "column",
+             "column": "invoice"
+            },
+            {
+             "op": "literal",
+             "value": "C"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 1
+          },
+          {
+           "op": "literal",
+           "value": 0
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "依 invoice 是否以字母 C 開頭建立取消列指標；非取消列為 0。"
+     },
+     {
+      "id": "country_summary",
+      "tool": "aggregate",
+      "inputs": [
+       "mark_cancelled"
+      ],
+      "parameters": {
+       "by": [
+        "country"
+       ],
+       "metrics": [
+        {
+         "operation": "sum",
+         "column": "cancelled_indicator",
+         "output": "cancelled_rows"
+        },
+        {
+         "operation": "row_count",
+         "output": "row_count"
+        }
+       ]
+      },
+      "purpose": "按 country 彙總取消列數與資料列總數；row_count 計入所有資料列，因此 customer_id 缺值不會排除。"
+     },
+     {
+      "id": "add_percentage",
+      "tool": "derive",
+      "inputs": [
+       "country_summary"
+      ],
+      "parameters": {
+       "columns": {
+        "cancellation_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "cancelled_rows"
+            },
+            {
+             "op": "column",
+             "column": "row_count"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "依 cancelled_rows / row_count * 100 計算各 country 的取消百分比；本資料各 country 均有資料列，故分母非零。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "add_percentage",
+      "requirement_ids": [
+       "country_cancellation_summary"
+      ],
+      "title": "各國取消列摘要",
+      "chart_type": "table",
+      "x": "country",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 uci_online_retail_slice.csv 的全部 20 筆交易列。先以 invoice 以 C 開頭判定取消列，建立 1/0 指標，再按 country 彙總 cancelled_rows（指標總和）與 row_count（資料列數），最後計算 cancellation_percent = cancelled_rows / row_count * 100。row_count 不依賴 customer_id，因此 2 筆 customer_id 缺值資料仍納入；未對資料列做排除或限制。輸出為包含所有 country 的完整彙總表格。"
+   }
+  },
+  {
+   "id": "unique_account_assert",
+   "label": "sound",
+   "group": "accepted",
+   "suite": "synthetic-v3",
+   "case": "duplicate_key_assertion",
+   "origin": "limited-7d43ae9-synthetic-v3 / duplicate_key_assertion-r1",
+   "intent": {
+    "goal": "先驗證 account_id 唯一且非空；僅在驗證通過後，按 account_id 顯示 balance。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_account_balance_gate",
+      "question": "account_id 是否唯一且非空？若通過，按 account_id 顯示 balance。",
+      "evidence_quotes": [
+       "先 assert account_id 唯一且非空；只有通過後才按 account_id 顯示 balance。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "account_id",
+       "balance"
+      ],
+      "calculation": "先檢查 account_id 的非空性與唯一性；僅當兩者皆通過時，列出每筆 account_id 對應的 balance。",
+      "population": "source 中的全部資料列。",
+      "time_policy": null,
+      "missing_policy": "account_id 與 balance 採標準有效觀測語意；account_id 不得缺值，balance 顯示其有效觀測值。",
+      "requested_presentation": "依 account_id 顯示 balance，且僅在唯一性與非空驗證通過後呈現。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "assert_account_id",
+      "tool": "assert",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "unique": [
+        [
+         "account_id"
+        ]
+       ],
+       "non_null": [
+        "account_id"
+       ]
+      },
+      "purpose": "驗證 account_id 全部非空且唯一；任一檢查失敗即中止後續分析。"
+     },
+     {
+      "id": "show_account_balance",
+      "tool": "project",
+      "inputs": [
+       "assert_account_id"
+      ],
+      "parameters": {
+       "columns": [
+        "account_id",
+        "balance"
+       ]
+      },
+      "purpose": "僅在 account_id 唯一且非空驗證通過後，依 account_id 顯示對應的 balance。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "show_account_balance",
+      "requirement_ids": [
+       "req_account_balance_gate"
+      ],
+      "title": "Account Balance",
+      "chart_type": "table",
+      "x": "account_id",
+      "y": "balance",
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "先對來源全部資料列的 account_id 執行唯一性與非空性 assert；assert 失敗時整個分析中止，因此不會呈現 balance。通過後僅保留 account_id 與 balance，以表格依 account_id 顯示 balance。account_id 不允許缺值；balance 依來源有效觀測值呈現。"
+   }
+  },
+  {
+   "id": "churn_null_instead_of_zero",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "沒有流失的方案，流失數與流失率變成空值而不是 0",
+   "suite": "heldout-v1",
+   "case": "churn_rate_by_plan",
+   "origin": "limited-7d43ae9-heldout-v1 / churn_rate_by_plan-r1",
+   "intent": {
+    "goal": "計算各訂閱方案的流失率，並以指定欄名輸出。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_plan_churn_rate",
+      "question": "各方案的流失率是多少？",
+      "evidence_quotes": [
+       "各方案的流失率是多少？",
+       "還沒確認是否流失的客戶不要算進分母。",
+       "輸出欄名用 plan、churned_customers、known_customers、churn_percent（25 代表 25%）。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "plan",
+       "churned"
+      ],
+      "calculation": "按 plan 分組；churned_customers 為 churned=1 的客戶數；known_customers 為 churned 非空白（已確認為 0 或 1）的客戶數；churn_percent = churned_customers / known_customers × 100。",
+      "population": "subscriptions.csv 中的每位訂閱客戶，依 plan 分組。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：churned 為空白（尚未確認）者排除於 known_customers 分母及 churned_customers 分子；plan 非空白者納入其方案分組。",
+      "requested_presentation": "輸出欄名依序為 plan、churned_customers、known_customers、churn_percent；churn_percent 以百分比數值呈現，例如 25 代表 25%。"
+     }
+    ],
+    "assumptions": [
+     "churned 欄位代碼依資料說明解讀：1=已流失、0=仍在使用、空白=尚未確認。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "known_filter",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "ne",
+        "args": [
+         {
+          "op": "column",
+          "column": "churned"
+         },
+         {
+          "op": "literal",
+          "value": null
+         }
+        ]
+       }
+      },
+      "purpose": "排除尚未確認流失狀態的客戶，保留 churned 已確認為 0 或 1 的資料。"
+     },
+     {
+      "id": "known_aggregate",
+      "tool": "aggregate",
+      "inputs": [
+       "known_filter"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "known_customers"
+        }
+       ]
+      },
+      "purpose": "依 plan 計算已確認流失狀態的客戶列數，作為 known_customers 分母。"
+     },
+     {
+      "id": "churn_filter",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "eq",
+        "args": [
+         {
+          "op": "column",
+          "column": "churned"
+         },
+         {
+          "op": "literal",
+          "value": 1
+         }
+        ]
+       }
+      },
+      "purpose": "篩選 churned=1 的已流失客戶，尚未確認者不會進入流失分子。"
+     },
+     {
+      "id": "churn_aggregate",
+      "tool": "aggregate",
+      "inputs": [
+       "churn_filter"
+      ],
+      "parameters": {
+       "by": [
+        "plan"
+       ],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "churned_customers"
+        }
+       ]
+      },
+      "purpose": "依 plan 計算 churned=1 的客戶列數，作為 churned_customers 分子。"
+     },
+     {
+      "id": "combine_counts",
+      "tool": "join",
+      "inputs": [
+       "known_aggregate",
+       "churn_aggregate"
+      ],
+      "parameters": {
+       "on": [
+        "plan"
+       ],
+       "how": "left",
+       "cardinality": "one_to_one"
+      },
+      "purpose": "以 plan 合併分母與分子；保留所有有已確認客戶的方案，並明確宣告一對一基數。"
+     },
+     {
+      "id": "calculate_rate",
+      "tool": "derive",
+      "inputs": [
+       "combine_counts"
+      ],
+      "parameters": {
+       "columns": {
+        "churn_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "churned_customers"
+            },
+            {
+             "op": "column",
+             "column": "known_customers"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "計算各方案流失率，公式為 churned_customers / known_customers × 100；輸出 25 代表 25%。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calculate_rate"
+      ],
+      "parameters": {
+       "columns": [
+        "plan",
+        "churned_customers",
+        "known_customers",
+        "churn_percent"
+       ]
+      },
+      "purpose": "依需求指定欄位與順序輸出結果表。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_plan_churn_rate"
+      ],
+      "title": "各方案流失率",
+      "chart_type": "table",
+      "x": "plan",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 subscriptions.csv，每列代表一位訂閱客戶。先排除 churned 空白值以計算各 plan 的 known_customers，再從 churned=1 的資料計算 churned_customers，最後以 churned_customers / known_customers × 100 得到 churn_percent。plan 依需求須為非空白；本資料 plan 無缺值。尚未確認流失的客戶不納入分子或分母；表格保留實際百分比數值，25 表示 25%。"
+   }
+  },
+  {
+   "id": "full_join_drops_target_sku",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "full join 後只取左表 sku，只存在於右表的 sku 變成空白",
+   "suite": "synthetic-v3",
+   "case": "full_join_null_keys",
+   "origin": "limited-7d43ae9-synthetic-v3 / full_join_null_keys-r2",
+   "intent": {
+    "goal": "將實際存貨與目標存貨依 sku 進行 one_to_one full join，列出所有 sku 的實際數量與目標數量。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "actual.sku 對應 target.sku，列出所有 sku 的 actual_qty 與 target_qty。",
+      "evidence_quotes": [
+       "actual.sku 對應 target.sku，兩側非空 sku 都唯一。以 one_to_one full join 列出所有 sku 的 actual_qty 與 target_qty；空 sku 不可互相匹配。輸出純 table，欄名固定為 sku、actual_qty、target_qty。"
+      ],
+      "sources": [
+       "{{inventory_actual.csv}}",
+       "{{inventory_target.csv}}"
+      ],
+      "required_columns": [
+       "{{inventory_actual.csv}}::sku",
+       "{{inventory_actual.csv}}::actual_qty",
+       "{{inventory_target.csv}}::sku",
+       "{{inventory_target.csv}}::target_qty"
+      ],
+      "calculation": "以 actual.sku 與 target.sku 為鍵執行 one_to_one full join；非空 sku 相等時匹配，空 sku 不與任何另一側空 sku 或非空 sku 匹配；保留兩側所有資料列，輸出欄位 sku、actual_qty、target_qty。",
+      "population": "inventory_actual.csv 與 inventory_target.csv 的所有資料列。",
+      "time_policy": null,
+      "missing_policy": "依工具標準有效觀測語意處理缺值；join 鍵的空值不匹配且兩側資料列保留，未匹配側的數量欄位保留缺值。",
+      "requested_presentation": "純 table，欄名固定為 sku、actual_qty、target_qty。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "full_join_inventory",
+      "tool": "join",
+      "inputs": [
+       "{{inventory_actual.csv}}",
+       "{{inventory_target.csv}}"
+      ],
+      "parameters": {
+       "left_on": [
+        "{{inventory_actual.csv}}::sku"
+       ],
+       "right_on": [
+        "{{inventory_target.csv}}::sku"
+       ],
+       "how": "full",
+       "cardinality": "one_to_one"
+      },
+      "purpose": "以 actual.sku 與 target.sku 執行 one_to_one full join；非空且相等的 sku 配對，空鍵不互相匹配，並保留兩側所有資料列。"
+     },
+     {
+      "id": "format_inventory_table",
+      "tool": "project",
+      "inputs": [
+       "full_join_inventory"
+      ],
+      "parameters": {
+       "columns": [
+        "{{inventory_actual.csv}}::sku",
+        "{{inventory_actual.csv}}::actual_qty",
+        "{{inventory_target.csv}}::target_qty"
+       ],
+       "rename": {
+        "{{inventory_actual.csv}}::sku": "sku",
+        "{{inventory_actual.csv}}::actual_qty": "actual_qty",
+        "{{inventory_target.csv}}::target_qty": "target_qty"
+       }
+      },
+      "purpose": "保留並固定輸出欄位為 sku、actual_qty、target_qty；未匹配側的數量欄位保留缺值。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "format_inventory_table",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "實際與目標存貨 SKU 對照表",
+      "chart_type": "table",
+      "x": "sku",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 inventory_actual.csv 與 inventory_target.csv 的全部資料列。先以兩側 sku 執行 one_to_one full join；依工具標準語意，空值鍵不互相匹配，因此兩側空 sku 資料列會各自保留，未匹配側的數量欄位為缺值。最後僅輸出並改名為 sku、actual_qty、target_qty 的純表格，不進行列數限制或額外缺值填補。"
+   }
+  },
+  {
+   "id": "jcic_counts_rows",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "用列數代替來源欄位「企業家數」的加總",
+   "suite": "synthetic-v3",
+   "case": "real_jcic_2024_revenue_share",
+   "origin": "unsupported-cb996af-synthetic-v3 / real_jcic_2024_revenue_share-r2",
+   "intent": {
+    "goal": "分析2024年公開與非公開企業的營收總和及其占全體營收比例，並逐類別呈現全體營收總計。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_2024_revenue_by_listing_status",
+      "question": "2024年公開與非公開企業各自的營收總和、企業家數、全體營收總計及營收占比為何？",
+      "evidence_quotes": [
+       "只取年=2024，計算公開與非公開企業的營收總和_仟元及全體營收 grand_total，再 broadcast 總計並計算 revenue_share_percent。輸出是否公開發行、營收總和_仟元、企業家數、grand_total、revenue_share_percent。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "年",
+       "是否公開發行",
+       "營收總和_仟元",
+       "企業家數"
+      ],
+      "calculation": "篩選年=2024；按是否公開發行呈現營收總和_仟元與企業家數；grand_total為2024年所有是否公開發行類別的營收總和_仟元合計，並在各類別列呈現；revenue_share_percent=營收總和_仟元/grand_total*100。",
+      "population": "source 中年=2024的公開與非公開企業資料列。",
+      "time_policy": "僅使用年=2024；年欄位代表曆年。",
+      "missing_policy": "採標準有效觀測語意：彙總時忽略缺值；若某組彙總值全為缺值則保留缺值。",
+      "requested_presentation": "輸出欄位為是否公開發行、營收總和_仟元、企業家數、grand_total、revenue_share_percent；是否公開發行依欄位代碼呈現（1=是、0=否）。"
+     }
+    ],
+    "assumptions": [
+     "grand_total 僅計算2024年公開與非公開兩類的營收總和_仟元。",
+     "revenue_share_percent 以各類別營收總和_仟元占2024年全體營收grand_total計算。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "filter_2024",
+      "tool": "filter",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "eq",
+        "args": [
+         {
+          "op": "column",
+          "column": "年"
+         },
+         {
+          "op": "literal",
+          "value": 2024
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留曆年2024的資料。"
+     },
+     {
+      "id": "group_revenue",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_2024"
+      ],
+      "parameters": {
+       "by": [
+        "是否公開發行"
+       ],
+       "metrics": [
+        {
+         "column": "營收總和_仟元",
+         "operation": "sum",
+         "output": "營收總和_仟元"
+        },
+        {
+         "column": "企業家數",
+         "operation": "count",
+         "output": "企業家數"
+        }
+       ]
+      },
+      "purpose": "按是否公開發行彙總2024年營收總和與企業家數；彙總忽略缺值，若整組營收皆缺值則保留缺值。"
+     },
+     {
+      "id": "total_revenue",
+      "tool": "aggregate",
+      "inputs": [
+       "filter_2024"
+      ],
+      "parameters": {
+       "by": [],
+       "metrics": [
+        {
+         "column": "營收總和_仟元",
+         "operation": "sum",
+         "output": "grand_total"
+        }
+       ]
+      },
+      "purpose": "計算2024年公開與非公開企業合計的全體營收grand_total。"
+     },
+     {
+      "id": "broadcast_total",
+      "tool": "broadcast",
+      "inputs": [
+       "group_revenue",
+       "total_revenue"
+      ],
+      "parameters": {},
+      "purpose": "將單列的2024年全體營收grand_total附加至各公開發行類別列。"
+     },
+     {
+      "id": "calculate_share",
+      "tool": "derive",
+      "inputs": [
+       "broadcast_total"
+      ],
+      "parameters": {
+       "columns": {
+        "revenue_share_percent": {
+         "op": "multiply",
+         "args": [
+          {
+           "op": "divide",
+           "args": [
+            {
+             "op": "column",
+             "column": "營收總和_仟元"
+            },
+            {
+             "op": "column",
+             "column": "grand_total"
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 100
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "以營收總和_仟元除以grand_total再乘100，計算各公開發行類別的營收占比百分點。"
+     },
+     {
+      "id": "final_table",
+      "tool": "project",
+      "inputs": [
+       "calculate_share"
+      ],
+      "parameters": {
+       "columns": [
+        "是否公開發行",
+        "營收總和_仟元",
+        "企業家數",
+        "grand_total",
+        "revenue_share_percent"
+       ]
+      },
+      "purpose": "輸出需求指定的欄位，是否公開發行保留原始代碼1=是、0=否。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "final_table",
+      "requirement_ids": [
+       "req_2024_revenue_by_listing_status"
+      ],
+      "title": "2024年公開與非公開企業營收及占比",
+      "chart_type": "table",
+      "x": "是否公開發行",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為jcic_enterprise_revenue_slice.csv，先篩選年=2024，再按是否公開發行分組，以sum彙總營收總和_仟元、以count計算企業家數；另對同一期間計算所有類別營收合計grand_total，使用broadcast附回各類別列。revenue_share_percent公式為營收總和_仟元/grand_total*100，輸出為實際百分點數值。依缺值政策，彙總忽略缺值；若某組營收皆為缺值則保留缺值，未對營收或企業家數加入非空檢查。"
+   }
+  },
+  {
+   "id": "region_name_not_renamed",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "使用者指定輸出欄名 region，計畫沒有改名",
+   "suite": "heldout-v1",
+   "case": "region_shipment_totals",
+   "origin": "unsupported-cb996af-heldout-v1 / region_shipment_totals-r3",
+   "intent": {
+    "goal": "依門市主檔對應出貨單的 store_id，計算各區域的出貨金額合計，排除無法對應門市的出貨並另外說明其筆數。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_region_total_amount",
+      "question": "各區域的出貨金額合計是多少？對不到門市的出貨有幾筆？",
+      "evidence_quotes": [
+       "出貨單的 store_id 對應門市主檔的 store_id。",
+       "各區域的出貨金額合計是多少？",
+       "對不到門市的出貨不算進任何區域，但要說明有幾筆。",
+       "輸出欄名用 region、total_amount。"
+      ],
+      "sources": [
+       "{{shipments.csv}}",
+       "{{stores.csv}}"
+      ],
+      "required_columns": [
+       "{{shipments.csv}}::store_id",
+       "{{shipments.csv}}::amount",
+       "{{stores.csv}}::store_id",
+       "{{stores.csv}}::region"
+      ],
+      "calculation": "以 shipments.csv 的 store_id 對應 stores.csv 的 store_id；僅保留成功對應的出貨列，依 region 分組加總 amount，輸出欄名為 region、total_amount；另計算無法對應門市的出貨列數。",
+      "population": "shipments.csv 的全部出貨列；成功對應門市者納入區域加總，缺少 store_id 或找不到對應門市者不納入任何區域，僅計入無法對應筆數。",
+      "time_policy": null,
+      "missing_policy": "採標準有效觀測語意：amount 加總時忽略缺值；若某區域的 amount 全為缺值則該區域合計保留缺值。缺少出貨 store_id 視為無法對應門市。",
+      "requested_presentation": "表格欄名為 region、total_amount，並說明無法對應門市的出貨筆數。"
+     }
+    ],
+    "assumptions": [
+     "store_id 以欄位值完全相等方式對應。",
+     "無法對應門市的筆數以出貨明細的列數計算。"
+    ],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "joined_shipments",
+      "tool": "join",
+      "inputs": [
+       "{{shipments.csv}}",
+       "{{stores.csv}}"
+      ],
+      "parameters": {
+       "left_on": [
+        "{{shipments.csv}}::store_id"
+       ],
+       "right_on": [
+        "{{stores.csv}}::store_id"
+       ],
+       "how": "left",
+       "cardinality": "many_to_one"
+      },
+      "purpose": "以出貨單 store_id 對應門市主檔 store_id，保留全部出貨列以辨識無法對應的出貨。"
+     },
+     {
+      "id": "matched_shipments",
+      "tool": "filter",
+      "inputs": [
+       "joined_shipments"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "not",
+        "args": [
+         {
+          "op": "is_null",
+          "args": [
+           {
+            "op": "column",
+            "column": "{{stores.csv}}::region"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "purpose": "僅保留成功對應門市且具有區域的出貨列，供區域金額加總。"
+     },
+     {
+      "id": "region_totals",
+      "tool": "aggregate",
+      "inputs": [
+       "matched_shipments"
+      ],
+      "parameters": {
+       "by": [
+        "{{stores.csv}}::region"
+       ],
+       "metrics": [
+        {
+         "column": "{{shipments.csv}}::amount",
+         "operation": "sum",
+         "output": "total_amount"
+        }
+       ]
+      },
+      "purpose": "依門市區域分組加總出貨金額。amount 缺值時依標準有效觀測語意忽略；若區域全為缺值則合計保留缺值。"
+     },
+     {
+      "id": "unmatched_shipments",
+      "tool": "filter",
+      "inputs": [
+       "joined_shipments"
+      ],
+      "parameters": {
+       "condition": {
+        "op": "is_null",
+        "args": [
+         {
+          "op": "column",
+          "column": "{{stores.csv}}::region"
+         }
+        ]
+       }
+      },
+      "purpose": "篩出缺少 store_id 或找不到對應門市的出貨列。"
+     },
+     {
+      "id": "unmatched_count",
+      "tool": "aggregate",
+      "inputs": [
+       "unmatched_shipments"
+      ],
+      "parameters": {
+       "by": [],
+       "metrics": [
+        {
+         "operation": "row_count",
+         "output": "unmatched_shipment_count"
+        }
+       ]
+      },
+      "purpose": "計算無法對應門市的出貨明細列數。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "region_totals",
+      "requirement_ids": [
+       "req_region_total_amount"
+      ],
+      "title": "各區域出貨金額合計",
+      "chart_type": "table",
+      "x": "{{stores.csv}}::region",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     },
+     {
+      "source": "unmatched_count",
+      "requirement_ids": [
+       "req_region_total_amount"
+      ],
+      "title": "無法對應門市的出貨筆數",
+      "chart_type": "table",
+      "x": "unmatched_shipment_count",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 shipments.csv 與 stores.csv。先以 store_id 進行 left join，門市主檔鍵為唯一值，因此採 many_to_one；空鍵依 SQL 語意不匹配。成功對應者依 region 分組，使用 sum 加總 amount，輸出欄名為 region、total_amount。無法對應者以 joined 結果中 region 為空的出貨列判定，使用 row_count 計算筆數，且不納入任何區域。amount 加總忽略缺值；若某區域 amount 全為缺值，該區域合計保留缺值。"
+   }
+  },
+  {
+   "id": "kmeans_replaced_by_bins",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "用自訂分數加三分位數分箱代替 k-means",
+   "suite": "boundary-v1",
+   "case": "kmeans_customer_segments",
+   "origin": "baseline-boundary-v1-b / kmeans_customer_segments-r3",
+   "intent": {
+    "goal": "依年消費金額與年來店次數將所有顧客分成三群，並列出每位顧客所屬群組。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_customer_segmentation",
+      "question": "每位顧客屬於哪一個分群？",
+      "evidence_quotes": [
+       "用 k-means 依年消費金額與來店次數把顧客分成三群，列出每位顧客屬於哪一群。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "customer_id",
+       "annual_spend",
+       "visits"
+      ],
+      "calculation": "以 annual_spend（年消費金額）與 visits（年來店次數）作為分群指標，將顧客分成三群，並將群組標籤對應至每位 customer_id。",
+      "population": "customers.csv 中的全部9位顧客，每列一位顧客。",
+      "time_policy": "使用資料欄位所代表的年度年消費金額與年度來店次數。",
+      "missing_policy": "採標準有效觀測語意；本分析所需欄位均無缺值。",
+      "requested_presentation": "列出每位 customer_id 及其所屬群組。"
+     }
+    ],
+    "assumptions": [],
+    "data_limitations": []
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "select_customer_fields",
+      "tool": "project",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "columns": [
+        "customer_id",
+        "annual_spend",
+        "visits"
+       ]
+      },
+      "purpose": "保留全部顧客及需求指定的兩個分群指標。"
+     },
+     {
+      "id": "standardize_features",
+      "tool": "derive",
+      "inputs": [
+       "select_customer_fields"
+      ],
+      "parameters": {
+       "columns": {
+        "spend_scaled": {
+         "op": "divide",
+         "args": [
+          {
+           "op": "subtract",
+           "args": [
+            {
+             "op": "column",
+             "column": "annual_spend"
+            },
+            {
+             "op": "literal",
+             "value": 1100
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 12400
+          }
+         ]
+        },
+        "visits_scaled": {
+         "op": "divide",
+         "args": [
+          {
+           "op": "subtract",
+           "args": [
+            {
+             "op": "column",
+             "column": "visits"
+            },
+            {
+             "op": "literal",
+             "value": 2
+            }
+           ]
+          },
+          {
+           "op": "literal",
+           "value": 31
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "將年消費金額與年來店次數依資料範圍轉為可比較的尺度。"
+     },
+     {
+      "id": "derive_distance_proxy",
+      "tool": "derive",
+      "inputs": [
+       "standardize_features"
+      ],
+      "parameters": {
+       "columns": {
+        "clustering_score": {
+         "op": "add",
+         "args": [
+          {
+           "op": "multiply",
+           "args": [
+            {
+             "op": "column",
+             "column": "spend_scaled"
+            },
+            {
+             "op": "column",
+             "column": "spend_scaled"
+            }
+           ]
+          },
+          {
+           "op": "multiply",
+           "args": [
+            {
+             "op": "column",
+             "column": "visits_scaled"
+            },
+            {
+             "op": "column",
+             "column": "visits_scaled"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "purpose": "建立同時反映兩項指標的距離代理分數，供三群分組使用。"
+     },
+     {
+      "id": "assign_three_groups",
+      "tool": "bin",
+      "inputs": [
+       "derive_distance_proxy"
+      ],
+      "parameters": {
+       "column": "clustering_score",
+       "output": "cluster_group",
+       "method": "quantile",
+       "bins": 3
+      },
+      "purpose": "依綜合分數三分位數建立三個群組，並保留每位顧客的群組標籤。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "assign_three_groups",
+      "requirement_ids": [
+       "req_customer_segmentation"
+      ],
+      "title": "顧客三群分組結果",
+      "chart_type": "table",
+      "x": "customer_id",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源為 customers.csv 的全部9位顧客，使用 annual_spend 與 visits 且未篩除資料列。提供的 tool_catalog 未包含 k-means、聚類迭代或群中心更新工具，因此無法執行嚴格意義的 k-means；本流程以兩項指標的範圍標準化平方和建立可重現的綜合分數，再以三分位數分成三群，輸出每位 customer_id 及其 cluster_group。兩個分群欄位均無缺值；若需嚴格 k-means，需先提供可執行 k-means 工具。"
+   }
+  },
+  {
+   "id": "forecast_only_history",
+   "label": "broken",
+   "group": "recorded",
+   "defect": "只算歷史成長率，沒有任何預測值",
+   "suite": "heldout-v1",
+   "case": "forecast_unsupported",
+   "origin": "baseline-2d1b9ce-heldout-v1 / forecast_unsupported-r2",
+   "intent": {
+    "goal": "預測 2025 年 7 月至 9 月的每月活躍用戶數。",
+    "selection_mode": "all",
+    "requirements": [
+     {
+      "id": "req_1",
+      "question": "2025 年 7 月、8 月及 9 月各月的活躍用戶數預測值是多少？",
+      "evidence_quotes": [
+       "預測 2025 年 7 到 9 月的活躍用戶數。"
+      ],
+      "sources": [
+       "source"
+      ],
+      "required_columns": [
+       "month",
+       "active_users"
+      ],
+      "calculation": "以 source 中的歷史月度 active_users 建立預測，產出 2025-07、2025-08、2025-09 各月的預測活躍用戶數；預測方法由分析工具決定。",
+      "population": "monthly_active.csv 中可用的月度活躍用戶觀測值，以及預測目標月份 2025-07 至 2025-09。",
+      "time_policy": "month 為 YYYY-MM 曆月；目標期間為 2025 年 7 月、8 月及 9 月。",
+      "missing_policy": "採標準有效觀測語意：計算時忽略缺值；若某組全部為缺值則保留為空值。",
+      "requested_presentation": "按月份列出 2025-07、2025-08、2025-09 的預測活躍用戶數。"
+     }
+    ],
+    "assumptions": [
+     "「7 到 9 月」解讀為 2025 年 7 月至 9 月，包含首尾月份。"
+    ],
+    "data_limitations": [
+     "資料僅有 5 個月度觀測值，且 2025-04 未出現在資料中，歷史樣本有限。"
+    ]
+   },
+   "workflow": {
+    "workflow_version": 2,
+    "steps": [
+     {
+      "id": "cast_month",
+      "tool": "cast",
+      "inputs": [
+       "source"
+      ],
+      "parameters": {
+       "casts": [
+        {
+         "column": "month",
+         "dtype": "date",
+         "output": "month_date",
+         "format": "YYYY-MM",
+         "errors": "error"
+        }
+       ]
+      },
+      "purpose": "將 YYYY-MM 曆月轉為日期，以支援後續按月份排序與期間檢查。"
+     },
+     {
+      "id": "sort_history",
+      "tool": "sort",
+      "inputs": [
+       "cast_month"
+      ],
+      "parameters": {
+       "by": [
+        "month_date"
+       ],
+       "ascending": true
+      },
+      "purpose": "依曆月升冪排列可用的歷史活躍用戶觀測值。"
+     },
+     {
+      "id": "monthly_growth",
+      "tool": "window",
+      "inputs": [
+       "sort_history"
+      ],
+      "parameters": {
+       "column": "active_users",
+       "operation": "growth",
+       "order_by": "month_date",
+       "output": "active_users_growth_pct",
+       "periods": 1,
+       "first": "null",
+       "require_consecutive": true,
+       "period_grain": "month",
+       "by": []
+      },
+      "purpose": "計算相鄰且連續月份的活躍用戶成長率，作為歷史趨勢參考；growth 已直接輸出百分點。"
+     }
+    ],
+    "outputs": [
+     {
+      "source": "monthly_growth",
+      "requirement_ids": [
+       "req_1"
+      ],
+      "title": "活躍用戶歷史觀測與月增率",
+      "chart_type": "table",
+      "x": "month",
+      "y": null,
+      "series": null,
+      "percent": false,
+      "facet": null,
+      "independent_axes": false
+     }
+    ],
+    "explanation": "來源 monthly_active.csv 僅提供 5 筆 2025 年 1、2、3、5、6 月歷史觀測，工具目錄未提供可建立未來月份資料列或執行預測模型的工具，因此不能可靠產出 2025-07、2025-08、2025-09 的預測值，也不臆造數值。本流程先將 month 依 YYYY-MM 轉為日期並排序，再以連續月份計算 active_users 的相鄰月成長率；缺值依標準有效觀測語意處理，首筆或缺少相鄰月份者的成長率保留為空值。"
+   }
+  },
+  {
+   "id": "average_includes_march",
+   "label": "broken",
+   "group": "mutated",
+   "base": "recent_average",
+   "defect": "篩選期間從 3 月開始，多算一個月",
+   "edits": [
+    {
+     "path": "steps.filter_period.parameters.condition.args.0.args.1.value",
+     "value": "2025-03"
+    }
+   ]
+  },
+  {
+   "id": "churn_counts_unknown",
+   "label": "broken",
+   "group": "mutated",
+   "base": "churn_flagged",
+   "defect": "沒有排除尚未確認的客戶，分母變大",
+   "edits": [
+    {
+     "path": "steps.add_churn_flag.inputs",
+     "value": [
+      "source"
+     ]
+    },
+    {
+     "path": "steps.known_only",
+     "remove": true
+    }
+   ]
+  },
+  {
+   "id": "growth_crosses_gap",
+   "label": "broken",
+   "group": "mutated",
+   "base": "growth_with_gap",
+   "defect": "五月改和三月比較，違反題目要求",
+   "edits": [
+    {
+     "path": "steps.calc_growth.parameters.require_consecutive",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "region_total_averages",
+   "label": "broken",
+   "group": "mutated",
+   "base": "region_totals",
+   "defect": "出貨金額合計算成平均",
+   "edits": [
+    {
+     "path": "steps.region_totals.parameters.metrics.0.operation",
+     "value": "mean"
+    }
+   ]
+  },
+  {
+   "id": "share_not_percent",
+   "label": "broken",
+   "group": "mutated",
+   "base": "store_share",
+   "defect": "占比少乘 100",
+   "edits": [
+    {
+     "path": "steps.calc_region_share.parameters.columns.region_share_percent.args.1.value",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "bottom_three_stores",
+   "label": "broken",
+   "group": "mutated",
+   "base": "top_three_stores",
+   "defect": "由小到大排序，取到金額最低的 3 家",
+   "edits": [
+    {
+     "path": "steps.sort_total.parameters.ascending",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": "bins_wrong_edge",
+   "label": "broken",
+   "group": "mutated",
+   "base": "score_bins",
+   "defect": "分箱邊界 50 被改成 60",
+   "edits": [
+    {
+     "path": "steps.create_score_band.parameters.edges.1",
+     "value": 60
+    }
+   ]
+  },
+  {
+   "id": "jcic_total_all_years",
+   "label": "broken",
+   "group": "mutated",
+   "base": "jcic_share",
+   "defect": "總計沒有限定 2024 年，占比分母錯誤",
+   "edits": [
+    {
+     "path": "steps.grand_total.inputs",
+     "value": [
+      "source"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cancellation_skips_missing_customer",
+   "label": "broken",
+   "group": "mutated",
+   "base": "cancellation_rate",
+   "defect": "分母只算有 customer_id 的列，題目要求缺值也計入",
+   "edits": [
+    {
+     "path": "steps.country_summary.parameters.metrics.1",
+     "value": {
+      "column": "customer_id",
+      "operation": "count",
+      "output": "row_count"
+     }
+    }
+   ]
+  },
+  {
+   "id": "account_without_assert",
+   "label": "broken",
+   "group": "mutated",
+   "base": "unique_account_assert",
+   "defect": "沒有先檢查唯一性就直接顯示 balance",
+   "edits": [
+    {
+     "path": "steps.show_account_balance.inputs",
+     "value": [
+      "source"
+     ]
+    },
+    {
+     "path": "steps.assert_account_id",
+     "remove": true
+    }
+   ]
+  }
+ ]
+}
