@@ -9,6 +9,7 @@ from backend import agent, contract_pipeline
 from backend import app as app_module
 from backend.models import AgentReview, ConfirmRequest, DagIntentResponse, ToolWorkflow
 from backend.storage import profile_frame
+from scripts.run_evals import classify_outcome
 
 
 def intent_response():
@@ -329,3 +330,45 @@ def test_v2_plan_rejects_source_version_change_before_execution(monkeypatch):
             agent.resume_run(run_id, True)
     finally:
         agent.graph.checkpointer.delete_thread(run_id)
+
+
+UNSUPPORTED = {"methods": ["預測未來數值"], "reason": "資料只包含到 2025 年 6 月。",
+               "alternatives": ["各產品 4 到 6 月的平均每月營收"]}
+
+
+def test_unsupported_request_stops_before_planning_and_offers_alternatives(monkeypatch):
+    frame = pd.DataFrame({"month": ["2025-05", "2025-06"], "revenue": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    calls = []
+
+    def structured(schema, _instruction, _payload, _metric):
+        calls.append(schema)
+        return DagIntentResponse.model_validate({"unsupported": UNSUPPORTED})
+
+    def review(*_args, **_kwargs):
+        raise AssertionError("不應進入審核")
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "下一季營收大概會是多少？"}, structured, review, [])
+    assert calls == [DagIntentResponse]
+    assert "plan" not in result and "clarification" not in result
+    assert result["failure"] == ("目前系統不支援：預測未來數值。資料只包含到 2025 年 6 月。"
+                                 "\n可以改問：\n- 各產品 4 到 6 月的平均每月營收")
+    issue = result["attempts"][-1]["issues"][0]
+    assert (issue["kind"], issue["stage"]) == ("missing_tool", "intent")
+    assert classify_outcome({"status": "failed", "planning_report": {"attempts": result["attempts"]}}) == "unsupported"
+
+
+@pytest.mark.parametrize("extra", [
+    intent_response().model_dump(exclude={"unsupported"}),
+    {"clarification_questions": [{"question": "用哪種方法？", "options": ["平均", "趨勢"]}]},
+])
+def test_unsupported_cannot_be_combined_with_another_answer(extra):
+    with pytest.raises(ValueError, match="只能提供其中一個"):
+        DagIntentResponse.model_validate({**extra, "unsupported": UNSUPPORTED})
+
+
+def test_intent_response_needs_an_answer():
+    with pytest.raises(ValueError, match="必須提供其中一個"):
+        DagIntentResponse()

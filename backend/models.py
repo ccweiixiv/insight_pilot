@@ -294,9 +294,20 @@ class ClarificationPrompt(BaseModel):
         return self
 
 
+class UnsupportedRequest(BaseModel):
+    """A request that needs a method the system does not have."""
+
+    model_config = {"extra": "forbid"}
+    methods: list[str] = Field(min_length=1, max_length=4, description="系統沒有的必要方法，例如預測未來數值")
+    reason: str = Field(min_length=1, max_length=500)
+    alternatives: list[str] = Field(default_factory=list, max_length=3,
+                                    description="使用者可直接改問、且能用現有資料完成的問題")
+
+
 class DagIntentResponse(BaseModel):
     model_config = {"extra": "forbid"}
     intent: DagIntent | None = None
+    unsupported: UnsupportedRequest | None = None
     clarification: str | None = Field(default=None, max_length=500)
     clarification_options: list[str] = Field(default_factory=list, max_length=4)
     clarification_questions: list[ClarificationPrompt] = Field(default_factory=list, max_length=4)
@@ -310,10 +321,11 @@ class DagIntentResponse(BaseModel):
             self.clarification_options = []
         has_intent = self.intent is not None
         has_clarification = bool(self.clarification and self.clarification.strip()) or bool(self.clarification_questions)
-        if has_intent and has_clarification:
-            raise ValueError("intent 與 clarification 只能提供其中一個，不可同時提供")
-        if not has_intent and not has_clarification:
-            raise ValueError("intent 與 clarification 必須提供其中一個")
+        answers = sum((has_intent, has_clarification, self.unsupported is not None))
+        if answers > 1:
+            raise ValueError("intent、clarification 與 unsupported 只能提供其中一個，不可同時提供")
+        if not answers:
+            raise ValueError("intent、clarification 與 unsupported 必須提供其中一個")
         if has_intent and (self.clarification_options or self.clarification_questions):
             raise ValueError("已能定義需求時不可提供釐清選項")
         self.clarification_options = list(dict.fromkeys(

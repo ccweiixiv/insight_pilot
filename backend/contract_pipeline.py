@@ -13,6 +13,7 @@ from backend.models import (
     PlanningAttempt,
     PlanningIssue,
     ToolWorkflow,
+    UnsupportedRequest,
     WorkflowChart,
 )
 from backend.planning import data_summary
@@ -54,7 +55,15 @@ INTENT_RULES = (
     "例如 sum 忽略缺值且全空組保留空值；對 sum 而言，將單筆缺值排除或視為零若結果相同，不需詢問使用者。"
     "能在分析內做型別轉換時不可要求使用者修改檔案。不要因需求不符合既有模板而拒絕。"
     "開放探索可 selection_mode=representative；逐項指定或要求完整分析時使用 all。"
-    "回應必須恰好二選一：能定義需求時填 intent；"
+    "系統只有篩選、彙總、合併、公式、期間比較與相關係數等描述性計算，"
+    "沒有預測未來數值、訓練或套用模型（含迴歸與分類）、分群演算法或統計檢定的能力。"
+    "需求必須用到這些方法才能回答時填 unsupported，不論使用者是否說出方法名稱；"
+    "不可詢問使用者要用哪種方法，也不可建議以平均、最後一期、趨勢外推、分箱或自訂門檻代替該方法的結果。"
+    "部分需求可完成時也填 unsupported，並在 alternatives 列出可完成的部分。"
+    "alternatives 只能描述現有資料中已發生的事實，不得宣稱等同原需求，也不得引用資料中沒有的欄位或期間。"
+    "以下不屬於 unsupported：過去期間的平均、成長率或趨勢；欄位中已存在的預測值或分群結果；"
+    "使用者自己給定門檻的分組；使用者明確給出計算公式的估算。"
+    "回應必須恰好三選一：能定義需求時填 intent；需要系統沒有的方法時填 unsupported；"
     "確實缺少無法推定的業務定義時 intent=null，並在 clarification_questions 提出1至4個必要問題。"
     "使用 clarification_questions 時，clarification=null 且 clarification_options=[]。"
     "每題提供2至4個簡短、互斥且可直接回答的選項；不要加『其他』，介面會另外保留自行輸入。"
@@ -115,6 +124,13 @@ def _issue(exc: Exception, stage: str) -> dict[str, Any]:
             "stage": stage, "message": str(exc), "requirement_id": None}
 
 
+def _unsupported_message(request: UnsupportedRequest) -> str:
+    message = f"目前系統不支援：{'、'.join(request.methods)}。{request.reason}"
+    if request.alternatives:
+        message += "\n可以改問：" + "".join(f"\n- {item}" for item in request.alternatives)
+    return message
+
+
 def prepare(state, structured_call, review_workflow, history):
     """Understand requirements, plan a v2 DAG, validate it and request confirmation."""
     request = request_context(state["prompt"])
@@ -167,6 +183,16 @@ def prepare(state, structured_call, review_workflow, history):
                         "clarification_questions": questions,
                         "attempts": attempts, "intent_attempts": intent_attempts,
                         "contract_attempts": []}
+            if response.unsupported:
+                message = _unsupported_message(response.unsupported)
+                issue = {"stage": "intent", "code": "unsupported_request", "message": message}
+                attempts.append(PlanningAttempt(
+                    number=1, issues=[PlanningIssue(kind="missing_tool", **issue)],
+                    diagnostics=response.unsupported.model_dump()).model_dump())
+                persist()
+                event("routing", "stopped", issue)
+                return {"attempts": attempts, "intent_attempts": intent_attempts,
+                        "contract_attempts": [], "request_context": request, "failure": message}
             intent = response.intent
             assert intent is not None
             break
