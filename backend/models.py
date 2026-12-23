@@ -294,11 +294,16 @@ class ClarificationPrompt(BaseModel):
         return self
 
 
+# The intent step may refuse only these. Whether anything else is feasible is for planning
+# and capability diagnosis to decide, because they see the full tool catalog.
+UnsupportedMethod = Literal["預測未來數值", "訓練或套用模型", "分群演算法", "統計檢定"]
+
+
 class UnsupportedRequest(BaseModel):
     """A request that needs a method the system does not have."""
 
     model_config = {"extra": "forbid"}
-    methods: list[str] = Field(min_length=1, max_length=4, description="系統沒有的必要方法，例如預測未來數值")
+    methods: list[UnsupportedMethod] = Field(min_length=1, max_length=4, description="回答需求必須用到的方法")
     reason: str = Field(min_length=1, max_length=500)
     alternatives: list[str] = Field(default_factory=list, max_length=3,
                                     description="使用者可直接改問、且能用現有資料完成的問題")

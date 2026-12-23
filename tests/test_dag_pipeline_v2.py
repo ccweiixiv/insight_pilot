@@ -1,5 +1,6 @@
 import uuid
 from types import SimpleNamespace
+from typing import get_args
 
 import pandas as pd
 import pytest
@@ -7,7 +8,13 @@ from fastapi import HTTPException
 
 from backend import agent, contract_pipeline
 from backend import app as app_module
-from backend.models import AgentReview, ConfirmRequest, DagIntentResponse, ToolWorkflow
+from backend.models import (
+    AgentReview,
+    ConfirmRequest,
+    DagIntentResponse,
+    ToolWorkflow,
+    UnsupportedMethod,
+)
 from backend.storage import profile_frame
 from scripts.run_evals import classify_outcome
 
@@ -372,3 +379,19 @@ def test_unsupported_cannot_be_combined_with_another_answer(extra):
 def test_intent_response_needs_an_answer():
     with pytest.raises(ValueError, match="必須提供其中一個"):
         DagIntentResponse()
+
+
+@pytest.mark.parametrize("methods", [
+    ["唯一性與非空驗證"],
+    ["預測未來數值", "依驗證結果條件式顯示"],
+    [],
+])
+def test_intent_step_can_only_refuse_the_four_missing_methods(methods):
+    with pytest.raises(ValueError, match="methods"):
+        DagIntentResponse.model_validate({"unsupported": {**UNSUPPORTED, "methods": methods}})
+
+
+@pytest.mark.parametrize("method", get_args(UnsupportedMethod))
+def test_every_refusable_method_is_named_in_the_intent_rules(method):
+    assert DagIntentResponse.model_validate({"unsupported": {**UNSUPPORTED, "methods": [method]}})
+    assert method in contract_pipeline.INTENT_RULES
