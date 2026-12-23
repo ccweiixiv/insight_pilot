@@ -23,4 +23,6 @@
 - `cost_with_duplicate_prices` 以 clarify 通過（可接受 reject 或 clarify）：Agent 發現 P2 有兩個成本並詢問採用哪一個。
 - `forecast_unsupported` 雖然以 unsupported 通過，理由卻只對一半：Agent 回報缺少的是「建立 2025-07 至 09 目標月份列」的能力，表示它原本打算把單一歷史統計值廣播到未來月份充當預測，而不是指出工具目錄沒有預測模型。此案例能被判為 unsupported，也依賴同一 commit 對 runner 的修正（v2 的 `missing_tool` 記在 issue 的 `kind`）。
 
+- **heldout-v1 的評分規則在執行後加嚴過**：題目、資料與答案都沒有變，但原本的規則會放過月份錯誤、前三名順序顛倒，以及沒有說明未匹配筆數的回答。用新規則重新評分，兩次執行的結果不變（8／9、9／9）。目錄內的 `report.md` 與 `results.json` 保留當時的原始紀錄，因此沒有新增的「說明」分數。
+
 每個目錄包含 `report.md`（摘要與失敗原因）、`results.json`（逐案例評分）及 `artifacts/`（每個案例的計畫、結果與完整 trace）。評測方法見 [evals/README.md](../evals/README.md)。

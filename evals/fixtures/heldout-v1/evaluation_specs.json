@@ -31,6 +31,15 @@
       "output_columns": [
         "region",
         "total_amount"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "對不到門市的出貨有 2 筆",
+          "patterns": [
+            "(?<![\\d.,])(2|２|兩|二)\\s*(筆|列|張)",
+            "未匹配|未配對|未對應|未能對應|無法對應|無對應|沒有對應|對不到|對應不到|不到門市"
+          ]
+        }
       ]
     },
     "store_share_within_region": {
@@ -67,10 +76,14 @@
         "window"
       ],
       "numeric_scorer": "records",
+      "month_columns": [
+        "month"
+      ],
       "row_keys": [
-        "active_users"
+        "month"
       ],
       "output_columns": [
+        "month",
         "active_users",
         "mom_growth_percent"
       ]
@@ -112,7 +125,8 @@
       "output_columns": [
         "store_id",
         "total_amount"
-      ]
+      ],
+      "row_order": true
     }
   }
 }

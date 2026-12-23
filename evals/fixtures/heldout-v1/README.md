@@ -4,6 +4,11 @@ A held-out suite for the v2 DAG planner: 9 cases on new synthetic data, written 
 development and frozen before the first run. The product, prompts and these cases must not
 be changed in response to its results; a new suite gets a new name.
 
+The questions, data and expected answers are unchanged since that first run. The grading
+rules in `evaluation_specs.json` were tightened later, because an audit found that they
+passed answers with wrong months, a reversed top 3, or no count of unmatched shipments.
+Both recorded runs get the same score under the stricter rules.
+
 How it differs from synthetic-v2/v3:
 
 - New datasets and new questions, none reused from earlier suites.

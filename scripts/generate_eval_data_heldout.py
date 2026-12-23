@@ -258,6 +258,11 @@ def build():
         "region_shipment_totals": {
             "workflow_version": 2, "required_tools": ["join", "aggregate"], "numeric_scorer": "records",
             "row_keys": ["region"], "output_columns": ["region", "total_amount"],
+            "answer_must_state": [{
+                "fact": "對不到門市的出貨有 2 筆",
+                "patterns": [r"(?<![\d.,])(2|２|兩|二)\s*(筆|列|張)",
+                             r"未匹配|未配對|未對應|未能對應|無法對應|無對應|沒有對應|對不到|對應不到|不到門市"],
+            }],
         },
         "store_share_within_region": {
             "workflow_version": 2, "required_tools": ["join", "aggregate", "derive"], "numeric_scorer": "records",
@@ -270,8 +275,9 @@ def build():
         },
         "mom_growth_with_gap": {
             "workflow_version": 2, "required_tools": ["window"], "numeric_scorer": "records",
-            # active_users is unique, so the score does not depend on how month is formatted.
-            "row_keys": ["active_users"], "output_columns": ["active_users", "mom_growth_percent"],
+            # Compared as calendar months, so 2025-01 and 2025-01-01 both count.
+            "month_columns": ["month"],
+            "row_keys": ["month"], "output_columns": ["month", "active_users", "mom_growth_percent"],
         },
         "survey_score_with_code": {
             "workflow_version": 2, "required_tools": ["aggregate"], "numeric_scorer": "records",
@@ -284,6 +290,7 @@ def build():
         "top_stores_by_amount": {
             "workflow_version": 2, "required_tools": ["aggregate", "limit"], "numeric_scorer": "records",
             "row_keys": ["store_id"], "output_columns": ["store_id", "total_amount"],
+            "row_order": True,
         },
     }
     return tables, metadata, cases, specs
@@ -319,6 +326,11 @@ README = """# heldout-v1
 A held-out suite for the v2 DAG planner: 9 cases on new synthetic data, written after
 development and frozen before the first run. The product, prompts and these cases must not
 be changed in response to its results; a new suite gets a new name.
+
+The questions, data and expected answers are unchanged since that first run. The grading
+rules in `evaluation_specs.json` were tightened later, because an audit found that they
+passed answers with wrong months, a reversed top 3, or no count of unmatched shipments.
+Both recorded runs get the same score under the stricter rules.
 
 How it differs from synthetic-v2/v3:
 

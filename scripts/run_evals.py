@@ -231,10 +231,20 @@ def _row_value(row: dict[str, Any], column: str | None) -> Any:
     return None
 
 
+def _month(value: Any) -> Any:
+    """Reduce any common spelling of a calendar month to YYYY-MM; leave other values alone."""
+    match = re.match(r"(\d{4})(?:[-/]|年)(\d{1,2})(?=$|[-/T 月])", str(value))
+    return f"{match[1]}-{int(match[2]):02}" if match else value
+
+
 def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str]) -> tuple[
     list[dict[str, Any]], list[str]
 ]:
-    """Select one complete output table instead of pooling unrelated charts."""
+    """Select one complete output table instead of pooling unrelated charts.
+
+    Rows are projected to the required columns, with `month_columns` reduced to YYYY-MM.
+    """
+    months = set(case["evaluation"].get("month_columns", []))
     result = run.get("result") or {}
     charts = result.get("charts") or []
     plan = run.get("plan") or result.get("plan") or {}
@@ -252,15 +262,16 @@ def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str])
         rows = chart.get("table") or []
         columns = {_clean_name(column) for row in rows for column in row}
         if required_names <= columns:
-            candidates.append((index, rows))
+            candidates.append((index, [
+                {column: _month(_row_value(row, column)) if column in months
+                 else _row_value(row, column) for column in required} for row in rows]))
     if not candidates:
         selector = f"（title={wanted_title!r}）" if wanted_title else ""
         return [], [f"找不到包含必要欄位 {required} 的單一輸出表{selector}"]
 
     def signature(rows: list[dict[str, Any]]) -> str:
-        projected = [{column: _row_value(row, column) for column in required} for row in rows]
         encoded = [json.dumps(_normalized(row), sort_keys=True, ensure_ascii=False, default=str)
-                   for row in projected]
+                   for row in rows]
         return json.dumps(sorted(encoded), ensure_ascii=False)
 
     signatures = {signature(rows) for _, rows in candidates}
@@ -273,13 +284,14 @@ def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str])
 
 def _score_record_rows(expected_rows: list[dict[str, Any]], rows: list[dict[str, Any]],
                        row_keys: list[str], output_columns: list[str],
-                       tolerance: dict[str, float]) -> tuple[float, list[str]]:
+                       tolerance: dict[str, float], ordered: bool = False) -> tuple[float, list[str]]:
     if not row_keys:
         return 0.0, ["records scorer 必須指定 row_keys，才能檢查重複與額外資料列"]
     failures: list[str] = []
     passed = 0
     penalties = 0
     matched: set[int] = set()
+    positions: list[int] = []
 
     for expected in expected_rows:
         selectors = [(key, expected.get(key)) for key in row_keys]
@@ -300,6 +312,7 @@ def _score_record_rows(expected_rows: list[dict[str, Any]], rows: list[dict[str,
             failures.append(f"實際輸出 row_keys 重複：{dict(selectors)}，共 {len(matches)} 列")
             penalties += len(matches) - 1
             continue
+        positions.append(matches[0])
         actual = rows[matches[0]]
         mismatches = [(key, _row_value(actual, key), expected.get(key))
                       for key in output_columns
@@ -315,6 +328,11 @@ def _score_record_rows(expected_rows: list[dict[str, Any]], rows: list[dict[str,
         preview = [{key: _row_value(row, key) for key in row_keys} for row in extras[:5]]
         failures.append(f"實際輸出多出 {len(extras)} 列：{preview}")
         penalties += len(extras)
+    if ordered and positions != sorted(positions):
+        actual_order = [{key: _row_value(rows[index], key) for key in row_keys}
+                        for index in sorted(positions)]
+        failures.append(f"資料列順序不符，實際順序：{actual_order}")
+        penalties += 1
     total = len(expected_rows) + penalties
     return (passed / total if total else 1.0), list(dict.fromkeys(failures))
 
@@ -331,7 +349,8 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
         rows, failures = _record_rows(case, run, list(dict.fromkeys([*row_keys, *output_columns])))
         if failures:
             return 0.0, failures
-        return _score_record_rows(expected_rows, rows, row_keys, output_columns, tolerance)
+        return _score_record_rows(expected_rows, rows, row_keys, output_columns, tolerance,
+                                  ordered=case["evaluation"].get("row_order", False))
     try:
         output, rows, steps = _chart_context(run)
     except ValueError as exc:
@@ -412,6 +431,21 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
     return (passed / total if total else 1.0), failures
 
 
+def score_answer(case: dict[str, Any], run: dict[str, Any]) -> tuple[float, list[str]]:
+    """Check facts the question asks the agent to state, sentence by sentence.
+
+    Only the written answer counts: join diagnostics in `limitations` are added by the tool,
+    so they appear even when the agent never mentions them.
+    """
+    required = case["evaluation"].get("answer_must_state", [])
+    answer = str((run.get("result") or {}).get("answer") or "")
+    sentences = re.split(r"[。；;\n]", answer)
+    failures = [f"回答未說明：{item['fact']}" for item in required if not any(
+        all(re.search(pattern, sentence) for pattern in item["patterns"])
+        for sentence in sentences)]
+    return (1 - len(failures) / len(required) if required else 1.0), failures
+
+
 def classify_outcome(run: dict[str, Any]) -> str:
     if run.get("status") == "completed":
         return "complete"
@@ -474,13 +508,14 @@ def score_case(case: dict[str, Any], run: dict[str, Any], trace: list[dict[str, 
     else:
         contract_score, contract_failures = score_contracts(case, run)
     numeric_score, numeric_failures = score_numeric(case, run, tolerance)
+    answer_score, answer_failures = score_answer(case, run)
     trace_score, trace_failures = score_trace(case["expected_outcome"], actual_outcome, trace)
     failures = ([] if outcome_score else [
-        f"結果類型預期 {acceptable} 之一，實際 {actual_outcome}"]) + contract_failures + numeric_failures + trace_failures
+        f"結果類型預期 {acceptable} 之一，實際 {actual_outcome}"]) + contract_failures + numeric_failures + answer_failures + trace_failures
     return {"expected_outcome": case["expected_outcome"], "actual_outcome": actual_outcome,
             "passed": not failures, "scores": {"outcome": outcome_score,
             "contract": round(contract_score, 6), "numeric": round(numeric_score, 6),
-            "trace": trace_score}, "failures": failures}
+            "answer": round(answer_score, 6), "trace": trace_score}, "failures": failures}
 
 
 def _persist_planning(storage, run_id: str, state: dict[str, Any]) -> dict[str, Any]:
@@ -576,7 +611,7 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
     cases = len(results)
     passed = sum(item["passed"] for item in results)
     averages = {name: sum(item["scores"][name] for item in results) / cases
-                for name in ("outcome", "contract", "numeric", "trace")} if cases else {}
+                for name in ("outcome", "contract", "numeric", "answer", "trace")} if cases else {}
     payload = {"schema_version": 1, "run": metadata,
                "summary": {"cases": cases, "passed": passed, "pass_rate": passed / cases if cases else 0,
                            "average_scores": averages}, "results": results}
@@ -586,13 +621,13 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
              f"- Git：{metadata['git_sha']}" + ("（dirty worktree）" if metadata.get("git_dirty") else ""),
              f"- 案例：{passed}/{cases} 通過",
              f"- 總耗時：{metadata['elapsed_ms'] / 1000:.1f} 秒", "",
-             "| 案例 | 輪次 | 預期 | 實際 | 契約 | 數值 | Trace | 結果 |",
-             "| --- | ---: | --- | --- | ---: | ---: | ---: | --- |"]
+             "| 案例 | 輪次 | 預期 | 實際 | 契約 | 數值 | 說明 | Trace | 結果 |",
+             "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |"]
     for item in results:
         score = item["scores"]
         lines.append(f"| {item['case_id']} | {item['repeat']} | {item['expected_outcome']} | "
                      f"{item['actual_outcome']} | {score['contract']:.0%} | {score['numeric']:.0%} | "
-                     f"{score['trace']:.0%} | {'通過' if item['passed'] else '失敗'} |")
+                     f"{score['answer']:.0%} | {score['trace']:.0%} | {'通過' if item['passed'] else '失敗'} |")
     failures = [item for item in results if not item["passed"]]
     if failures:
         lines.extend(["", "## 失敗摘要", ""])
@@ -683,6 +718,31 @@ def run(args) -> Path:
     return output
 
 
+def regrade(directory: Path) -> list[dict[str, Any]]:
+    """Score the stored artifacts of an earlier run with the current graders. Writes nothing."""
+    report = _json(directory / "results.json")
+    cases, _, tolerance = load_suite(ROOT / report["run"]["suite"])
+    by_id = {case["id"]: case for case in cases}
+    results = []
+    for item in report["results"]:
+        artifact = _json(directory / item["artifact"])
+        scored = score_case(by_id[item["case_id"]], artifact["run"], artifact["trace"], tolerance)
+        results.append({"case_id": item["case_id"], "repeat": item["repeat"],
+                        "recorded": item["passed"], **scored})
+    return results
+
+
+def _print_regrade(directory: Path) -> None:
+    results = regrade(directory)
+    print(f"{directory}：原紀錄 {sum(item['recorded'] for item in results)}/{len(results)}，"
+          f"現行評分器 {sum(item['passed'] for item in results)}/{len(results)}")
+    for item in results:
+        if item["passed"] != item["recorded"]:
+            print(f"  {item['case_id']} / 第 {item['repeat']} 輪："
+                  f"{'通過' if item['recorded'] else '失敗'} → {'通過' if item['passed'] else '失敗'}"
+                  + "".join(f"\n    - {failure}" for failure in item["failures"]))
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--suite", type=Path, default=DEFAULT_SUITE)
@@ -693,6 +753,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--model", help="覆寫所選 backend 的模型")
     result.add_argument("--effort", help="Codex reasoning effort")
     result.add_argument("--env-file", type=Path, help="模型設定來源，預設專案 .env")
+    result.add_argument("--regrade", type=Path, action="append", metavar="DIR",
+                        help="用現行評分器重新評分既有結果目錄，不呼叫模型、不改寫檔案，可重複傳入")
     result.add_argument("--list", action="store_true", help="列出案例，不呼叫模型")
     return result
 
@@ -702,6 +764,10 @@ def main() -> None:
     if args.repeat < 1:
         raise SystemExit("--repeat 必須至少為 1")
     try:
+        if args.regrade:
+            for directory in args.regrade:
+                _print_regrade(directory)
+            return
         cases, _, _ = load_suite(args.suite)
         if args.list:
             for case in cases:

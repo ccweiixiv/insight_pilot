@@ -76,6 +76,21 @@ runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪�
 `records` 數值評分會選取單一完整輸出表，檢查 `row_keys` 唯一性、完整預期列及額外列；
 不會把多張圖的部分資料拼成答案。若多個輸出含相同必要欄位但內容不同，需在規格指定
 `output_title` 或 `output_source`。只有 golden 明確屬於局部斷言時，才能設定 `allow_extra_rows=true`。
+規格還可以加上：
+- `month_columns`：這些欄位以「年月」比對，`2025-01` 與 `2025-01-01` 視為相同，月份錯誤則判失敗。
+- `row_order: true`：輸出列必須依 `expected_table` 的順序排列。
+- `answer_must_state`：回答中必須有同一句話符合全部 `patterns`。只看 Agent 寫的回答，不看工具自動附上的限制說明。
+
+修改評分器後，先用既有結果重新評分，再跑評分器自身的測試；兩者都不呼叫模型：
+
+```bash
+uv run python -m scripts.run_evals --regrade eval-results/heldout-v1
+uv run pytest tests/test_eval_graders.py tests/test_eval_runner.py -q
+```
+
+`--regrade` 只列出判定改變的案例，不改寫原紀錄。`tests/test_eval_graders.py` 會把通過的真實結果改錯，確認評分器抓得到，
+也確認永遠不作答、永遠追問的假 Agent 拿不到不該拿的分數。新增案例或評分規則時，請一併加入對應的改錯測試。
+
 預設只跑一輪以控制模型成本；正式比較建議固定模型版本並使用 `--repeat 3`。
 
 產生器拒絕覆寫既有目錄，manifest保存列數及CSV SHA-256。
