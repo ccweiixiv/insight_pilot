@@ -201,6 +201,9 @@
         "table"
       ],
       "numeric_scorer": "records",
+      "month_columns": [
+        "month"
+      ],
       "row_keys": [
         "month"
       ],
@@ -242,6 +245,9 @@
         "table"
       ],
       "numeric_scorer": "records",
+      "month_columns": [
+        "月別"
+      ],
       "row_keys": [
         "月別"
       ],

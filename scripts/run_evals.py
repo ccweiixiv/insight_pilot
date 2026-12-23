@@ -355,6 +355,9 @@ def score_numeric(case: dict[str, Any], run: dict[str, Any],
         rows, failures = _record_rows(case, run, list(dict.fromkeys([*row_keys, *output_columns])))
         if failures:
             return 0.0, failures
+        months = set(case["evaluation"].get("month_columns", []))
+        expected_rows = [{key: _month(value) if key in months else value for key, value in row.items()}
+                         for row in expected_rows]
         return _score_record_rows(expected_rows, rows, row_keys, output_columns, tolerance,
                                   ordered=case["evaluation"].get("row_order", False))
     try:

@@ -85,6 +85,20 @@ def test_month_is_graded_by_calendar_month_not_format(spelling):
     assert score_numeric(BY_ID["mom_growth_with_gap"], run, TOLERANCE) == (1.0, [])
 
 
+@pytest.mark.parametrize(("case_id", "column"), [
+    ("real_bike_monthly_growth", "month"), ("real_taiwan_exchange_growth", "月別")])
+def test_v3_months_are_graded_by_calendar_month(case_id, column):
+    cases, _, tolerance = load_suite(FIXTURES / "synthetic-v3")
+    case = next(item for item in cases if item["id"] == case_id)
+
+    def graded(spell):
+        rows = [{**row, column: spell(row[column][:7])} for row in case["expected_table"]]
+        return score_numeric(case, {"result": {"charts": [{"table": rows}]}}, tolerance)
+
+    assert graded(str) == graded(lambda month: f"{month}-01T00:00:00") == (1.0, [])
+    assert graded(lambda month: f"1999{month[4:]}")[0] < 1
+
+
 @pytest.mark.parametrize("answer", [
     "對不到門市的出貨共 2 筆，未計入任何區域。",
     "有兩筆出貨無法對應門市。",
