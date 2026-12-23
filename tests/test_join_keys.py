@@ -1,9 +1,11 @@
 import pandas as pd
+import pytest
 
 from backend import contract_pipeline
 from backend.join_keys import ambiguous_join_keys
 from backend.models import AgentReview, DagIntentResponse, ToolWorkflow
 from backend.planning import data_summary
+from backend.semantics import validate_semantics
 from backend.storage import profile_frame
 
 INV, MEM = "data_inv", "data_mem"
@@ -51,7 +53,8 @@ def _workflow(left=f"{INV}::buyer_code", right=f"{MEM}::member_id"):
 
 def _ask(frames, profiles, original="比較各會員等級的發票金額合計。", revisions=(), workflow=None):
     request = {"original": original, "revisions": list(revisions)}
-    return ambiguous_join_keys(workflow or _workflow(), frames, profiles, request)
+    workflow = workflow or _workflow()
+    return ambiguous_join_keys(workflow, frames, profiles, request, validate_semantics(workflow, frames, profiles))
 
 
 def test_two_equally_matching_keys_without_a_statement_ask_the_user():
@@ -101,6 +104,45 @@ def test_an_ambiguous_key_on_the_left_side_is_found_too():
     invoices = _invoices().assign(seller_code=["A101", "A102", "A103", "A104", "A102"])
     questions = _ask(*_sources(invoices, _members().drop(columns="referral_code")))
     assert questions and questions[0]["options"] == ["buyer_code", "seller_code"]
+
+
+def _prepared(side, tool, parameters, key):
+    """The usual plan, with one step between a source and the join."""
+    data = _workflow().model_dump()
+    data["steps"].insert(0, {"id": "ready", "tool": tool, "inputs": [side], "parameters": parameters, "purpose": "p"})
+    join = data["steps"][1]
+    position = 0 if side == INV else 1
+    join["inputs"][position] = "ready"
+    join["parameters"]["left_on" if side == INV else "right_on"] = [key]
+    return ToolWorkflow.model_validate(data)
+
+
+@pytest.mark.parametrize("workflow", [
+    _prepared(MEM, "project", {"columns": [f"{MEM}::member_id", f"{MEM}::tier"],
+                               "rename": {f"{MEM}::member_id": "member"}}, "member"),
+    _prepared(INV, "cast", {"casts": [{"column": f"{INV}::buyer_code", "dtype": "string", "output": "buyer"}]}, "buyer"),
+    _prepared(INV, "filter", {"condition": {"op": "gt", "args": [
+        {"op": "column", "column": f"{INV}::amount"}, {"op": "literal", "value": 0}]}}, f"{INV}::buyer_code"),
+])
+def test_a_key_prepared_before_the_join_is_still_checked(workflow):
+    questions = _ask(*_sources(_invoices(), _members()), workflow=workflow)
+    assert [item["options"] for item in questions] == [["member_id", "referral_code"]]
+    assert _ask(*_sources(_invoices(), _members()), original="buyer_code 對應 member_id。", workflow=workflow) == []
+
+
+def test_joining_two_branches_of_one_table_does_not_ask():
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2, "explanation": "share",
+        "steps": [
+            {"id": "totals", "tool": "aggregate", "inputs": [MEM], "purpose": "p", "parameters": {
+                "by": [f"{MEM}::member_id"], "metrics": [{"operation": "row_count", "output": "n"}]}},
+            {"id": "named", "tool": "project", "inputs": ["totals"], "purpose": "p", "parameters": {
+                "columns": [f"{MEM}::member_id", "n"], "rename": {f"{MEM}::member_id": "member"}}},
+            {"id": "joined", "tool": "join", "inputs": [MEM, "named"], "purpose": "p", "parameters": {
+                "left_on": [f"{MEM}::member_id"], "right_on": ["member"], "how": "left",
+                "cardinality": "one_to_one"}}],
+        "outputs": [{"source": "joined", "requirement_ids": ["q1"], "title": "t", "chart_type": "table", "x": "n"}]})
+    assert _ask(*_sources(_invoices(), _members()), workflow=workflow) == []
 
 
 def test_prepare_asks_before_the_plan_review(monkeypatch):

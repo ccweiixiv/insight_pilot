@@ -239,7 +239,7 @@ def prepare(state, structured_call, review_workflow, history):
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
                 trace.update(workflow=workflow.model_dump(), schemas=schemas)
-            questions = ambiguous_join_keys(workflow, frames, profiles, request)
+            questions = ambiguous_join_keys(workflow, frames, profiles, request, schemas)
             if questions:
                 attempts.append(PlanningAttempt(number=number, workflow=workflow.model_dump(),
                                                 diagnostics={"ambiguous_join_keys": questions}).model_dump())

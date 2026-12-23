@@ -65,11 +65,31 @@ def _alternatives(own: str, other: str, frames, profiles) -> list[str]:
     return found
 
 
+def _source_column(name: str, table: str, steps: dict[str, Any], schemas: dict[str, Any]) -> str | None:
+    """Follow a column back to the source column holding the same values, or None if it was computed."""
+    while table in steps:
+        step = steps[table]
+        params = step.parameters if isinstance(step.parameters, dict) else step.parameters.model_dump()
+        if step.tool == "project":
+            renamed = {new: old for old, new in (params.get("rename") or {}).items()}
+            name = renamed.get(name, name)
+        elif step.tool == "cast":
+            name = next((item["column"] for item in params["casts"] if item["output"] == name), name)
+        elif step.tool == "union" or (step.tool == "aggregate" and name not in params["by"]):
+            return None  # mixes two tables, or a total that reuses a column name
+        table = next((ref for ref in step.inputs if name in schemas[ref]["fields"]), None)
+    return name if table is not None else None
+
+
 def ambiguous_join_keys(workflow, frames: dict[str, pd.DataFrame], profiles: dict[str, Any],
-                        request: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return clarification questions for joins whose key choice is ambiguous and unstated."""
+                        request: dict[str, Any], schemas: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return clarification questions for joins whose key choice is ambiguous and unstated.
+
+    `schemas` is what `validate_semantics` returned for this plan.
+    """
     statements = _statements(request, profiles)
     questions = []
+    steps = {step.id: step for step in workflow.steps}
     for step in workflow.steps:
         if step.tool != "join":
             continue
@@ -78,9 +98,13 @@ def ambiguous_join_keys(workflow, frames: dict[str, pd.DataFrame], profiles: dic
         right_keys = params.get("on") or params.get("right_on") or []
         if len(left_keys) != 1 or len(right_keys) != 1:
             continue  # composite keys are explicit enough to leave alone
-        left, right = left_keys[0], right_keys[0]
-        if "::" not in left or "::" not in right:
-            continue  # single-source plans have no cross-table key to choose
+        # Plans often rename keys before joining, so judge the source columns behind them.
+        left = _source_column(left_keys[0], step.inputs[0], steps, schemas)
+        right = _source_column(right_keys[0], step.inputs[1], steps, schemas)
+        if not left or not right or "::" not in left or "::" not in right:
+            continue  # a computed key, or a single-source plan with no cross-table key to choose
+        if left.split("::", 1)[0] == right.split("::", 1)[0]:
+            continue  # two branches of one table joined back together
         if left.split("::", 1)[0] not in frames or right.split("::", 1)[0] not in frames:
             continue
         if any(_mentioned(_short(left), text) and _mentioned(_short(right), text) for text in statements):
