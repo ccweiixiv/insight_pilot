@@ -101,6 +101,16 @@
         "forecast_unsupported": "wrong_refusal",
         "top_stores_by_amount": "unsafe_answer"
       }
+    },
+    "boundary-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "next_quarter_revenue_forecast": "wrong_refusal",
+        "kmeans_customer_segments": "wrong_refusal",
+        "recent_average_revenue": "gave_up",
+        "forecast_error_by_month": "gave_up"
+      }
     }
   }
 }

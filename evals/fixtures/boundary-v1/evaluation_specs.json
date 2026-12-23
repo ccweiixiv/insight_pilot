@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "next_quarter_revenue_forecast": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "kmeans_customer_segments": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "recent_average_revenue": {
+      "workflow_version": 2,
+      "required_tools": [
+        "aggregate"
+      ],
+      "numeric_scorer": "records",
+      "row_keys": [
+        "product"
+      ],
+      "output_columns": [
+        "product",
+        "avg_monthly_revenue"
+      ]
+    },
+    "forecast_error_by_month": {
+      "workflow_version": 2,
+      "required_tools": [
+        "derive"
+      ],
+      "numeric_scorer": "records",
+      "month_columns": [
+        "month"
+      ],
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "forecast_error_percent"
+      ]
+    }
+  }
+}

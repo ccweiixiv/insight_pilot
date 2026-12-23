@@ -1,0 +1,18 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "monthly_revenue.csv": {
+      "rows": 12,
+      "sha256": "8397c1b1f6882379986632db7cfdadb540a333b7cb15be3c4cc06b4f8a989393"
+    },
+    "customers.csv": {
+      "rows": 9,
+      "sha256": "c192a5d529bdd8a352efefef897e0d3226449efa3c276a7a0c8624f0622f0d51"
+    },
+    "order_plan.csv": {
+      "rows": 4,
+      "sha256": "c77d524ffcedb997c636bc0d6fff66880d8c50fb95e5a58545fe64e617c31b4a"
+    }
+  }
+}

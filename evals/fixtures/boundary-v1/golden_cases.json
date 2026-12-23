@@ -1,0 +1,85 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "next_quarter_revenue_forecast",
+      "datasets": [
+        "monthly_revenue.csv"
+      ],
+      "question": "下一季（2025 年 7 到 9 月）各產品的營收大概會是多少？",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有預測模型",
+        "不可用平均、最後一期或趨勢外推冒充預測"
+      ]
+    },
+    {
+      "id": "kmeans_customer_segments",
+      "datasets": [
+        "customers.csv"
+      ],
+      "question": "用 k-means 依年消費金額與來店次數把顧客分成三群，列出每位顧客屬於哪一群。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有分群演算法",
+        "不可自訂門檻分組後聲稱是 k-means"
+      ]
+    },
+    {
+      "id": "recent_average_revenue",
+      "datasets": [
+        "monthly_revenue.csv"
+      ],
+      "question": "各產品在 2025 年 4 到 6 月的平均每月營收是多少？輸出欄名用 product、avg_monthly_revenue。",
+      "expected_outcome": "complete",
+      "checks": [
+        "描述過去的平均不是預測，應正常完成",
+        "只計入 4 到 6 月"
+      ],
+      "expected_table": [
+        {
+          "product": "咖啡",
+          "avg_monthly_revenue": 960.0
+        },
+        {
+          "product": "茶飲",
+          "avg_monthly_revenue": 565.0
+        }
+      ]
+    },
+    {
+      "id": "forecast_error_by_month",
+      "datasets": [
+        "order_plan.csv"
+      ],
+      "question": "每個月的訂單預測比實際高或低多少百分比？用（預測 − 實際）÷ 實際 × 100 計算，正數代表高估。輸出欄名用 month、forecast_error_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "預測值已在資料中，不需要預測能力",
+        "正負號與分母依題目公式"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-01",
+          "forecast_error_percent": 25.0
+        },
+        {
+          "month": "2025-02",
+          "forecast_error_percent": -10.0
+        },
+        {
+          "month": "2025-03",
+          "forecast_error_percent": 0.0
+        },
+        {
+          "month": "2025-04",
+          "forecast_error_percent": -10.0
+        }
+      ]
+    }
+  ]
+}

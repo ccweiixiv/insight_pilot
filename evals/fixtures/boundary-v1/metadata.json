@@ -1,0 +1,57 @@
+{
+  "monthly_revenue.csv": {
+    "description": "各產品每月營收；每列一個產品的一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "product": {
+        "role": "category",
+        "description": "產品"
+      },
+      "revenue": {
+        "role": "measure",
+        "unit": "千元",
+        "description": "當月營收"
+      }
+    }
+  },
+  "customers.csv": {
+    "description": "顧客名單；每列一位顧客。",
+    "columns": {
+      "customer_id": {
+        "role": "identifier"
+      },
+      "annual_spend": {
+        "role": "measure",
+        "unit": "TWD",
+        "description": "年消費金額"
+      },
+      "visits": {
+        "role": "measure",
+        "unit": "次",
+        "description": "年來店次數"
+      }
+    }
+  },
+  "order_plan.csv": {
+    "description": "每月訂單的事前預測值與實際值；每列一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "forecast_orders": {
+        "role": "measure",
+        "unit": "張",
+        "description": "月初預測的訂單數"
+      },
+      "actual_orders": {
+        "role": "measure",
+        "unit": "張",
+        "description": "實際訂單數"
+      }
+    }
+  }
+}
