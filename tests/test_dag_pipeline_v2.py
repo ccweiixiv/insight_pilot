@@ -16,6 +16,7 @@ from backend.models import (
     UnsupportedMethod,
 )
 from backend.storage import profile_frame
+from backend.workflow import validate_workflow
 from scripts.run_evals import classify_outcome
 
 
@@ -395,3 +396,81 @@ def test_intent_step_can_only_refuse_the_four_missing_methods(methods):
 def test_every_refusable_method_is_named_in_the_intent_rules(method):
     assert DagIntentResponse.model_validate({"unsupported": {**UNSUPPORTED, "methods": [method]}})
     assert method in contract_pipeline.INTENT_RULES
+
+
+def named_workflow(rename):
+    data = workflow().model_dump()
+    data["steps"].append({"id": "named", "tool": "project", "inputs": ["summary"],
+                          "parameters": {"columns": ["group", "mean_value"], "rename": rename}, "purpose": "改名"})
+    data["outputs"] = [{"source": "named", "requirement_ids": ["q1"], "title": "各組平均值",
+                        "chart_type": "table", "x": rename.get("group", "group")}]
+    return ToolWorkflow.model_validate(data)
+
+
+def plan_with_names(monkeypatch, names, plans, prompt):
+    frame = pd.DataFrame({"group": ["A", "A", "B"], "value": [1.0, 3.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    remaining, reviewed = list(plans), []
+
+    def structured(schema, _instruction, _payload, _metric):
+        if schema is DagIntentResponse:
+            response = intent_response()
+            response.intent.requirements[0].output_columns = names
+            return response
+        return remaining.pop(0)
+
+    def review(_state, candidate, **_extra):
+        reviewed.append(candidate)
+        return AgentReview(approved=True, reason="一致")
+
+    return contract_pipeline.prepare({"dataset_id": "dataset", "prompt": prompt}, structured, review, []), reviewed
+
+
+def test_plan_without_the_requested_column_names_is_replanned_before_review(monkeypatch):
+    good = named_workflow({"mean_value": "average"})
+    result, reviewed = plan_with_names(monkeypatch, ["group", "average"], [workflow(), good],
+                                       "各組平均值，輸出欄名用 group、average")
+    issue = result["attempts"][0]["issues"][0]["message"]
+    assert "缺少使用者指定的欄名：average" in issue and "mean_value" in issue
+    assert reviewed == [good]
+    assert result["plan"]["intent"]["requirements"][0]["output_columns"] == ["group", "average"]
+
+
+def test_column_names_the_user_never_wrote_are_not_enforced(monkeypatch):
+    result, reviewed = plan_with_names(monkeypatch, ["組別", "avg"], [workflow()], "各組平均值")
+    assert len(reviewed) == 1
+    assert result["plan"]["intent"]["requirements"][0]["output_columns"] == []
+
+
+def test_column_names_added_in_a_revision_are_enforced(monkeypatch):
+    prompt = "原始需求：各組平均值\n修改紀錄（依時間順序，後面的要求優先）：\n1. 欄名改用 組別、平均"
+    good = named_workflow({"group": "組別", "mean_value": "平均"})
+    result, reviewed = plan_with_names(monkeypatch, ["組別", "平均"], [workflow(), good], prompt)
+    assert len(result["attempts"]) == 2 and reviewed == [good]
+
+
+def test_a_source_prefix_does_not_satisfy_a_requested_name():
+    plan = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "s", "tool": "sort", "inputs": ["data_1"],
+                   "parameters": {"by": ["data_1::region"]}, "purpose": "排序"}],
+        "outputs": [{"source": "s", "requirement_ids": ["q1"], "title": "表", "chart_type": "table",
+                     "x": "data_1::region"}], "explanation": "排序"})
+    intent = intent_response().intent
+    validate_workflow(plan, {"data_1": ["data_1::region"]}, intent)
+    intent.requirements[0].output_columns = ["region"]
+    with pytest.raises(ValueError, match="缺少使用者指定的欄名：region"):
+        validate_workflow(plan, {"data_1": ["data_1::region"]}, intent)
+
+
+def test_columns_created_from_data_by_a_pivot_are_not_judged_before_execution():
+    plan = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "wide", "tool": "reshape", "inputs": ["source"], "purpose": "轉寬表",
+                   "parameters": {"operation": "pivot", "index": ["group"], "columns": "status", "values": "value"}}],
+        "outputs": [{"source": "wide", "requirement_ids": ["q1"], "title": "表", "chart_type": "table",
+                     "x": "group"}], "explanation": "轉寬表"})
+    intent = intent_response().intent
+    intent.requirements[0].output_columns = ["group", "paid", "refunded"]
+    validate_workflow(plan, {"source": ["group", "status", "value"]}, intent)

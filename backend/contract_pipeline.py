@@ -50,6 +50,7 @@ INTENT_RULES = (
     "『重新規劃』『依原問題重試』『修正前次驗證』是流程操作要求，不是新的分析需求，"
     "不得用它們覆蓋先前已確認的業務定義。"
     "每項需求給唯一 id 與逐字 evidence_quotes。來源欄位使用 source handle。"
+    "只有使用者明確指定輸出欄名時才填 output_columns，逐字照抄且不加 source handle；未指定時留空，不可自行命名。"
     "若日期文字或業務期間意義無法由問題與欄位說明唯一決定，使用 clarification_questions 釐清。"
     "使用者未另定缺值政策時，採工具的標準有效觀測語意並在 intent 揭露，不要為不影響答案的選擇澄清。"
     "例如 sum 忽略缺值且全空組保留空值；對 sum 而言，將單筆缺值排除或視為零若結果相同，不需詢問使用者。"
@@ -97,6 +98,8 @@ WORKFLOW_RULES = (
     "table 沒有單一 Y 軸，percent 應為 false，百分比欄位仍保留實際計算值。"
     "金額、數量與百分比等不同單位不得 melt 後放進同一個共用 Y 軸；應依相容單位拆成不同輸出，"
     "百分比折線可將多個百分比欄位 melt 成同一張多序列圖。"
+    "需求有 output_columns 時，至少一張輸出來源表必須以這些名稱作為欄名；"
+    "帶有 source handle 前綴的欄位須先用 project 的 rename 改名。"
     "純數值表使用 chart_type=table，可直接保留來源表的全部欄位；pivot 是熱圖，必須指定數值 y 與分類 series。"
     "不可用 pivot 的 y=null、series=null 表示純表格。圖表輸出不可超過12個，步驟不可超過48個。"
     "explanation 說明方法、公式、來源及時間/缺值政策。"
@@ -195,6 +198,10 @@ def prepare(state, structured_call, review_workflow, history):
                         "contract_attempts": [], "request_context": request, "failure": message}
             intent = response.intent
             assert intent is not None
+            # Enforce only names the user wrote; an invented one would reject sound plans.
+            asked = "\n".join([request["original"], *request["revisions"]])
+            for requirement in intent.requirements:
+                requirement.output_columns = [name for name in requirement.output_columns if name and name in asked]
             break
         except ValueError as exc:
             issue = _issue(exc, "intent")

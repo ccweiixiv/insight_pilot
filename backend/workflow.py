@@ -766,6 +766,17 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
         raise ValueError("輸出未完整涵蓋需求，或引用了不存在的需求")
     if used != {step.id for step in workflow.steps}:
         raise ValueError("計畫包含不影響任何輸出的多餘步驟")
+    # A pivot turns data values into column names, which are unknown before execution.
+    pivots = {step.id for step in workflow.steps
+              if step.tool == "reshape" and step.parameters.get("operation") == "pivot"}
+    if any(ancestors[chart.source] & pivots for chart in workflow.outputs):
+        return
+    for req in intent.requirements:
+        named = set(getattr(req, "output_columns", []))
+        closest = min((tables[chart.source] for chart in workflow.outputs), key=lambda cols: len(named - cols))
+        if named - closest:
+            raise ValueError(f"輸出表缺少使用者指定的欄名：{'、'.join(sorted(named - closest))}；"
+                             f"目前欄名：{'、'.join(sorted(closest))}。請在輸出前用 project 的 rename 改成指定名稱")
 
 
 def chart_specs(workflow: ToolWorkflow) -> list[ChartSpec]:

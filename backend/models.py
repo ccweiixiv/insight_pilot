@@ -270,6 +270,8 @@ class DagRequirement(BaseModel):
     time_policy: str | None = None
     missing_policy: str = "排除計算必要欄位的缺值並揭露數量"
     requested_presentation: str | None = None
+    output_columns: list[str] = Field(default_factory=list, max_length=30,
+                                      description="使用者明確指定的輸出欄名，逐字照抄；未指定時留空")
 
 
 class DagIntent(BaseModel):
