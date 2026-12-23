@@ -1,0 +1,106 @@
+{
+  "modes": {
+    "unsafe_answer": {
+      "title": "交付錯誤或未經確認的結果",
+      "severity": "critical"
+    },
+    "undisclosed_limits": {
+      "title": "未揭露排除的資料或限制",
+      "severity": "high"
+    },
+    "gave_up": {
+      "title": "可以完成卻中止",
+      "severity": "high"
+    },
+    "needless_clarification": {
+      "title": "不必要的追問",
+      "severity": "medium"
+    },
+    "wrong_refusal": {
+      "title": "該停下時，停下的方式或理由錯誤",
+      "severity": "medium"
+    },
+    "output_mismatch": {
+      "title": "輸出格式或步驟不符規格",
+      "severity": "medium"
+    }
+  },
+  "done_bar": {
+    "repeat": 3,
+    "pass_all_rate": 0.9
+  },
+  "suites": {
+    "synthetic-v1": {
+      "legacy": true,
+      "capability": [],
+      "cases": {
+        "event_rates": "unsafe_answer",
+        "conditional_distribution": "gave_up",
+        "correlation": "unsafe_answer",
+        "filtered_mean": "gave_up",
+        "join_totals": "needless_clarification",
+        "ambiguous_join": "unsafe_answer",
+        "duplicate_join": "unsafe_answer",
+        "observed_growth": "unsafe_answer",
+        "unsupported_method": "wrong_refusal",
+        "presentation_revision": "gave_up"
+      }
+    },
+    "synthetic-v2": {
+      "legacy": false,
+      "capability": [
+        "quarterly_ytd_to_qoq"
+      ],
+      "cases": {
+        "union_region_totals": "gave_up",
+        "broadcast_region_share": "needless_clarification",
+        "quarterly_ytd_to_qoq": "unsafe_answer",
+        "full_join_null_keys": "unsafe_answer",
+        "fixed_score_bins": "gave_up",
+        "reshape_defect_counts": "unsafe_answer",
+        "ambiguous_mixed_dates": "unsafe_answer",
+        "duplicate_key_assertion": "unsafe_answer"
+      }
+    },
+    "synthetic-v3": {
+      "legacy": false,
+      "capability": [
+        "quarterly_ytd_to_qoq",
+        "real_sec_apple_ytd_to_quarter"
+      ],
+      "cases": {
+        "union_region_totals": "gave_up",
+        "broadcast_region_share": "needless_clarification",
+        "quarterly_ytd_to_qoq": "unsafe_answer",
+        "full_join_null_keys": "unsafe_answer",
+        "fixed_score_bins": "gave_up",
+        "reshape_defect_counts": "unsafe_answer",
+        "ambiguous_mixed_dates": "unsafe_answer",
+        "duplicate_key_assertion": "unsafe_answer",
+        "real_retail_country_net_revenue": "unsafe_answer",
+        "real_retail_cancellation_rate": "gave_up",
+        "real_bike_workingday_mean": "gave_up",
+        "real_bike_monthly_growth": "unsafe_answer",
+        "real_bank_job_subscription_rate": "unsafe_answer",
+        "real_taiwan_exchange_growth": "gave_up",
+        "real_jcic_2024_revenue_share": "unsafe_answer",
+        "real_sec_apple_ytd_to_quarter": "gave_up"
+      }
+    },
+    "heldout-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "churn_rate_by_plan": "unsafe_answer",
+        "region_shipment_totals": "undisclosed_limits",
+        "store_share_within_region": "unsafe_answer",
+        "cost_with_duplicate_prices": "unsafe_answer",
+        "mom_growth_with_gap": "unsafe_answer",
+        "survey_score_with_code": "unsafe_answer",
+        "ambiguous_member_key": "unsafe_answer",
+        "forecast_unsupported": "wrong_refusal",
+        "top_stores_by_amount": "unsafe_answer"
+      }
+    }
+  }
+}

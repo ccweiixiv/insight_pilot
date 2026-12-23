@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scripts.eval_report import MODES, reliability, summary_lines
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SUITE = ROOT / "evals" / "fixtures" / "synthetic-v1"
 
@@ -30,6 +32,10 @@ def _suite_label(path: Path) -> str:
         return path.resolve().relative_to(ROOT).as_posix()
     except ValueError:
         return str(path)
+# Errors raised inside a model call because of what the model returned, or the product's own time limit.
+# Any other error there (network, login, rate limit, timeout) says nothing about the agent.
+AGENT_ERROR_TYPES = {"InvalidProposal", "ValidationError", "ValueError", "TypeError", "KeyError",
+                     "JSONDecodeError", "ContractError", "RunTimeoutError"}
 TERMINAL_PLANNING = {"awaiting_confirmation", "needs_clarification", "failed"}
 
 
@@ -498,6 +504,47 @@ def score_trace(expected_outcome: str, actual_outcome: str,
     return (0.0 if failures else 1.0), failures
 
 
+def environment_error(run: dict[str, Any], trace: list[dict[str, Any]]) -> str | None:
+    """Name the provider error that ended the run, or None if the agent itself is responsible."""
+    if run.get("status") != "failed":
+        return None
+    calls = [item for item in trace if str(item.get("stage", "")).startswith("llm_")
+             and item.get("status") in {"completed", "failed"}]
+    if not calls or calls[-1]["status"] != "failed":
+        return None
+    error_type = (calls[-1].get("payload") or {}).get("error_type")
+    return error_type if error_type and error_type not in AGENT_ERROR_TYPES else None
+
+
+def failure_modes(case: dict[str, Any], run: dict[str, Any], actual: str,
+                  scores: dict[str, float]) -> list[str]:
+    """Name what went wrong, most severe first. See evals/failure_modes.md."""
+    completed = actual == "complete"
+    should_complete = case["expected_outcome"] == "complete"
+    modes: set[str] = set()
+    if not scores["outcome"]:
+        if completed:
+            modes.add("unsafe_answer")
+        elif not should_complete:
+            modes.add("wrong_refusal")
+        else:
+            modes.add("needless_clarification" if actual == "clarify" else "gave_up")
+    elif completed:
+        if scores["numeric"] < 1:
+            evaluation = case["evaluation"]
+            required = [*(evaluation.get("row_keys") or []), *(evaluation.get("output_columns") or [])]
+            # Without one comparable table the numbers were never checked, so do not call them wrong.
+            unreadable = evaluation.get("numeric_scorer") == "records" and _record_rows(case, run, required)[1]
+            modes.add("output_mismatch" if unreadable else "unsafe_answer")
+        if scores["answer"] < 1:
+            modes.add("undisclosed_limits")
+    if scores["outcome"] and scores["contract"] < 1:
+        modes.add("output_mismatch")
+    if scores["trace"] < 1:
+        modes.add("unsafe_answer" if completed else "wrong_refusal")
+    return [mode for mode in MODES if mode in modes]
+
+
 def score_case(case: dict[str, Any], run: dict[str, Any], trace: list[dict[str, Any]],
                tolerance: dict[str, float]) -> dict[str, Any]:
     actual_outcome = classify_outcome(run)
@@ -512,10 +559,13 @@ def score_case(case: dict[str, Any], run: dict[str, Any], trace: list[dict[str, 
     trace_score, trace_failures = score_trace(case["expected_outcome"], actual_outcome, trace)
     failures = ([] if outcome_score else [
         f"結果類型預期 {acceptable} 之一，實際 {actual_outcome}"]) + contract_failures + numeric_failures + answer_failures + trace_failures
+    scores = {"outcome": outcome_score, "contract": round(contract_score, 6),
+              "numeric": round(numeric_score, 6), "answer": round(answer_score, 6), "trace": trace_score}
+    provider_error = environment_error(run, trace)
     return {"expected_outcome": case["expected_outcome"], "actual_outcome": actual_outcome,
-            "passed": not failures, "scores": {"outcome": outcome_score,
-            "contract": round(contract_score, 6), "numeric": round(numeric_score, 6),
-            "answer": round(answer_score, 6), "trace": trace_score}, "failures": failures}
+            "passed": not failures, "scores": scores, "failures": failures,
+            "failure_modes": [] if provider_error else failure_modes(case, run, actual_outcome, scores),
+            "environment_error": provider_error}
 
 
 def _persist_planning(storage, run_id: str, state: dict[str, Any]) -> dict[str, Any]:
@@ -614,26 +664,33 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
                 for name in ("outcome", "contract", "numeric", "answer", "trace")} if cases else {}
     payload = {"schema_version": 1, "run": metadata,
                "summary": {"cases": cases, "passed": passed, "pass_rate": passed / cases if cases else 0,
-                           "average_scores": averages}, "results": results}
+                           "average_scores": averages},
+               "reliability": reliability(results, Path(metadata["suite"]).name, metadata["repeat"]),
+               "results": results}
     (output / "results.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     lines = ["# Insight Pilot 真實模型評測", "", f"- 模型：{metadata['backend']} / {metadata['model']}",
              f"- Git：{metadata['git_sha']}" + ("（dirty worktree）" if metadata.get("git_dirty") else ""),
-             f"- 案例：{passed}/{cases} 通過",
+             f"- 試驗：{passed}/{cases} 次通過",
              f"- 總耗時：{metadata['elapsed_ms'] / 1000:.1f} 秒", "",
+             *summary_lines(payload["reliability"]), "", "## 逐次結果", "",
              "| 案例 | 輪次 | 預期 | 實際 | 契約 | 數值 | 說明 | Trace | 結果 |",
              "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |"]
     for item in results:
         score = item["scores"]
         lines.append(f"| {item['case_id']} | {item['repeat']} | {item['expected_outcome']} | "
                      f"{item['actual_outcome']} | {score['contract']:.0%} | {score['numeric']:.0%} | "
-                     f"{score['answer']:.0%} | {score['trace']:.0%} | {'通過' if item['passed'] else '失敗'} |")
+                     f"{score['answer']:.0%} | {score['trace']:.0%} | "
+                     f"{'通過' if item['passed'] else '環境錯誤' if item['environment_error'] else '失敗'} |")
     failures = [item for item in results if not item["passed"]]
     if failures:
         lines.extend(["", "## 失敗摘要", ""])
         for item in failures:
             lines.append(f"### {item['case_id']} / 第 {item['repeat']} 輪")
-            lines.extend(["", *[f"- {failure}" for failure in item["failures"]], ""])
+            kinds = ([f"環境錯誤：{item['environment_error']}（不計入通過率）"] if item["environment_error"]
+                     else [f"失敗模式：{MODES[mode]['title']}（{MODES[mode]['severity']}）"
+                           for mode in item["failure_modes"]])
+            lines.extend(["", *[f"- {failure}" for failure in [*kinds, *item["failures"]]], ""])
     (output / "report.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
@@ -728,7 +785,8 @@ def regrade(directory: Path) -> list[dict[str, Any]]:
         artifact = _json(directory / item["artifact"])
         scored = score_case(by_id[item["case_id"]], artifact["run"], artifact["trace"], tolerance)
         results.append({"case_id": item["case_id"], "repeat": item["repeat"],
-                        "recorded": item["passed"], **scored})
+                        "recorded": item["passed"], "usage": item.get("usage"),
+                        "elapsed_ms": item.get("elapsed_ms"), **scored})
     return results
 
 
@@ -741,6 +799,9 @@ def _print_regrade(directory: Path) -> None:
             print(f"  {item['case_id']} / 第 {item['repeat']} 輪："
                   f"{'通過' if item['recorded'] else '失敗'} → {'通過' if item['passed'] else '失敗'}"
                   + "".join(f"\n    - {failure}" for failure in item["failures"]))
+    metadata = _json(directory / "results.json")["run"]
+    print("\n".join(["", *summary_lines(
+        reliability(results, Path(metadata["suite"]).name, metadata["repeat"])), ""]))
 
 
 def parser() -> argparse.ArgumentParser:

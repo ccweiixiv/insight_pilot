@@ -81,14 +81,17 @@ runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪�
 - `row_order: true`：輸出列必須依 `expected_table` 的順序排列。
 - `answer_must_state`：回答中必須有同一句話符合全部 `patterns`。只看 Agent 寫的回答，不看工具自動附上的限制說明。
 
+報告開頭是可靠度摘要：是否達標、critical 失敗次數、pass^k、信賴區間、各失敗模式的發生次數，以及 token 用量。
+失敗分類與達標標準見 [failure_modes.md](failure_modes.md)。新增案例時，要在 `failure_modes.json` 指定它主要防範的失敗模式。
+
 修改評分器後，先用既有結果重新評分，再跑評分器自身的測試；兩者都不呼叫模型：
 
 ```bash
 uv run python -m scripts.run_evals --regrade eval-results/heldout-v1
-uv run pytest tests/test_eval_graders.py tests/test_eval_runner.py -q
+uv run pytest tests/test_eval_graders.py tests/test_eval_report.py tests/test_eval_runner.py -q
 ```
 
-`--regrade` 只列出判定改變的案例，不改寫原紀錄。`tests/test_eval_graders.py` 會把通過的真實結果改錯，確認評分器抓得到，
+`--regrade` 列出判定改變的案例和可靠度摘要，不改寫原紀錄。`tests/test_eval_graders.py` 會把通過的真實結果改錯，確認評分器抓得到，
 也確認永遠不作答、永遠追問的假 Agent 拿不到不該拿的分數。新增案例或評分規則時，請一併加入對應的改錯測試。
 
 預設只跑一輪以控制模型成本；正式比較建議固定模型版本並使用 `--repeat 3`。
