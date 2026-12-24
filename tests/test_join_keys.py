@@ -123,6 +123,8 @@ def _prepared(side, tool, parameters, key):
     _prepared(INV, "cast", {"casts": [{"column": f"{INV}::buyer_code", "dtype": "string", "output": "buyer"}]}, "buyer"),
     _prepared(INV, "filter", {"condition": {"op": "gt", "args": [
         {"op": "column", "column": f"{INV}::amount"}, {"op": "literal", "value": 0}]}}, f"{INV}::buyer_code"),
+    _prepared(INV, "derive", {"columns": {f"{INV}::buyer_code": {"op": "coalesce", "args": [
+        {"op": "column", "column": f"{INV}::buyer_code"}, {"op": "literal", "value": "無"}]}}}, f"{INV}::buyer_code"),
 ])
 def test_a_key_prepared_before_the_join_is_still_checked(workflow):
     questions = _ask(*_sources(_invoices(), _members()), workflow=workflow)

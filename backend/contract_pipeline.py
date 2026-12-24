@@ -21,7 +21,7 @@ from backend.semantics import validate_semantics
 from backend.sources import load_sources
 from backend.storage import ConflictError, get_dataset, update_run
 from backend.tracing import event, span
-from backend.workflow import catalog, chart_specs, validate_workflow
+from backend.workflow import catalog, chart_specs, expand_null_checks, validate_workflow
 
 MAX_PLANNING_ATTEMPTS = 3
 
@@ -235,6 +235,7 @@ def prepare(state, structured_call, review_workflow, history):
             )
             if workflow.workflow_version != 2:
                 raise ValueError("新分析必須使用 workflow_version=2")
+            workflow = expand_null_checks(workflow)
             with span("dag_validation", {"attempt": number}) as trace:
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
                 schemas = validate_semantics(workflow, frames, profiles)

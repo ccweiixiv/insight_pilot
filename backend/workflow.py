@@ -484,6 +484,52 @@ def _expr_columns(expr: Expr) -> set[str]:
     return found
 
 
+def _expand_null_checks(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_expand_null_checks(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if node.get("op") == "is_null" and node.get("column") and not node.get("args") and node.get("value") is None:
+        return {"op": "is_null", "args": [{"op": "column", "column": node["column"]}]}
+    return {key: _expand_null_checks(value) for key, value in node.items()}
+
+
+def expand_null_checks(workflow: ToolWorkflow) -> ToolWorkflow:
+    """Write {"op": "is_null", "column": c} in full as is_null(column c).
+
+    Planners often use this short form. It has one possible meaning, so rewriting it
+    saves a planning attempt without changing the plan.
+    """
+    steps = [step.model_copy(update={"parameters": _expand_null_checks(step.parameters)})
+             for step in workflow.steps]
+    return workflow.model_copy(update={"steps": steps})
+
+
+def _fills_own_nulls(name: str, expr: Expr) -> bool:
+    """Whether expr only replaces the nulls of column `name` with a constant."""
+    return (expr.op == "coalesce" and len(expr.args) == 2
+            and expr.args[0].op == "column" and expr.args[0].column == name
+            and expr.args[1].op == "literal" and expr.args[1].value is not None)
+
+
+def _reads_outside_fill(name: str, expr: Expr, fill: Expr) -> bool:
+    if expr == fill:
+        return False
+    return ((expr.op == "column" and expr.column == name)
+            or any(_reads_outside_fill(name, child, fill) for child in expr.args))
+
+
+def _derive_overwrites(columns: set[str], derived: dict[str, Expr]) -> set[str]:
+    """Existing columns this derive may write back: null fills with one possible reading.
+
+    If another formula in the step reads the column directly, it is unclear whether it
+    means the values before or after the fill, so that stays an error.
+    """
+    return {name for name, expr in derived.items()
+            if name in columns and _fills_own_nulls(name, expr)
+            and not any(_reads_outside_fill(name, other, expr) for other in derived.values())}
+
+
 class WorkflowValidationError(ValueError):
     def __init__(self, message: str, diagnostics: dict):
         self.diagnostics = diagnostics
@@ -613,7 +659,7 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             cols |= {item.output for item in p.casts}
         elif isinstance(p, DeriveParams):
             _require(cols, list(set().union(*(_expr_columns(expr) for expr in p.columns.values()))))
-            _new(cols, list(p.columns))
+            _new(cols - _derive_overwrites(cols, p.columns), list(p.columns))
             cols |= set(p.columns)
         elif isinstance(p, DateV2Params):
             _require(cols, list(dict.fromkeys(

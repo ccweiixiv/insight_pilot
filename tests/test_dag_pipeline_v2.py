@@ -474,3 +474,28 @@ def test_columns_created_from_data_by_a_pivot_are_not_judged_before_execution():
     intent = intent_response().intent
     intent.requirements[0].output_columns = ["group", "paid", "refunded"]
     validate_workflow(plan, {"source": ["group", "status", "value"]}, intent)
+
+
+def test_a_short_null_check_does_not_cost_a_planning_attempt(monkeypatch):
+    frame = pd.DataFrame({"group": ["A", "A", "B"], "value": [1.0, None, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    data = workflow().model_dump()
+    data["steps"].insert(0, {"id": "known", "tool": "filter", "inputs": ["source"], "purpose": "排除缺值", "parameters": {
+        "condition": {"op": "not", "args": [{"op": "is_null", "column": "value"}]}}})
+    data["steps"][1]["inputs"] = ["known"]
+    reviewed = []
+
+    def structured(schema, *_args):
+        return intent_response() if schema is DagIntentResponse else ToolWorkflow.model_validate(data)
+
+    def review(_state, candidate, **_extra):
+        reviewed.append(candidate)
+        return AgentReview(approved=True, reason="一致")
+
+    result = contract_pipeline.prepare({"dataset_id": "dataset", "prompt": "各組平均值"}, structured, review, [])
+    assert len(result["attempts"]) == 1
+    # The reviewer and the saved plan both see the full form.
+    full = {"op": "not", "args": [{"op": "is_null", "args": [{"op": "column", "column": "value"}]}]}
+    assert reviewed[0].steps[0].parameters["condition"] == full
+    assert result["plan"]["workflow"]["steps"][0]["parameters"]["condition"] == full

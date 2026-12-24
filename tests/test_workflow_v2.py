@@ -7,7 +7,14 @@ import pytest
 from backend.contracts import ContractError
 from backend.models import AgentReview, DagIntent, ToolWorkflow
 from backend.semantics import validate_semantics
-from backend.workflow import apply_tool, catalog, execute_workflow, table_summary, validate_workflow
+from backend.workflow import (
+    apply_tool,
+    catalog,
+    execute_workflow,
+    expand_null_checks,
+    table_summary,
+    validate_workflow,
+)
 
 
 def financial_workflow():
@@ -657,3 +664,78 @@ def test_multi_source_table_header_shows_file_names_not_source_handles():
     assert header == ["customers.csv · region", "revenue"]
     # The exported table keeps the stable qualified name.
     assert f"{customers}::region" in charts[0].table[0]
+
+
+def _column(name):
+    return {"op": "column", "column": name}
+
+
+def _fill(name, constant=0):
+    return {"op": "coalesce", "args": [_column(name), {"op": "literal", "value": constant}]}
+
+
+def _single_step(tool, parameters):
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "only", "tool": tool, "inputs": ["source"], "parameters": parameters, "purpose": "p"}],
+        "outputs": [{"source": "only", "requirement_ids": ["q1"], "title": "t", "chart_type": "table", "x": "team"}],
+        "explanation": "e",
+    })
+    intent = DagIntent.model_validate({"goal": "g", "requirements": [{
+        "id": "q1", "question": "q", "sources": ["source"], "required_columns": ["team"], "calculation": "c"}]})
+    return workflow, intent
+
+
+def test_short_null_check_is_written_in_full():
+    condition = {"op": "and", "args": [{"op": "not", "args": [{"op": "is_null", "column": "hits"}]},
+                                       {"op": "gt", "args": [_column("total"), {"op": "literal", "value": 1}]}]}
+    short, intent = _single_step("filter", {"condition": condition})
+    with pytest.raises(ValueError, match="is_null 需要 1 個 args"):
+        validate_workflow(short, ["team", "hits", "total"], intent)
+    full = expand_null_checks(short)
+    validate_workflow(full, ["team", "hits", "total"], intent)
+    assert full.steps[0].parameters["condition"]["args"][0]["args"] == [{"op": "is_null", "args": [_column("hits")]}]
+    assert full.steps[0].parameters["condition"]["args"][1] == condition["args"][1]
+    frame = pd.DataFrame({"team": ["A", "B", "C"], "hits": [1.0, None, 2.0], "total": [2, 2, 1]})
+    assert apply_tool("filter", [frame], full.steps[0].parameters, version=2)[0]["team"].tolist() == ["A"]
+
+
+@pytest.mark.parametrize("check", [
+    {"op": "is_null"},
+    {"op": "is_null", "column": "hits", "value": 0},
+    {"op": "is_null", "args": [_column("hits"), _column("total")]},
+])
+def test_unclear_null_checks_are_left_for_validation_to_reject(check):
+    workflow, intent = _single_step("filter", {"condition": check})
+    expanded = expand_null_checks(workflow)
+    assert expanded == workflow
+    with pytest.raises(ValueError, match="is_null 需要 1 個 args"):
+        validate_workflow(expanded, ["team", "hits", "total"], intent)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_derive_may_fill_the_nulls_of_a_column_in_place(reverse):
+    formulas = {"hits": _fill("hits"), "rate": {"op": "divide", "args": [_fill("hits"), _column("total")]}}
+    if reverse:
+        formulas = dict(reversed(formulas.items()))
+    workflow, intent = _single_step("derive", {"columns": formulas})
+    frame = pd.DataFrame({"team": ["A", "B"], "hits": [1.0, None], "total": [2, 4]})
+    validate_workflow(workflow, list(frame.columns), intent)
+    validate_semantics(workflow, {"source": frame})
+    result, _ = apply_tool("derive", [frame], workflow.steps[0].parameters, version=2)
+    assert result["hits"].tolist() == [1, 0] and result["rate"].tolist() == [0.5, 0]
+    assert frame["hits"].isna().tolist() == [False, True]
+
+
+@pytest.mark.parametrize("formulas", [
+    {"hits": {"op": "add", "args": [_column("hits"), {"op": "literal", "value": 1}]}},
+    {"hits": _fill("total")},
+    {"hits": _fill("hits", None)},
+    {"hits": {"op": "coalesce", "args": [_column("hits"), _column("total")]}},
+    {"hits": _fill("hits"), "rate": {"op": "divide", "args": [_column("hits"), _column("total")]}},
+    {"hits": _fill("hits"), "other": _fill("hits", 1)},
+])
+def test_derive_still_rejects_any_other_overwrite(formulas):
+    workflow, intent = _single_step("derive", {"columns": formulas})
+    with pytest.raises(ValueError, match="覆寫既有欄位"):
+        validate_workflow(workflow, ["team", "hits", "total"], intent)

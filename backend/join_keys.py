@@ -66,7 +66,10 @@ def _alternatives(own: str, other: str, frames, profiles) -> list[str]:
 
 
 def _source_column(name: str, table: str, steps: dict[str, Any], schemas: dict[str, Any]) -> str | None:
-    """Follow a column back to the source column holding the same values, or None if it was computed."""
+    """Follow a column back to the source column holding the same values, or None if it was computed.
+
+    A key whose nulls were filled in place still counts as that source column.
+    """
     while table in steps:
         step = steps[table]
         params = step.parameters if isinstance(step.parameters, dict) else step.parameters.model_dump()
