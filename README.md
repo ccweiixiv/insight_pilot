@@ -79,6 +79,8 @@ The 9 failed runs come from 4 cases:
 
 All 9 runs that asked for an unsupported method were refused correctly, all 9 that had to ask or stop did so, and no run asked a needless question. The cases lean towards known weak spots, so this is not an estimate for everyday questions either. From now on heldout-v2 is a regression suite.
 
+**Fixed since then:** commit `dc556ce` lets `window` state its sort direction. On [ranking-v1](evals/fixtures/ranking-v1/README.md), 6 new cases written before the fix, wrong rankings went from 5 of 18 runs to none, and runs passed from 11 to 15. The suite still misses its bar (4 of 6 cases pass all 3 runs), because the plan review asked about ties that do not occur in the data. The full set of suites has not been rerun on this commit.
+
 ### Regression suites (3 runs per case)
 
 2026-12-24, commit `bac861e` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).

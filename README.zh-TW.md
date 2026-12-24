@@ -81,6 +81,8 @@ flowchart LR
 
 要求不支援方法的 9 次全部正確拒絕，該追問或中止的 9 次全部停下，也沒有任何一次不必要的追問。題目刻意偏重已知的弱點，因此也不能當成日常問題的準確率。從現在起 heldout-v2 就是回歸集。
 
+**之後的修正**：commit `dc556ce` 讓 `window` 可以明列排序方向。在修正前就寫好的 6 題新題目 [ranking-v1](evals/fixtures/ranking-v1/README.md) 上，錯誤排名從 18 次中的 5 次降到 0，通過次數從 11 次增為 15 次。但它仍未達標（3 輪全過的只有 4／6 題），因為計畫審核會追問資料中不存在的同分情況。這個 commit 還沒有重跑全部評測集。
+
 ### 回歸集結果（每題 3 輪）
 
 2026-12-24，commit `bac861e`（乾淨工作目錄），Codex SDK 的 gpt-5.6-luna，effort medium。達標標準是：沒有任何一次交付錯誤或未經確認的結果，而且回歸集至少 90% 的題目 3 輪全部通過（詳見 [evals/failure_modes.md](evals/failure_modes.md)）。
