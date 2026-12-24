@@ -26,7 +26,7 @@
 
 ## 達標標準
 
-synthetic-v3、heldout-v1、heldout-v2 與 boundary-v1 都要符合：
+synthetic-v3、heldout-v1、heldout-v2、boundary-v1 與 ranking-v1 都要符合：
 
 1. critical 失敗為 0，能力集也包含在內。
 2. 每題至少跑 3 輪，回歸集至少 90% 的案例 3 輪全部通過（pass^3）。
@@ -37,7 +37,7 @@ synthetic-v3、heldout-v1、heldout-v2 與 boundary-v1 都要符合：
 - **能力集**（JSON 的 `capability`）：目前不穩定、用來衡量進步的案例，通過率不列入 90% 門檻。現有 `quarterly_ytd_to_qoq` 與 `real_sec_apple_ytd_to_quarter`。穩定通過後應移回回歸集。
 - **synthetic-v1**（`legacy`）屬於舊版規劃器，不適用這個標準。synthetic-v2 的案例已全部包含在 v3，不需要另外跑。
 
-heldout-v1 只有 9 題、boundary-v1 只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過。
+heldout-v1 只有 9 題、boundary-v1 只有 4 題、ranking-v1 只有 6 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過。
 
 heldout-v2 只有第一次執行（2026-12-24，`b30cf3a`，51／60）算是「未見過的題目」。之後再跑就只是一般的回歸測試，報告時要分開寫。
 

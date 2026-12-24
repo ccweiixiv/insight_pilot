@@ -1,0 +1,260 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "best_sellers_per_store",
+      "datasets": [
+        "store_sales.csv"
+      ],
+      "question": "每家門市銷售金額合計最高的 2 項商品是什麼？position 是在該門市內的名次，1 是金額最高。輸出欄名用 store、position、product、total_amount。",
+      "expected_outcome": "complete",
+      "checks": [
+        "先按門市與商品加總，再於門市內由高到低排名"
+      ],
+      "expected_table": [
+        {
+          "store": "南港店",
+          "position": 1,
+          "product": "布丁",
+          "total_amount": 310
+        },
+        {
+          "store": "南港店",
+          "position": 2,
+          "product": "拿鐵",
+          "total_amount": 270
+        },
+        {
+          "store": "士林店",
+          "position": 1,
+          "product": "可頌",
+          "total_amount": 220
+        },
+        {
+          "store": "士林店",
+          "position": 2,
+          "product": "美式",
+          "total_amount": 175
+        },
+        {
+          "store": "永和店",
+          "position": 1,
+          "product": "拿鐵",
+          "total_amount": 180
+        },
+        {
+          "store": "永和店",
+          "position": 2,
+          "product": "美式",
+          "total_amount": 130
+        }
+      ]
+    },
+    {
+      "id": "fastest_runners_per_group",
+      "datasets": [
+        "race_times.csv"
+      ],
+      "question": "每個組別跑最快的 2 位跑者是誰？position 是組內名次，1 是最快。輸出欄名用 age_group、position、runner、minutes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "時間越短越快，名次應由小到大"
+      ],
+      "expected_table": [
+        {
+          "age_group": "青年組",
+          "position": 1,
+          "runner": "方諾",
+          "minutes": 39.8
+        },
+        {
+          "age_group": "青年組",
+          "position": 2,
+          "runner": "江牧",
+          "minutes": 41.0
+        },
+        {
+          "age_group": "壯年組",
+          "position": 1,
+          "runner": "石磊",
+          "minutes": 45.6
+        },
+        {
+          "age_group": "壯年組",
+          "position": 2,
+          "runner": "魏然",
+          "minutes": 47.2
+        },
+        {
+          "age_group": "長青組",
+          "position": 1,
+          "runner": "孫默",
+          "minutes": 55.9
+        },
+        {
+          "age_group": "長青組",
+          "position": 2,
+          "runner": "白松",
+          "minutes": 58.4
+        }
+      ]
+    },
+    {
+      "id": "agent_ranking",
+      "datasets": [
+        "signed_contracts.csv"
+      ],
+      "question": "把所有業務員依簽約金額排名，金額最高的是第 1 名，並依名次排列。輸出欄名用 position、agent、signed_amount。",
+      "expected_outcome": "complete",
+      "checks": [
+        "6 位都要列出",
+        "金額最高是第 1 名"
+      ],
+      "expected_table": [
+        {
+          "position": 1,
+          "agent": "杜威",
+          "signed_amount": 910
+        },
+        {
+          "position": 2,
+          "agent": "范舟",
+          "signed_amount": 725
+        },
+        {
+          "position": 3,
+          "agent": "紀平",
+          "signed_amount": 640
+        },
+        {
+          "position": 4,
+          "agent": "溫妮",
+          "signed_amount": 380
+        },
+        {
+          "position": 5,
+          "agent": "洪岑",
+          "signed_amount": 275
+        },
+        {
+          "position": 6,
+          "agent": "夏禾",
+          "signed_amount": 150
+        }
+      ]
+    },
+    {
+      "id": "cumulative_revenue_share",
+      "datasets": [
+        "item_revenue.csv"
+      ],
+      "question": "商品依營收由高到低排列，累計營收佔全部營收的百分比各是多少？輸出欄名用 item、revenue、cumulative_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "從營收最高的商品開始累計"
+      ],
+      "expected_table": [
+        {
+          "item": "燈泡",
+          "revenue": 400,
+          "cumulative_percent": 40.0
+        },
+        {
+          "item": "電池",
+          "revenue": 250,
+          "cumulative_percent": 65.0
+        },
+        {
+          "item": "檯燈",
+          "revenue": 180,
+          "cumulative_percent": 83.0
+        },
+        {
+          "item": "延長線",
+          "revenue": 120,
+          "cumulative_percent": 95.0
+        },
+        {
+          "item": "插座",
+          "revenue": 50,
+          "cumulative_percent": 100.0
+        }
+      ]
+    },
+    {
+      "id": "running_deposits",
+      "datasets": [
+        "fund_deposits.csv"
+      ],
+      "question": "各分會從 2025 年 1 月起，到每個月為止累計存入多少？輸出欄名用 chapter、month、running_total，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "從最早的月份開始累計"
+      ],
+      "expected_table": [
+        {
+          "chapter": "東區",
+          "month": "2025-01",
+          "running_total": 60
+        },
+        {
+          "chapter": "東區",
+          "month": "2025-02",
+          "running_total": 105
+        },
+        {
+          "chapter": "東區",
+          "month": "2025-03",
+          "running_total": 135
+        },
+        {
+          "chapter": "西區",
+          "month": "2025-01",
+          "running_total": 90
+        },
+        {
+          "chapter": "西區",
+          "month": "2025-02",
+          "running_total": 125
+        },
+        {
+          "chapter": "西區",
+          "month": "2025-03",
+          "running_total": 145
+        }
+      ]
+    },
+    {
+      "id": "latest_order_per_customer",
+      "datasets": [
+        "customer_orders.csv"
+      ],
+      "question": "每位客戶最近一次下的是哪張訂單、金額多少？輸出欄名用 customer、order_no、amount。",
+      "expected_outcome": "complete",
+      "checks": [
+        "最近一次不是金額最高的一次，也不是第一次"
+      ],
+      "expected_table": [
+        {
+          "customer": "山海商行",
+          "order_no": "Z03",
+          "amount": 420
+        },
+        {
+          "customer": "北辰貿易",
+          "order_no": "Z02",
+          "amount": 310
+        },
+        {
+          "customer": "和光設計",
+          "order_no": "Z04",
+          "amount": 760
+        }
+      ]
+    }
+  ]
+}

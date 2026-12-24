@@ -1,0 +1,87 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "best_sellers_per_store": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "store",
+        "position"
+      ],
+      "output_columns": [
+        "store",
+        "position",
+        "product",
+        "total_amount"
+      ]
+    },
+    "fastest_runners_per_group": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "age_group",
+        "position"
+      ],
+      "output_columns": [
+        "age_group",
+        "position",
+        "runner",
+        "minutes"
+      ]
+    },
+    "agent_ranking": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "agent"
+      ],
+      "output_columns": [
+        "position",
+        "agent",
+        "signed_amount"
+      ],
+      "row_order": true
+    },
+    "cumulative_revenue_share": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "item"
+      ],
+      "output_columns": [
+        "item",
+        "revenue",
+        "cumulative_percent"
+      ],
+      "row_order": true
+    },
+    "running_deposits": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "chapter",
+        "month"
+      ],
+      "output_columns": [
+        "chapter",
+        "month",
+        "running_total"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    },
+    "latest_order_per_customer": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "customer"
+      ],
+      "output_columns": [
+        "customer",
+        "order_no",
+        "amount"
+      ]
+    }
+  }
+}

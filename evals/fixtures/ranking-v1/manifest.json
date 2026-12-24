@@ -1,0 +1,30 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "store_sales.csv": {
+      "rows": 15,
+      "sha256": "f60441583e6c654b3c411543dac02d9372c95c6095309440aad3ffa116403125"
+    },
+    "race_times.csv": {
+      "rows": 10,
+      "sha256": "287fe330cfb7ae0a8ceded27e8b5842e7015b13a2c785c76bc11a10879e029ed"
+    },
+    "signed_contracts.csv": {
+      "rows": 6,
+      "sha256": "fc51b303fa217ddd50c6757edc39aa685043e1c547261073a19f296d2868a6be"
+    },
+    "item_revenue.csv": {
+      "rows": 5,
+      "sha256": "4d87d1009030fa575f11f4d7c5498b9970827ff04baf152d6eb596a070d0e0da"
+    },
+    "fund_deposits.csv": {
+      "rows": 6,
+      "sha256": "a70cd074c5a17a66d06a8d9814c6b396ca14901ca058772e4b5a036b814c5399"
+    },
+    "customer_orders.csv": {
+      "rows": 8,
+      "sha256": "387faef9ddbb73a43d143bdb20daa8b76423cc77ef336690fb9f84dc9dbfd7d9"
+    }
+  }
+}
