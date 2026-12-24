@@ -65,13 +65,31 @@ flowchart LR
 
 `scripts/run_evals.py` 會用正式流程（規劃 → 確認 → 執行 → 審核）跑每個案例，並分別依結果類型（complete／clarify／reject／unsupported）、契約、數值答案與 trace 評分。受測模型不會看到標準答案。
 
-| 評測集 | 內容 | 結果（gpt-5.6-luna，effort medium，每次 1 輪） |
-| --- | --- | --- |
-| [synthetic-v2](evals/fixtures/synthetic-v2/README.md) | 8 個邊界案例：union、broadcast、YTD 轉季增、空鍵 full join、分箱、reshape、日期歧義、重複鍵 | 開發期間 4 次執行：7 → 5 → 6 → 8／8 |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | v2 的 8 案例，加上 8 個公開真實資料切片（UCI、SEC、台灣金融指標等） | 開發期間 7 次完整執行：11 → 14 → 15 → 14 → 15 → 15 → 16／16 |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 個開發完成後才撰寫、首次執行前即凍結的新案例；問題只描述業務定義，不指定工具 | **1 次、未針對調整：8／9**；修正後重跑 9／9（已非 held-out） |
+### 目前結果（每題 3 輪）
 
-這些是**邊開發邊調整**的結果：測的是同一組題目，而且多數在未 commit 的工作目錄上執行，因此能說明改進方向，但不代表對未見過題目的準確率。heldout-v1 才是未經調整的分數。唯一失敗的案例是真實缺陷：兩個欄位都可能是會員關聯鍵時，Agent 自行假設其中一個而沒有追問；假設有列在計畫確認畫面，但最終回答沒有提及。修正方式是程式檢查而不是調整 prompt：另一個欄位對關聯鍵覆蓋得一樣好、而使用者沒有指明對應時，計畫驗證會停下來追問。修正後重跑為 9／9，另行列出，不再算 held-out 分數。目前仍沒有多輪重複執行的變異數據。評測方法與案例設計見 [evals/README.md](evals/README.md)；保留在 repo 中的執行快照與解讀見 [eval-results/README.md](eval-results/README.md)。
+2026-12-24，commit `bac861e`（乾淨工作目錄），Codex SDK 的 gpt-5.6-luna，effort medium。達標標準是：沒有任何一次交付錯誤或未經確認的結果，而且回歸集至少 90% 的題目 3 輪全部通過（詳見 [evals/failure_modes.md](evals/failure_modes.md)）。
+
+| 評測集 | 內容 | 單輪通過 | 3 輪全過的題目（95% 區間） | 判定 |
+| --- | --- | ---: | ---: | --- |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 題，問題只描述業務定義，不指定工具 | 27／27 | 9／9（70%–100%） | 達標 |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 個邊界案例（union、broadcast、YTD 轉季增、空鍵 full join、分箱、reshape、日期歧義、重複鍵），加上 8 個公開真實資料切片（UCI、SEC、台灣金融指標等） | 46／48 | 14／16（64%–96%） | 達標（回歸集 14／14；另外 2 題是尚不穩定的能力題，不計入門檻） |
+| [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 題，檢查「系統做不到」與「一般計算」的界線 | 11／12 | 3／4（30%–95%） | **未達標** |
+
+合計 84／87，**整體尚未達標**。沒有任何一次交付錯誤或未經確認的結果。3 次失敗都是模型審查誤判：兩次把正確的結果退回，一次針對資料中不存在的情況追問。
+
+**這些不是對未見過題目的準確率。** heldout-v1 原本是保留題，但後來多次依它的失敗修改 Agent，已不能當成未見過的題目；要衡量真實水準，需要另寫一批新題目。題數也少，區間很寬：前一版 commit 是 83／87，這個差距不足以判定有沒有進步。
+
+### 開發期間的單輪結果
+
+| 評測集 | 結果（每次 1 輪） |
+| --- | --- |
+| [synthetic-v2](evals/fixtures/synthetic-v2/README.md)（8 題，已併入 v3） | 4 次：7 → 5 → 6 → 8／8 |
+| synthetic-v3 | 7 次完整執行：11 → 14 → 15 → 14 → 15 → 15 → 16／16 |
+| heldout-v1 | **首次執行、未針對調整：8／9**；修正後重跑 9／9 |
+
+這些是邊開發邊調整的結果，多數在未 commit 的工作目錄上執行。heldout-v1 的首次執行是唯一未經調整的分數，失敗的是真實缺陷：兩個欄位都可能是會員關聯鍵時，Agent 自行假設其中一個而沒有追問。現在由程式檢查攔下：另一個欄位對關聯鍵覆蓋得一樣好、而使用者沒有指明對應時，計畫驗證會停下來追問。
+
+評測方法與案例設計見 [evals/README.md](evals/README.md)；保留在 repo 中的早期執行快照與解讀見 [eval-results/README.md](eval-results/README.md)。上面 3 輪結果的完整紀錄沒有放進 repo，可用該 commit 自行重跑，但模型輸出每次會有差異。
 
 ## 啟動
 

@@ -63,13 +63,31 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 
 `scripts/run_evals.py` runs each case through the production flow (plan → confirm → execute → review). It scores the outcome type (complete / clarify / reject / unsupported), the output contract, the numeric answer and the trace separately. The model under test never sees the expected answers.
 
-| Suite | Contents | Results (gpt-5.6-luna, effort medium, 1 run each) |
-| --- | --- | --- |
-| [synthetic-v2](evals/fixtures/synthetic-v2/README.md) | 8 edge cases: union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys | 4 runs during development: 7 → 5 → 6 → 8 of 8 |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | The 8 v2 cases plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 7 full runs during development: 11 → 14 → 15 → 14 → 15 → 15 → 16 of 16 |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 new cases written after development and frozen before the first run. Questions state business definitions but never name tools. | **One run, not tuned: 8 of 9.** After fixing the failure: 9 of 9 (no longer held-out) |
+### Current results (3 runs per case)
 
-These numbers come from **tuning while developing**: the same cases were run repeatedly, mostly on uncommitted work, so they show the direction of improvement, not accuracy on unseen questions. heldout-v1 is the honest number. Its one failure is a real one: asked to compare member tiers when two columns could each be the join key, the agent assumed one instead of asking. It listed the assumption on the plan screen, but not in the final answer. The fix is a check in code, not a prompt change: plan validation now stops and asks when another column matches the join key equally well and nothing the user wrote names the pair. The rerun after that fix (9 of 9) is reported separately and no longer counts as held-out. There is no variance data from repeated runs yet. Method and case design: [evals/README.md](evals/README.md). Tracked run snapshots and how to read them: [eval-results/README.md](eval-results/README.md) (both in Chinese).
+2026-12-24, commit `bac861e` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+
+| Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
+| --- | --- | ---: | ---: | --- |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 46 of 48 | 14 of 16 (64%–96%) | Met (14 of 14 regression cases; the other 2 are known to be unstable and do not count toward the bar) |
+| [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
+
+In total 84 of 87 runs passed, so **the bar is not yet met overall**. No run delivered a wrong or unconfirmed result. All 3 failures are mistakes by the model reviewer: twice it turned down a correct result, and once it asked about a situation that does not occur in the data.
+
+**This is not accuracy on unseen questions.** heldout-v1 started as a held-out suite, but the agent has since been changed several times in response to its failures. An honest estimate needs a new set of questions. The suites are also small, so the intervals are wide: the previous commit scored 83 of 87, too close to tell whether the agent improved.
+
+### Single runs during development
+
+| Suite | Results (1 run each) |
+| --- | --- |
+| [synthetic-v2](evals/fixtures/synthetic-v2/README.md) (8 cases, now part of v3) | 4 runs: 7 → 5 → 6 → 8 of 8 |
+| synthetic-v3 | 7 full runs: 11 → 14 → 15 → 14 → 15 → 15 → 16 of 16 |
+| heldout-v1 | **First run, not tuned: 8 of 9.** After fixing the failure: 9 of 9 |
+
+These come from tuning while developing, mostly on uncommitted work. The first heldout-v1 run is the only untuned score, and its one failure was a real defect: when two columns could each be the member join key, the agent assumed one instead of asking. A check in code now catches this: plan validation stops and asks when another column matches the join key equally well and nothing the user wrote names the pair.
+
+Method and case design: [evals/README.md](evals/README.md). Earlier run snapshots kept in the repo and how to read them: [eval-results/README.md](eval-results/README.md) (both in Chinese). The full records of the 3-run results above are not in the repo; you can rerun them at that commit, though model output varies between runs.
 
 ## Getting started
 
