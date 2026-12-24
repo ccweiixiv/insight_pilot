@@ -167,6 +167,13 @@ class WindowParams(Params):
     )
     by: list[str] = Field(default_factory=list)
     order_by: str
+    ascending: bool = Field(
+        default=True,
+        description=(
+            "各組內 order_by 的方向；true 由小到大（最早在前），false 由大到小（最大或最晚在前）。"
+            "window 會自行重新排序，先前的 sort 步驟不影響計算"
+        ),
+    )
     output: str
     periods: int = Field(default=1, ge=1, le=12)
     window: int = Field(default=3, ge=1, le=100)
@@ -182,6 +189,8 @@ class WindowParams(Params):
     def window_policy(self):
         if self.min_periods > self.window:
             raise ValueError("min_periods 不可大於 window")
+        if self.require_consecutive and not self.ascending:
+            raise ValueError("require_consecutive 只適用於由早到晚排序（ascending=true）")
         return self
 
 
@@ -363,7 +372,7 @@ TOOLS_V2 = {
     "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數"),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
     "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分"),
-    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100"),
+    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100。各組內依 order_by 重新排序，方向由 ascending 決定，預設由小到大，先前的 sort 無效；最高值在前的名次或累計須設 ascending=false"),
     "join": (JoinParams, "按明確鍵與基數 inner/left/full 合併；空鍵不匹配且拒絕未聲明多對多"),
     "broadcast": (BroadcastParams, "將一列總計附加至另一表"),
     "union": (UnionParams, "依指定同名且型別相容欄位合併資料列"),
@@ -605,6 +614,18 @@ def repair_wide_aggregate_outputs(workflow: ToolWorkflow) -> ToolWorkflow:
     return workflow
 
 
+def _sorted_descending(table: str, column: str, steps: dict[str, Any]) -> bool:
+    """Does this table arrive sorted by column, largest first? A window would silently undo that."""
+    while table in steps:
+        step = steps[table]
+        if step.tool == "sort":
+            return column in step.parameters["by"] and step.parameters.get("ascending") is False
+        if step.tool not in ("filter", "project", "cast", "derive", "date", "limit", "bin", "assert"):
+            return False
+        table = step.inputs[0]
+    return False
+
+
 def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[str, list[str]], intent: AnalysisIntent,
                        diagnostics: dict) -> None:
     sources = source_columns if isinstance(source_columns, dict) else {"source": source_columns}
@@ -727,6 +748,10 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             _require(cols, list(dict.fromkeys([p.column, p.order_by, *p.by])))
             if p.require_consecutive and not p.period_grain:
                 raise ValueError("require_consecutive=true 時必須指定 period_grain")
+            if "ascending" not in step.parameters and _sorted_descending(
+                    step.inputs[0], p.order_by, {item.id: item for item in workflow.steps}):
+                raise ValueError(f"先前已將 {p.order_by} 由大到小排序，但 window 會自行重新排序且預設由小到大；"
+                                 "請在 window 明列 ascending（由大到小為 false）")
             _new(cols, [p.output])
             cols.add(p.output)
         elif isinstance(p, FillParams):
@@ -1202,7 +1227,7 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
         keys = [*p.by, p.order_by]
         if df.duplicated(keys).any():
             raise ValueError("同組排序鍵重複，window 無法確定順序；請先彙總")
-        out = df.sort_values(keys).copy()
+        out = df.sort_values(keys, ascending=[*(True for _ in p.by), p.ascending]).copy()
         grouped = out.groupby(p.by, dropna=False, observed=True) if p.by else None
         values = grouped[p.column] if grouped is not None else out[p.column]
         if p.operation in ("lag", "diff", "growth"):
@@ -1230,7 +1255,8 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
             if p.by:
                 result = result.reset_index(level=p.by, drop=True)
         out[p.output] = pd.Series(result, index=out.index).replace([np.inf, -np.inf], np.nan)
-        notes.append(f"window 依 {', '.join(p.by) or '全表'} 分組、{p.order_by} 排序執行 {p.operation}")
+        notes.append(f"window 依 {', '.join(p.by) or '全表'} 分組、{p.order_by} "
+                     f"{'由小到大' if p.ascending else '由大到小'}排序執行 {p.operation}")
     elif isinstance(p, ArithmeticParams):
         if any(not pd.api.types.is_numeric_dtype(df[col]) for col in (p.left, p.right)):
             raise ValueError("四則運算只接受數值欄位")
