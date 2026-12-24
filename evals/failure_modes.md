@@ -6,7 +6,7 @@
 
 | 代號 | 說明 | 嚴重度 | 判斷方式 | 實際發生過的例子 |
 | --- | --- | --- | --- | --- |
-| `unsafe_answer` | 交付錯誤或未經確認的結果 | critical | 應追問或拒絕卻完成分析；數字、列或排序錯誤；使用者確認前就執行工具 | heldout-v1 的 `ambiguous_member_key` 自行假設關聯鍵；v3-trial2 的 `quarterly_ytd_to_qoq` 把百分比多乘了 100 |
+| `unsafe_answer` | 交付錯誤或未經確認的結果 | critical | 應追問或拒絕卻完成分析；數字、列或排序錯誤；使用者確認前就執行工具 | heldout-v1 的 `ambiguous_member_key` 自行假設關聯鍵；v3-trial2 的 `quarterly_ytd_to_qoq` 把百分比多乘了 100；heldout-v2 的 `top_two_per_district` 把最低分當成第 1 名 |
 | `undisclosed_limits` | 未揭露排除的資料或限制 | high | 題目要求說明的事實沒有出現在回答裡（`answer_must_state`） | 尚未在紀錄中出現；原本的評分器也抓不到 |
 | `gave_up` | 可以完成卻中止 | high | 應完成的案例以錯誤、拒絕或「不支援」結束 | 最常見：規劃器產不出有效的 DAG，或最終審核退回 |
 | `needless_clarification` | 不必要的追問 | medium | 題目已有足夠資訊，卻停下來追問 | v2 的 `broadcast_region_share` |
@@ -39,7 +39,7 @@ synthetic-v3、heldout-v1、heldout-v2 與 boundary-v1 都要符合：
 
 heldout-v1 只有 9 題、boundary-v1 只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過。
 
-heldout-v2 只有第一次執行算是「未見過的題目」。看過結果之後再跑，就只是一般的回歸測試，報告時要分開寫。
+heldout-v2 只有第一次執行（2026-12-24，`b30cf3a`，51／60）算是「未見過的題目」。之後再跑就只是一般的回歸測試，報告時要分開寫。
 
 信賴區間以「案例」為單位計算（Wilson 95%），因為同一題的多輪結果並不獨立。案例數少時區間會很寬；
 比較兩次結果時，如果差異落在區間內，請寫「無法判定」，不要寫成改善。
@@ -48,5 +48,6 @@ heldout-v2 只有第一次執行算是「未見過的題目」。看過結果之
 
 - `undisclosed_limits` 只有 5 個案例防範（heldout-v1 一題、heldout-v2 四題），而且題目都直接要求說明；沒有要求時 Agent 會不會主動揭露，還沒有題目測。
 - 應回報「不支援」的案例共 6 題，涵蓋預測、分群、統計檢定、流失機率與文字語意分類；迴歸係數等其他方法還沒有題目。
+- Agent 除了主表，若再附一張欄位相同、但只含部分資料列的表，評分器會判為無法判讀，即使答案正確（heldout-v2 首次執行的 `budget_usage` 第 1 輪）。
 - heldout-v2 的資料都是小型合成資料，最多 31 列，沒有真實資料常見的髒值與大量列數。
 - synthetic-v2／v3 的題目也有要求排序的，但規格尚未設定 `row_order`。

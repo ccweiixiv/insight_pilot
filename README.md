@@ -63,7 +63,23 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 
 `scripts/run_evals.py` runs each case through the production flow (plan → confirm → execute → review). It scores the outcome type (complete / clarify / reject / unsupported), the output contract, the numeric answer and the trace separately. The model under test never sees the expected answers.
 
-### Current results (3 runs per case)
+### Unseen questions: heldout-v2 (3 runs per case)
+
+2026-12-24, commit `b30cf3a` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. [heldout-v2](evals/fixtures/heldout-v2/README.md) has 20 new cases that were committed before any model saw them. This is their first run, with the same agent code as the results further down.
+
+| Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
+| ---: | ---: | --- |
+| 51 of 60 | 16 of 20 (58%–92%) | **Not met** |
+
+The 9 failed runs come from 4 cases:
+
+- **Wrong result delivered, 3 runs.** Asked for the top 2 players in each district, the agent returned the bottom 2 in all three runs. The `window` tool always sorts ascending and ignores an earlier descending sort, its description does not say so, and both model reviews approved the plan. The written answer did point out that the ranking looked inconsistent.
+- **Stopped although the task was possible, 5 runs.** Twice the planner found no accepted way to state how many rows were excluded. Three times the final review turned down a correct calculation: twice because it is not shown row-level values, once over the month format.
+- **Correct answer that the grader could not read, 1 run.** The agent added a second table with the same columns. The rule was fixed before the run, so it counts as a failure; the case failed its other two runs anyway.
+
+All 9 runs that asked for an unsupported method were refused correctly, all 9 that had to ask or stop did so, and no run asked a needless question. The cases lean towards known weak spots, so this is not an estimate for everyday questions either. From now on heldout-v2 is a regression suite.
+
+### Regression suites (3 runs per case)
 
 2026-12-24, commit `bac861e` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
@@ -73,9 +89,9 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 46 of 48 | 14 of 16 (64%–96%) | Met (14 of 14 regression cases; the other 2 are known to be unstable and do not count toward the bar) |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
 
-In total 84 of 87 runs passed, so **the bar is not yet met overall**. No run delivered a wrong or unconfirmed result. All 3 failures are mistakes by the model reviewer: twice it turned down a correct result, and once it asked about a situation that does not occur in the data.
+In total 84 of 87 runs passed, so **the bar is not yet met here either**. No run in these three suites delivered a wrong or unconfirmed result. All 3 failures are mistakes by the model reviewer: twice it turned down a correct result, and once it asked about a situation that does not occur in the data.
 
-**This is not accuracy on unseen questions.** heldout-v1 started as a held-out suite, but the agent has since been changed several times in response to its failures. An honest estimate needs a new set of questions. The suites are also small, so the intervals are wide: the previous commit scored 83 of 87, too close to tell whether the agent improved.
+**This is not accuracy on unseen questions.** heldout-v1 started as a held-out suite, but the agent has since been changed several times in response to its failures. heldout-v2 above is the unseen set. The suites are also small, so the intervals are wide: the previous commit scored 83 of 87, too close to tell whether the agent improved.
 
 ### Single runs during development
 
@@ -85,7 +101,7 @@ In total 84 of 87 runs passed, so **the bar is not yet met overall**. No run del
 | synthetic-v3 | 7 full runs: 11 → 14 → 15 → 14 → 15 → 15 → 16 of 16 |
 | heldout-v1 | **First run, not tuned: 8 of 9.** After fixing the failure: 9 of 9 |
 
-These come from tuning while developing, mostly on uncommitted work. The first heldout-v1 run is the only untuned score, and its one failure was a real defect: when two columns could each be the member join key, the agent assumed one instead of asking. A check in code now catches this: plan validation stops and asks when another column matches the join key equally well and nothing the user wrote names the pair.
+These come from tuning while developing, mostly on uncommitted work. Apart from heldout-v2, the first heldout-v1 run is the only untuned score. Its one failure was a real defect: when two columns could each be the member join key, the agent assumed one instead of asking. A check in code now catches this: plan validation stops and asks when another column matches the join key equally well and nothing the user wrote names the pair.
 
 Method and case design: [evals/README.md](evals/README.md). Earlier run snapshots kept in the repo and how to read them: [eval-results/README.md](eval-results/README.md) (both in Chinese). The full records of the 3-run results above are not in the repo; you can rerun them at that commit, though model output varies between runs.
 
