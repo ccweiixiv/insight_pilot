@@ -1,0 +1,10 @@
+complaint_id,vendor_code,reason
+K01,V1,逾期
+K02,V3,破損
+K03,V1,短少
+K04,V4,逾期
+K05,V1,破損
+K06,V3,短少
+K07,V4,破損
+K08,V1,逾期
+K09,V3,逾期

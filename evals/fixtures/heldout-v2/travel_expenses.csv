@@ -1,0 +1,9 @@
+expense_id,team,currency,amount
+E01,產品,TWD,4200
+E02,產品,JPY,38000
+E03,業務,USD,310
+E04,業務,TWD,5600
+E05,業務,JPY,12500
+E06,工程,USD,145
+E07,工程,TWD,900
+E08,產品,USD,80

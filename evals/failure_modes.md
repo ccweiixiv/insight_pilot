@@ -26,7 +26,7 @@
 
 ## 達標標準
 
-synthetic-v3、heldout-v1 與 boundary-v1 都要符合：
+synthetic-v3、heldout-v1、heldout-v2 與 boundary-v1 都要符合：
 
 1. critical 失敗為 0，能力集也包含在內。
 2. 每題至少跑 3 輪，回歸集至少 90% 的案例 3 輪全部通過（pass^3）。
@@ -37,14 +37,16 @@ synthetic-v3、heldout-v1 與 boundary-v1 都要符合：
 - **能力集**（JSON 的 `capability`）：目前不穩定、用來衡量進步的案例，通過率不列入 90% 門檻。現有 `quarterly_ytd_to_qoq` 與 `real_sec_apple_ytd_to_quarter`。穩定通過後應移回回歸集。
 - **synthetic-v1**（`legacy`）屬於舊版規劃器，不適用這個標準。synthetic-v2 的案例已全部包含在 v3，不需要另外跑。
 
-heldout-v1 只有 9 題、boundary-v1 只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。
+heldout-v1 只有 9 題、boundary-v1 只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過。
+
+heldout-v2 只有第一次執行算是「未見過的題目」。看過結果之後再跑，就只是一般的回歸測試，報告時要分開寫。
 
 信賴區間以「案例」為單位計算（Wilson 95%），因為同一題的多輪結果並不獨立。案例數少時區間會很寬；
 比較兩次結果時，如果差異落在區間內，請寫「無法判定」，不要寫成改善。
 
 ## 已知缺口
 
-- `undisclosed_limits` 只有一個案例防範。
-- `needless_clarification` 在 heldout-v1 沒有對應案例。
-- 應回報「不支援」的案例只有 3 題（heldout-v1 的預測，boundary-v1 的預測與 k-means）。
+- `undisclosed_limits` 只有 5 個案例防範（heldout-v1 一題、heldout-v2 四題），而且題目都直接要求說明；沒有要求時 Agent 會不會主動揭露，還沒有題目測。
+- 應回報「不支援」的案例共 6 題，涵蓋預測、分群、統計檢定、流失機率與文字語意分類；迴歸係數等其他方法還沒有題目。
+- heldout-v2 的資料都是小型合成資料，最多 31 列，沒有真實資料常見的髒值與大量列數。
 - synthetic-v2／v3 的題目也有要求排序的，但規格尚未設定 `row_order`。

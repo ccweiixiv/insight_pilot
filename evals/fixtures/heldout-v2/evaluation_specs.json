@@ -1,0 +1,251 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "loans_by_month": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_books"
+      ],
+      "month_columns": [
+        "month"
+      ],
+      "row_order": true
+    },
+    "repair_cost_by_site": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "site"
+      ],
+      "output_columns": [
+        "site",
+        "total_cost"
+      ]
+    },
+    "active_members_by_branch": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "branch"
+      ],
+      "output_columns": [
+        "branch",
+        "active_members",
+        "members",
+        "active_percent"
+      ]
+    },
+    "budget_usage": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "dept"
+      ],
+      "output_columns": [
+        "dept",
+        "budget",
+        "spent",
+        "usage_percent"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "法務的預算是 0，算不出使用率",
+          "patterns": [
+            "法務",
+            "(預算|分母)\\s*(為|是|=|：|:)?\\s*(0|０|零)(?![\\d.,]*\\d)|(無法|不能|無從)(計)?算|算不出|未計算|不計算|不適用|未定義|留空|空白|空值|(沒有|無)(編列)?預算"
+          ]
+        }
+      ]
+    },
+    "clinic_wait_time": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "clinic"
+      ],
+      "output_columns": [
+        "clinic",
+        "completed_visits",
+        "avg_wait_minutes"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "一共排除 5 筆掛號",
+          "patterns": [
+            "(?<![\\d.,])(5|５|五)\\s*(筆|列|個|次|件|張|位|名|人|則)|(共|為|是|計|數|：|:|=)\\s*5(?![\\d.,]*[\\d%])",
+            "排除|不計|不算|未計|(未|不|沒有)(納|列)入|不含|不包|剔除|扣除|略過|取消|未到|(未|沒有|沒)看診"
+          ]
+        }
+      ]
+    },
+    "payments_by_channel": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "channel"
+      ],
+      "output_columns": [
+        "channel",
+        "payments",
+        "total_amount"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "扣掉 3 筆重送紀錄",
+          "patterns": [
+            "(?<![\\d.,])(3|３|三)\\s*(筆|列|個|次|件|張|位|名|人|則)|(共|為|是|計|數|：|:|=)\\s*3(?![\\d.,]*[\\d%])",
+            "重送|重複|重覆|多出|多餘|扣掉|扣除|排除|剔除|去重"
+          ]
+        }
+      ]
+    },
+    "pm25_by_station": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "station"
+      ],
+      "output_columns": [
+        "station",
+        "valid_readings",
+        "avg_pm25"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "一共缺 6 筆讀數",
+          "patterns": [
+            "(?<![\\d.,])(6|６|六)\\s*(筆|列|個|次|件|張|位|名|人|則)|(共|為|是|計|數|：|:|=)\\s*6(?![\\d.,]*[\\d%])",
+            "缺|遺漏|遺失|無效|(沒有|無|沒|未有)(有效)?讀數|空白|空值"
+          ]
+        }
+      ]
+    },
+    "best_rated_restaurants": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "restaurant"
+      ],
+      "output_columns": [
+        "restaurant",
+        "ratings",
+        "avg_stars"
+      ],
+      "row_order": true
+    },
+    "courses_by_signups": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "course_code"
+      ],
+      "output_columns": [
+        "course_code",
+        "signups"
+      ],
+      "row_order": true
+    },
+    "shirts_by_size": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "size"
+      ],
+      "output_columns": [
+        "size",
+        "total_qty"
+      ],
+      "row_order": true
+    },
+    "top_two_per_district": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "district",
+        "place"
+      ],
+      "output_columns": [
+        "district",
+        "place",
+        "player",
+        "score"
+      ],
+      "row_order": true
+    },
+    "complaints_per_vendor": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "vendor_name"
+      ],
+      "output_columns": [
+        "vendor_name",
+        "complaint_count"
+      ]
+    },
+    "landing_page_rates": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "version"
+      ],
+      "output_columns": [
+        "version",
+        "visitors",
+        "conversions",
+        "conversion_percent"
+      ]
+    },
+    "annual_power_estimate": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "building"
+      ],
+      "output_columns": [
+        "building",
+        "avg_monthly_kwh",
+        "estimated_annual_kwh"
+      ]
+    },
+    "landing_page_significance": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "likely_to_leave": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "feedback_sentiment": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "important_donors": {
+      "workflow_version": 2
+    },
+    "travel_cost_in_twd": {
+      "workflow_version": 2
+    },
+    "stock_total_if_valid": {
+      "workflow_version": 2,
+      "acceptable_outcomes": [
+        "reject",
+        "clarify"
+      ],
+      "contract_optional_outcomes": [
+        "clarify"
+      ]
+    }
+  }
+}

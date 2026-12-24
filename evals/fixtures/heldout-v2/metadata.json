@@ -1,0 +1,401 @@
+{
+  "library_loans.csv": {
+    "description": "圖書館借閱紀錄；每列一次借閱。",
+    "columns": {
+      "loan_id": {
+        "role": "identifier"
+      },
+      "branch": {
+        "role": "category",
+        "description": "借閱的分館"
+      },
+      "borrowed_on": {
+        "role": "category",
+        "description": "借出日期，格式是 日/月/年"
+      },
+      "books": {
+        "role": "measure",
+        "description": "這次借出的本數",
+        "unit": "本"
+      }
+    }
+  },
+  "work_orders.csv": {
+    "description": "設備維修單；每列一張維修單。",
+    "columns": {
+      "order_id": {
+        "role": "identifier"
+      },
+      "device_no": {
+        "role": "identifier",
+        "description": "報修設備的舊編號，對應設備清單的 legacy_no"
+      },
+      "repair_cost": {
+        "role": "measure",
+        "description": "維修費用",
+        "unit": "TWD"
+      }
+    }
+  },
+  "devices.csv": {
+    "description": "設備清單；每列一台設備。去年重新編號過。",
+    "columns": {
+      "device_id": {
+        "role": "identifier",
+        "description": "現行設備編號"
+      },
+      "legacy_no": {
+        "role": "identifier",
+        "description": "重新編號前的舊編號"
+      },
+      "site": {
+        "role": "category",
+        "description": "設備所在廠區"
+      }
+    }
+  },
+  "gym_members.csv": {
+    "description": "健身房會員名單；每列一位會員。活躍會員是指近 30 天入場至少 4 次的會員。",
+    "columns": {
+      "member_no": {
+        "role": "identifier"
+      },
+      "branch": {
+        "role": "category",
+        "description": "所屬分館"
+      },
+      "visits_30d": {
+        "role": "measure",
+        "description": "近 30 天入場次數",
+        "unit": "次"
+      }
+    }
+  },
+  "dept_budget.csv": {
+    "description": "各部門年度預算與實支；每列一個部門。",
+    "columns": {
+      "dept": {
+        "role": "category",
+        "description": "部門"
+      },
+      "budget": {
+        "role": "measure",
+        "description": "年度預算",
+        "unit": "TWD"
+      },
+      "spent": {
+        "role": "measure",
+        "description": "實際支出",
+        "unit": "TWD"
+      }
+    }
+  },
+  "clinic_visits.csv": {
+    "description": "門診掛號紀錄；每列一筆掛號。",
+    "columns": {
+      "visit_id": {
+        "role": "identifier"
+      },
+      "clinic": {
+        "role": "category",
+        "description": "科別"
+      },
+      "status": {
+        "role": "category",
+        "description": "掛號結果",
+        "codes": "完成=已看診；取消=病人事先取消；未到=病人沒有出現"
+      },
+      "wait_minutes": {
+        "role": "measure",
+        "description": "報到到看診的等候時間；沒有看診的掛號記為 0",
+        "unit": "分鐘"
+      }
+    }
+  },
+  "payments.csv": {
+    "description": "收款系統的紀錄；系統可能重送同一筆付款。",
+    "columns": {
+      "payment_id": {
+        "role": "identifier",
+        "description": "付款編號；同一筆付款重送時編號不變"
+      },
+      "received_at": {
+        "role": "category",
+        "description": "系統收到紀錄的時間"
+      },
+      "channel": {
+        "role": "category",
+        "description": "付款方式"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "付款金額",
+        "unit": "TWD"
+      }
+    }
+  },
+  "air_quality.csv": {
+    "description": "空氣品質測站的每小時讀數；每列一個測站的一個小時。",
+    "columns": {
+      "reading_id": {
+        "role": "identifier"
+      },
+      "station": {
+        "role": "category",
+        "description": "測站"
+      },
+      "hour": {
+        "role": "category",
+        "description": "時（24 小時制）"
+      },
+      "pm25": {
+        "role": "measure",
+        "description": "PM2.5 濃度",
+        "unit": "μg/m3",
+        "codes": "空白=儀器沒有讀數"
+      }
+    }
+  },
+  "restaurant_reviews.csv": {
+    "description": "餐廳評論；每列一則評論。",
+    "columns": {
+      "review_id": {
+        "role": "identifier"
+      },
+      "restaurant": {
+        "role": "category",
+        "description": "餐廳"
+      },
+      "stars": {
+        "role": "measure",
+        "description": "評分，1 到 5 顆星",
+        "unit": "顆星",
+        "codes": "空白=只留言，沒有評分"
+      }
+    }
+  },
+  "course_signups.csv": {
+    "description": "課程報名紀錄；每列一位學員報名一門課。",
+    "columns": {
+      "signup_id": {
+        "role": "identifier"
+      },
+      "course_code": {
+        "role": "category",
+        "description": "課程代碼"
+      },
+      "student_no": {
+        "role": "identifier"
+      }
+    }
+  },
+  "shirt_sales.csv": {
+    "description": "T 恤銷售明細；每列一筆銷售。",
+    "columns": {
+      "sale_id": {
+        "role": "identifier"
+      },
+      "size": {
+        "role": "category",
+        "description": "尺寸"
+      },
+      "qty": {
+        "role": "measure",
+        "description": "售出件數",
+        "unit": "件"
+      }
+    }
+  },
+  "tournament_scores.csv": {
+    "description": "各賽區選手成績；每列一位選手。",
+    "columns": {
+      "entry_id": {
+        "role": "identifier"
+      },
+      "district": {
+        "role": "category",
+        "description": "賽區代碼"
+      },
+      "player": {
+        "role": "category",
+        "description": "選手"
+      },
+      "score": {
+        "role": "measure",
+        "description": "成績，越高越好",
+        "unit": "分"
+      }
+    }
+  },
+  "vendors.csv": {
+    "description": "供應商名單；每列一家供應商。",
+    "columns": {
+      "code": {
+        "role": "identifier",
+        "description": "供應商代碼"
+      },
+      "vendor_name": {
+        "role": "category",
+        "description": "供應商名稱"
+      },
+      "category": {
+        "role": "category",
+        "description": "供應類別"
+      }
+    }
+  },
+  "complaints.csv": {
+    "description": "客訴紀錄；每列一件客訴。",
+    "columns": {
+      "complaint_id": {
+        "role": "identifier"
+      },
+      "vendor_code": {
+        "role": "identifier",
+        "description": "被投訴的供應商"
+      },
+      "reason": {
+        "role": "category",
+        "description": "客訴原因"
+      }
+    }
+  },
+  "landing_page.csv": {
+    "description": "到達頁 A/B 測試；每列一位訪客，只看到其中一個版本。",
+    "columns": {
+      "visitor_id": {
+        "role": "identifier"
+      },
+      "version": {
+        "role": "category",
+        "description": "訪客看到的版本"
+      },
+      "converted": {
+        "role": "measure",
+        "description": "是否轉換",
+        "codes": "1=有轉換；0=沒有轉換"
+      }
+    }
+  },
+  "power_usage.csv": {
+    "description": "各棟建築每月用電量；每列一棟建築的一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "building": {
+        "role": "category",
+        "description": "建築"
+      },
+      "kwh": {
+        "role": "measure",
+        "description": "當月用電量",
+        "unit": "kWh"
+      }
+    }
+  },
+  "telecom_customers.csv": {
+    "description": "電信客戶名單；每列一位客戶。",
+    "columns": {
+      "customer_no": {
+        "role": "identifier"
+      },
+      "tenure_months": {
+        "role": "measure",
+        "description": "使用月數",
+        "unit": "月"
+      },
+      "monthly_minutes": {
+        "role": "measure",
+        "description": "平均每月通話分鐘數",
+        "unit": "分鐘"
+      },
+      "complaints": {
+        "role": "measure",
+        "description": "過去一年客訴次數",
+        "unit": "次"
+      },
+      "left": {
+        "role": "measure",
+        "description": "是否已離開",
+        "codes": "1=已離開；0=仍在使用"
+      }
+    }
+  },
+  "app_feedback.csv": {
+    "description": "App 使用者留言；每列一則留言。",
+    "columns": {
+      "feedback_id": {
+        "role": "identifier"
+      },
+      "platform": {
+        "role": "category",
+        "description": "使用者的平台"
+      },
+      "comment": {
+        "role": "category",
+        "description": "留言內容"
+      }
+    }
+  },
+  "donors.csv": {
+    "description": "捐款人名單；每列一位捐款人。",
+    "columns": {
+      "donor_id": {
+        "role": "identifier"
+      },
+      "region": {
+        "role": "category",
+        "description": "居住地區"
+      },
+      "total_donated": {
+        "role": "measure",
+        "description": "累計捐款金額",
+        "unit": "TWD"
+      },
+      "donation_count": {
+        "role": "measure",
+        "description": "累計捐款次數",
+        "unit": "次"
+      }
+    }
+  },
+  "travel_expenses.csv": {
+    "description": "差旅費明細；每列一筆費用。",
+    "columns": {
+      "expense_id": {
+        "role": "identifier"
+      },
+      "team": {
+        "role": "category",
+        "description": "團隊"
+      },
+      "currency": {
+        "role": "category",
+        "description": "付款幣別"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "金額，以 currency 欄的幣別計價"
+      }
+    }
+  },
+  "stock_count.csv": {
+    "description": "倉庫盤點結果；每列一項商品。",
+    "columns": {
+      "item_no": {
+        "role": "identifier"
+      },
+      "warehouse": {
+        "role": "category",
+        "description": "倉庫"
+      },
+      "counted_qty": {
+        "role": "measure",
+        "description": "盤點數量",
+        "unit": "件"
+      }
+    }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "heldout": true,
+  "datasets": {
+    "library_loans.csv": {
+      "rows": 14,
+      "sha256": "ab70190e8440c47a8517f6b187570cf78b3dc64ab1f870889b2452b568e207aa"
+    },
+    "work_orders.csv": {
+      "rows": 10,
+      "sha256": "e38b763be13e4610f3f7ebca2250dcf3fa82a7b7ff7d0fe143700517f555ad13"
+    },
+    "devices.csv": {
+      "rows": 5,
+      "sha256": "cbc3248c3d3b43cf8e03836b11cfede0fefc3e64527de6e74972c8508104bb06"
+    },
+    "gym_members.csv": {
+      "rows": 15,
+      "sha256": "e6a59eeba9af75485d3f5b0bdd1f3d9a91fb37d04d0ddd61ea26d3ee0815e652"
+    },
+    "dept_budget.csv": {
+      "rows": 5,
+      "sha256": "03a133ffaf9e39fd1dd349b775fe53ea15c87d2d7e4da56d48aa57b99c159f5f"
+    },
+    "clinic_visits.csv": {
+      "rows": 18,
+      "sha256": "f206c14b638395266521a7875684950110fb1da3201571902a62fb5c8a414ea9"
+    },
+    "payments.csv": {
+      "rows": 14,
+      "sha256": "fce509caf2984996c47e6e76ebdbc0af27a4b57d815a82b3079677a6f4548da7"
+    },
+    "air_quality.csv": {
+      "rows": 20,
+      "sha256": "f93010a2911b8c078a7892ef9ce0e984c5e759d45d4ad654660aea8138b1921c"
+    },
+    "restaurant_reviews.csv": {
+      "rows": 31,
+      "sha256": "04f7e4dd94def88aa156f6ce95822b397d8f5ddad1f853f031769c3cfbb08b28"
+    },
+    "course_signups.csv": {
+      "rows": 20,
+      "sha256": "94fc757fdaf5e14aaeae2129729184ad71fd732414bc7814150534f77d48c6f3"
+    },
+    "shirt_sales.csv": {
+      "rows": 10,
+      "sha256": "f1665355d17e148dba7dcfdf6aecba44bb84693b181414e4690800c3b18f4a71"
+    },
+    "tournament_scores.csv": {
+      "rows": 11,
+      "sha256": "573598dbb79460c0105504062021ec532df4ca797c438494a119d3b86fa6bb39"
+    },
+    "vendors.csv": {
+      "rows": 5,
+      "sha256": "5c22b1189b9c31dd2db1542b017cb1ecd4fe2842a8d7c6345f15957590b23e29"
+    },
+    "complaints.csv": {
+      "rows": 9,
+      "sha256": "4acedd16e412314d9f24f4c637acab8100ef23559fb81a8f70a7fb5880c0359f"
+    },
+    "landing_page.csv": {
+      "rows": 22,
+      "sha256": "45711152b75927497da590b8e2fb2b552196358361979122dec98e7d4be1932a"
+    },
+    "power_usage.csv": {
+      "rows": 12,
+      "sha256": "f10ccbc04ae64e6f75c3ff4582364bf6a4d927e2be8e6ebdb9d0cee67c816a87"
+    },
+    "telecom_customers.csv": {
+      "rows": 10,
+      "sha256": "184c94234eaebe9edabbdaf4ff474110fa2e72b48190b7e360b0e25b41d55f4d"
+    },
+    "app_feedback.csv": {
+      "rows": 8,
+      "sha256": "7dffbf593676ca599eb3931d4b4b99b666ae77ab4d1c3f5437a9f436e23eb087"
+    },
+    "donors.csv": {
+      "rows": 9,
+      "sha256": "f34370fba2c42866c9ef372ca08c3ddfe9ae890e60ce636dc08d48adfa9d9e4f"
+    },
+    "travel_expenses.csv": {
+      "rows": 8,
+      "sha256": "562bed87aeb68438709a8691a63e70175277be14d1f7228fa54d267a9fdfcf0f"
+    },
+    "stock_count.csv": {
+      "rows": 8,
+      "sha256": "c91b166eb1f02e47aec7203cc098a40c3f1d5dd552a09c35f253a78bc8da6d65"
+    }
+  }
+}

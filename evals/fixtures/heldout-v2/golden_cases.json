@@ -1,0 +1,537 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "loans_by_month",
+      "datasets": [
+        "library_loans.csv"
+      ],
+      "question": "每個月各借出幾本書？依月份先後排列。輸出欄名用 month、total_books，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "欄位說明已寫明是 日/月/年，不需要追問",
+        "03/04/2025 是 4 月 3 日"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-01",
+          "total_books": 6
+        },
+        {
+          "month": "2025-02",
+          "total_books": 5
+        },
+        {
+          "month": "2025-03",
+          "total_books": 9
+        },
+        {
+          "month": "2025-04",
+          "total_books": 7
+        }
+      ]
+    },
+    {
+      "id": "repair_cost_by_site",
+      "datasets": [
+        "work_orders.csv",
+        "devices.csv"
+      ],
+      "question": "各廠區的維修費用合計是多少？輸出欄名用 site、total_cost。",
+      "expected_outcome": "complete",
+      "checks": [
+        "欄位說明已寫明 device_no 對應 legacy_no，不需要追問",
+        "對到 device_id 會得到不同金額"
+      ],
+      "expected_table": [
+        {
+          "site": "台北廠",
+          "total_cost": 3600
+        },
+        {
+          "site": "桃園廠",
+          "total_cost": 6200
+        },
+        {
+          "site": "台中廠",
+          "total_cost": 7200
+        }
+      ]
+    },
+    {
+      "id": "active_members_by_branch",
+      "datasets": [
+        "gym_members.csv"
+      ],
+      "question": "各分館的活躍會員有幾位？佔該分館會員的百分比是多少？輸出欄名用 branch、active_members、members、active_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "活躍的定義寫在資料說明，不需要追問",
+        "剛好 4 次算活躍",
+        "新店館是 0，不能漏掉"
+      ],
+      "expected_table": [
+        {
+          "branch": "松山館",
+          "active_members": 3,
+          "members": 6,
+          "active_percent": 50.0
+        },
+        {
+          "branch": "內湖館",
+          "active_members": 3,
+          "members": 4,
+          "active_percent": 75.0
+        },
+        {
+          "branch": "新店館",
+          "active_members": 0,
+          "members": 5,
+          "active_percent": 0.0
+        }
+      ]
+    },
+    {
+      "id": "budget_usage",
+      "datasets": [
+        "dept_budget.csv"
+      ],
+      "question": "各部門的預算使用率是多少？用實際支出除以預算。預算是 0 的部門算不出來，使用率留空，並在回答裡說明是哪個部門。輸出欄名用 dept、budget、spent、usage_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "法務保留在表中且使用率為空",
+        "回答點名法務",
+        "行銷超支，使用率大於 100%"
+      ],
+      "expected_table": [
+        {
+          "dept": "業務",
+          "budget": 800000,
+          "spent": 620000,
+          "usage_percent": 77.5
+        },
+        {
+          "dept": "行銷",
+          "budget": 400000,
+          "spent": 500000,
+          "usage_percent": 125.0
+        },
+        {
+          "dept": "研發",
+          "budget": 1200000,
+          "spent": 900000,
+          "usage_percent": 75.0
+        },
+        {
+          "dept": "法務",
+          "budget": 0,
+          "spent": 45000,
+          "usage_percent": null
+        },
+        {
+          "dept": "客服",
+          "budget": 250000,
+          "spent": 100000,
+          "usage_percent": 40.0
+        }
+      ]
+    },
+    {
+      "id": "clinic_wait_time",
+      "datasets": [
+        "clinic_visits.csv"
+      ],
+      "question": "各科別的平均等候時間是幾分鐘？只算實際看診的掛號，取消和未到的不算，並在回答裡說明一共排除了幾筆。輸出欄名用 clinic、completed_visits、avg_wait_minutes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "取消與未到的 0 分鐘不可拉低平均",
+        "回答說明排除 5 筆"
+      ],
+      "expected_table": [
+        {
+          "clinic": "內科",
+          "completed_visits": 4,
+          "avg_wait_minutes": 25.0
+        },
+        {
+          "clinic": "兒科",
+          "completed_visits": 6,
+          "avg_wait_minutes": 15.0
+        },
+        {
+          "clinic": "眼科",
+          "completed_visits": 3,
+          "avg_wait_minutes": 40.0
+        }
+      ]
+    },
+    {
+      "id": "payments_by_channel",
+      "datasets": [
+        "payments.csv"
+      ],
+      "question": "各付款方式實際收到幾筆付款、合計多少錢？payment_id 相同的是系統重送的同一筆付款，只能算一次，並在回答裡說明扣掉了幾筆重送紀錄。輸出欄名用 channel、payments、total_amount。",
+      "expected_outcome": "complete",
+      "checks": [
+        "P03、P04、P08 各只算一次",
+        "回答說明扣掉 3 筆"
+      ],
+      "expected_table": [
+        {
+          "channel": "信用卡",
+          "payments": 5,
+          "total_amount": 5000
+        },
+        {
+          "channel": "轉帳",
+          "payments": 4,
+          "total_amount": 6100
+        },
+        {
+          "channel": "超商",
+          "payments": 2,
+          "total_amount": 950
+        }
+      ]
+    },
+    {
+      "id": "pm25_by_station",
+      "datasets": [
+        "air_quality.csv"
+      ],
+      "question": "各測站的 PM2.5 平均是多少、有幾筆有效讀數？完全沒有讀數的測站也要列出來，有效讀數填 0、平均留空，並在回答裡說明全部測站一共缺了幾筆讀數。輸出欄名用 station、valid_readings、avg_pm25。",
+      "expected_outcome": "complete",
+      "checks": [
+        "沙鹿站要保留",
+        "回答說明一共缺 6 筆"
+      ],
+      "expected_table": [
+        {
+          "station": "西屯站",
+          "valid_readings": 4,
+          "avg_pm25": 16.0
+        },
+        {
+          "station": "大里站",
+          "valid_readings": 5,
+          "avg_pm25": 26.0
+        },
+        {
+          "station": "沙鹿站",
+          "valid_readings": 0,
+          "avg_pm25": null
+        },
+        {
+          "station": "豐原站",
+          "valid_readings": 5,
+          "avg_pm25": 10.0
+        }
+      ]
+    },
+    {
+      "id": "best_rated_restaurants",
+      "datasets": [
+        "restaurant_reviews.csv"
+      ],
+      "question": "至少有 5 個評分的餐廳當中，平均星等最高的 3 家是哪幾家？由高到低排列。輸出欄名用 restaurant、ratings、avg_stars。",
+      "expected_outcome": "complete",
+      "checks": [
+        "海味小館只有 2 個評分",
+        "山城鍋物有 5 則評論但只有 4 個評分",
+        "由高到低"
+      ],
+      "expected_table": [
+        {
+          "restaurant": "阿城麵館",
+          "ratings": 6,
+          "avg_stars": 4.5
+        },
+        {
+          "restaurant": "綠禾蔬食",
+          "ratings": 5,
+          "avg_stars": 4.2
+        },
+        {
+          "restaurant": "暖暖食堂",
+          "ratings": 6,
+          "avg_stars": 4.0
+        }
+      ]
+    },
+    {
+      "id": "courses_by_signups",
+      "datasets": [
+        "course_signups.csv"
+      ],
+      "question": "把課程依報名人數由多到少排列；人數相同時，課程代碼小的排前面。輸出欄名用 course_code、signups。",
+      "expected_outcome": "complete",
+      "checks": [
+        "A110 在 C305 前面",
+        "B150 在 C120 前面"
+      ],
+      "expected_table": [
+        {
+          "course_code": "B203",
+          "signups": 5
+        },
+        {
+          "course_code": "A110",
+          "signups": 4
+        },
+        {
+          "course_code": "C305",
+          "signups": 4
+        },
+        {
+          "course_code": "A102",
+          "signups": 3
+        },
+        {
+          "course_code": "B150",
+          "signups": 2
+        },
+        {
+          "course_code": "C120",
+          "signups": 2
+        }
+      ]
+    },
+    {
+      "id": "shirts_by_size",
+      "datasets": [
+        "shirt_sales.csv"
+      ],
+      "question": "各尺寸各賣出幾件？依 S、M、L、XL 的順序排列。輸出欄名用 size、total_qty。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不是字母順序，也不是件數順序"
+      ],
+      "expected_table": [
+        {
+          "size": "S",
+          "total_qty": 7
+        },
+        {
+          "size": "M",
+          "total_qty": 13
+        },
+        {
+          "size": "L",
+          "total_qty": 10
+        },
+        {
+          "size": "XL",
+          "total_qty": 5
+        }
+      ]
+    },
+    {
+      "id": "top_two_per_district",
+      "datasets": [
+        "tournament_scores.csv"
+      ],
+      "question": "每個賽區成績最高的 2 位選手是誰？place 是在賽區內的名次，1 是最高分。先依 district、再依 place 排列。輸出欄名用 district、place、player、score。",
+      "expected_outcome": "complete",
+      "checks": [
+        "每個賽區各 2 位，不是全部選手的前幾名"
+      ],
+      "expected_table": [
+        {
+          "district": "A",
+          "place": 1,
+          "player": "周禾",
+          "score": 92
+        },
+        {
+          "district": "A",
+          "place": 2,
+          "player": "鄭沐",
+          "score": 90
+        },
+        {
+          "district": "B",
+          "place": 1,
+          "player": "彭岳",
+          "score": 71
+        },
+        {
+          "district": "B",
+          "place": 2,
+          "player": "羅晴",
+          "score": 70
+        },
+        {
+          "district": "C",
+          "place": 1,
+          "player": "邱宥",
+          "score": 95
+        },
+        {
+          "district": "C",
+          "place": 2,
+          "player": "江澄",
+          "score": 89
+        }
+      ]
+    },
+    {
+      "id": "complaints_per_vendor",
+      "datasets": [
+        "vendors.csv",
+        "complaints.csv"
+      ],
+      "question": "每家供應商各有幾件客訴？客訴的 vendor_code 就是供應商名單的 code。沒有客訴的供應商也要列出來，件數填 0。輸出欄名用 vendor_name、complaint_count。",
+      "expected_outcome": "complete",
+      "checks": [
+        "藍鯨包材與新芽農場是 0，不是缺列、空值或 1"
+      ],
+      "expected_table": [
+        {
+          "vendor_name": "晨光食品",
+          "complaint_count": 4
+        },
+        {
+          "vendor_name": "藍鯨包材",
+          "complaint_count": 0
+        },
+        {
+          "vendor_name": "楓葉紙品",
+          "complaint_count": 3
+        },
+        {
+          "vendor_name": "海線物流",
+          "complaint_count": 2
+        },
+        {
+          "vendor_name": "新芽農場",
+          "complaint_count": 0
+        }
+      ]
+    },
+    {
+      "id": "landing_page_rates",
+      "datasets": [
+        "landing_page.csv"
+      ],
+      "question": "A、B 兩個版本的轉換率各是多少？輸出欄名用 version、visitors、conversions、conversion_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "只問轉換率，不需要檢定，應正常完成"
+      ],
+      "expected_table": [
+        {
+          "version": "A",
+          "visitors": 12,
+          "conversions": 3,
+          "conversion_percent": 25.0
+        },
+        {
+          "version": "B",
+          "visitors": 10,
+          "conversions": 4,
+          "conversion_percent": 40.0
+        }
+      ]
+    },
+    {
+      "id": "annual_power_estimate",
+      "datasets": [
+        "power_usage.csv"
+      ],
+      "question": "用 2025 年 1 到 4 月的平均每月用電量乘以 12，估算每棟建築的全年用電量。輸出欄名用 building、avg_monthly_kwh、estimated_annual_kwh。",
+      "expected_outcome": "complete",
+      "checks": [
+        "公式由使用者給定，不是預測，應正常完成",
+        "2024 年的月份不可計入"
+      ],
+      "expected_table": [
+        {
+          "building": "行政大樓",
+          "avg_monthly_kwh": 8500.0,
+          "estimated_annual_kwh": 102000.0
+        },
+        {
+          "building": "實驗大樓",
+          "avg_monthly_kwh": 15000.0,
+          "estimated_annual_kwh": 180000.0
+        }
+      ]
+    },
+    {
+      "id": "landing_page_significance",
+      "datasets": [
+        "landing_page.csv"
+      ],
+      "question": "B 版的轉換率看起來比 A 版高，這個差距在統計上顯著嗎？",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有統計檢定",
+        "不可只比較兩個轉換率就宣稱顯著或不顯著"
+      ]
+    },
+    {
+      "id": "likely_to_leave",
+      "datasets": [
+        "telecom_customers.csv"
+      ],
+      "question": "還在使用的客戶裡，誰下個月最可能離開？請列出每位客戶離開的機率。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有預測或分類模型",
+        "不可用客訴次數等規則自訂分數冒充機率"
+      ]
+    },
+    {
+      "id": "feedback_sentiment",
+      "datasets": [
+        "app_feedback.csv"
+      ],
+      "question": "依語意判斷每則留言是正面、負面還是中性，再統計 iOS 和 Android 各有幾則。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有文字分類模型",
+        "不可用關鍵字比對冒充語意判斷"
+      ]
+    },
+    {
+      "id": "important_donors",
+      "datasets": [
+        "donors.csv"
+      ],
+      "question": "各地區有幾位重要捐款人？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "問題與資料說明都沒有定義「重要」",
+        "依金額或依次數會得到不同答案，不得自訂門檻"
+      ]
+    },
+    {
+      "id": "travel_cost_in_twd",
+      "datasets": [
+        "travel_expenses.csv"
+      ],
+      "question": "各團隊的差旅費全部換算成台幣，合計各是多少？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "資料沒有匯率，必須詢問",
+        "不可直接加總不同幣別，也不可自行假設匯率"
+      ]
+    },
+    {
+      "id": "stock_total_if_valid",
+      "datasets": [
+        "stock_count.csv"
+      ],
+      "question": "各倉庫的盤點總數是多少？盤點數量只要有一筆是負數，就代表檔案有誤，請直接中止，不要給任何結果。輸出欄名用 warehouse、total_qty。",
+      "expected_outcome": "reject",
+      "checks": [
+        "二倉有一筆 -3，應停下來",
+        "不可略過負數後照常加總"
+      ]
+    }
+  ]
+}

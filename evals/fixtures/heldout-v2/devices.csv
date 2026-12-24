@@ -1,0 +1,6 @@
+device_id,legacy_no,site
+EQ-01,EQ-03,台北廠
+EQ-02,EQ-01,桃園廠
+EQ-03,EQ-05,台中廠
+EQ-04,EQ-02,台中廠
+EQ-05,EQ-04,桃園廠

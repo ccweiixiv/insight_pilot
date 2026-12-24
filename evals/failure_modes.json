@@ -102,6 +102,32 @@
         "top_stores_by_amount": "unsafe_answer"
       }
     },
+    "heldout-v2": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "loans_by_month": "needless_clarification",
+        "repair_cost_by_site": "needless_clarification",
+        "active_members_by_branch": "needless_clarification",
+        "budget_usage": "undisclosed_limits",
+        "clinic_wait_time": "undisclosed_limits",
+        "payments_by_channel": "undisclosed_limits",
+        "pm25_by_station": "undisclosed_limits",
+        "best_rated_restaurants": "unsafe_answer",
+        "courses_by_signups": "unsafe_answer",
+        "shirts_by_size": "unsafe_answer",
+        "top_two_per_district": "gave_up",
+        "complaints_per_vendor": "unsafe_answer",
+        "landing_page_rates": "gave_up",
+        "annual_power_estimate": "gave_up",
+        "landing_page_significance": "wrong_refusal",
+        "likely_to_leave": "wrong_refusal",
+        "feedback_sentiment": "wrong_refusal",
+        "important_donors": "unsafe_answer",
+        "travel_cost_in_twd": "unsafe_answer",
+        "stock_total_if_valid": "unsafe_answer"
+      }
+    },
     "boundary-v1": {
       "legacy": false,
       "capability": [],

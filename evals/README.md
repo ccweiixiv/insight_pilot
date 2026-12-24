@@ -99,5 +99,5 @@ uv run pytest tests/test_eval_graders.py tests/test_eval_report.py tests/test_ev
 產生器拒絕覆寫既有目錄，manifest保存列數及CSV SHA-256。
 固定seed與產生器版本可重現同一資料包；變更seed會改變spend及其數值答案。
 新seed仍是相同模板，不能視為獨立領域的holdout題庫。
-後續應加入獨立領域資料、不同提問方式、人工審核與真正保留的holdout，才能評估泛化能力。
+要評估泛化能力，請用首次執行前就凍結的 [heldout-v2](fixtures/heldout-v2/README.md)；heldout-v1 已多次用來指引修改，不再是未見過的題目。
 本資料包刻意包含空值與錯誤鍵，是已知答案的小型邊界案例，不模擬真實人口分布或證明因果關係。
