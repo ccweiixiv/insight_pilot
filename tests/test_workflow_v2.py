@@ -464,6 +464,9 @@ def test_final_review_sees_first_output_rows_but_steps_stay_private(monkeypatch,
     assert result["rows"] == 10
     assert [row["dept"] for row in result["sample"]] == [f"部門{i}" for i in range(8)]
     assert result["sample"][1]["usage"] is None
+    # The review is told which extremes the answer step gets, but not their rows.
+    assert result["extremes_given_to_answer"] == ["budget", "spent", "usage"]
+    assert "部門9" not in str(outputs)
     assert "sample" not in previous[0]["summary"]
     assert "sample" not in previous[0]["summary"]["inputs"]["source"]
 

@@ -1474,9 +1474,14 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
     # Global completeness is checked only after all intermediate calculations exist.
     if final_review is not None:
         check_deadline()
-        outputs = [{"output": output.model_dump(),
-                    "result": table_summary(tables[output.source], show_rows=True)}
-                   for output in workflow.outputs]
+        outputs = []
+        for output in workflow.outputs:
+            result = table_summary(tables[output.source], show_rows=True)
+            if len(tables[output.source]) > ANSWER_ROWS:
+                # Names only: the review learns what the answer step will know, not the rows.
+                result["extremes_given_to_answer"] = [
+                    entry["column"] for entry in column_extremes(tables[output.source])["columns"]]
+            outputs.append({"output": output.model_dump(), "result": result})
         previous = [item.model_dump(mode="json") for item in report]
         entry = ExecutionRecord(step_id="__final_review__", tool="final_review", status="reviewing",
                                 summary={"outputs": outputs})
