@@ -163,6 +163,20 @@
         "undated_shipments": "gave_up",
         "day_first_with_time": "unsafe_answer"
       }
+    },
+    "terms-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "active_shoppers": "unsafe_answer",
+        "slow_moving_items": "unsafe_answer",
+        "big_client_share": "unsafe_answer",
+        "abnormal_temperatures": "unsafe_answer",
+        "good_branches": "unsafe_answer",
+        "frequent_borrowers_in_question": "needless_clarification",
+        "overdue_orders_in_description": "needless_clarification",
+        "high_risk_in_codes": "needless_clarification"
+      }
     }
   }
 }

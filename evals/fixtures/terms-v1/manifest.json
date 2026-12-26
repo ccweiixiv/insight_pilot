@@ -1,0 +1,38 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "shoppers.csv": {
+      "rows": 10,
+      "sha256": "a2b980bd52233ce0f6b5be2431efc907e362bb2e1178d62066982e3ccd0b6d0c"
+    },
+    "stock_items.csv": {
+      "rows": 7,
+      "sha256": "5324b1541040ae5cbd488d7269b03ac44a66a724994d57fa3204c214b0798748"
+    },
+    "client_revenue.csv": {
+      "rows": 6,
+      "sha256": "2bbe8399ad9d23531676555b2f25674810787b02b4b74f49ce1a7aefdddbcd4b"
+    },
+    "freezer_log.csv": {
+      "rows": 9,
+      "sha256": "84b7d5835d8eff1ac211048b80cb11f34905f5bc4306a281d701f8b55e1cc8ba"
+    },
+    "branch_scores.csv": {
+      "rows": 6,
+      "sha256": "d3fbaf26eabd860d25e6a5957bbdaf28ffefa79eb36584ecdf945fa4e8f5ea62"
+    },
+    "library_members.csv": {
+      "rows": 11,
+      "sha256": "d9de111ca7190b4c481b781e0a640741d6aef99a74290c652926eb57ae0d1ee2"
+    },
+    "work_orders.csv": {
+      "rows": 9,
+      "sha256": "990e5d2612602a29fb123e1efc11d9fb1b284e85fd2c92b5aea223531bae2dbc"
+    },
+    "loan_accounts.csv": {
+      "rows": 10,
+      "sha256": "a1cf33f43f2e7405f7ba51e8c936bcc5516c71516ba276361554928c9f97c64f"
+    }
+  }
+}

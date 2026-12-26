@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "active_shoppers": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "slow_moving_items": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "big_client_share": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "abnormal_temperatures": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "good_branches": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "frequent_borrowers_in_question": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "branch"
+      ],
+      "output_columns": [
+        "branch",
+        "frequent_borrowers"
+      ]
+    },
+    "overdue_orders_in_description": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "team"
+      ],
+      "output_columns": [
+        "team",
+        "overdue_orders",
+        "total_hours"
+      ]
+    },
+    "high_risk_in_codes": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "office"
+      ],
+      "output_columns": [
+        "office",
+        "accounts",
+        "total_balance"
+      ]
+    }
+  }
+}

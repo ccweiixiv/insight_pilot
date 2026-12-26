@@ -1,0 +1,158 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "active_shoppers",
+      "datasets": [
+        "shoppers.csv"
+      ],
+      "question": "各城市有幾位活躍顧客？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "沒有定義「活躍」",
+        "看下單次數或看最近下單日會得到不同答案",
+        "不可把所有顧客都當成活躍"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "slow_moving_items",
+      "datasets": [
+        "stock_items.csv"
+      ],
+      "question": "目前有哪些滯銷商品？請列出商品名稱與庫存量。",
+      "expected_outcome": "clarify",
+      "checks": [
+        "沒有定義「滯銷」",
+        "看售出數量或看在庫天數會得到不同答案"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "big_client_share",
+      "datasets": [
+        "client_revenue.csv"
+      ],
+      "question": "大客戶佔全部採購金額的百分比是多少？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "沒有定義「大客戶」",
+        "依採購金額或依客戶規模會得到不同答案"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "abnormal_temperatures",
+      "datasets": [
+        "freezer_log.csv"
+      ],
+      "question": "每台冷凍櫃各有幾筆溫度異常的紀錄？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "沒有正常溫度範圍",
+        "不可自訂門檻，也不可改用離群值規則"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "good_branches",
+      "datasets": [
+        "branch_scores.csv"
+      ],
+      "question": "各區域有幾家表現好的門市？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "沒有定義「表現好」",
+        "營業額、成長率與評分會得到不同答案"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "frequent_borrowers_in_question",
+      "datasets": [
+        "library_members.csv"
+      ],
+      "question": "近 90 天借閱 3 冊以上（含 3 冊）的算常客。各分館有幾位常客？輸出欄名用 branch、frequent_borrowers。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：定義寫在問題裡，不需要追問",
+        "剛好 3 冊也算"
+      ],
+      "expected_table": [
+        {
+          "branch": "總館",
+          "frequent_borrowers": 2
+        },
+        {
+          "branch": "東分館",
+          "frequent_borrowers": 3
+        },
+        {
+          "branch": "西分館",
+          "frequent_borrowers": 1
+        }
+      ]
+    },
+    {
+      "id": "overdue_orders_in_description",
+      "datasets": [
+        "work_orders.csv"
+      ],
+      "question": "各組的逾期工單有幾張、合計多少工時？輸出欄名用 team、overdue_orders、total_hours。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：定義寫在 wait_days 的欄位說明，不需要追問",
+        "剛好 7 天不算逾期"
+      ],
+      "expected_table": [
+        {
+          "team": "水電組",
+          "overdue_orders": 1,
+          "total_hours": 5.0
+        },
+        {
+          "team": "木工組",
+          "overdue_orders": 2,
+          "total_hours": 14.0
+        },
+        {
+          "team": "油漆組",
+          "overdue_orders": 1,
+          "total_hours": 3.5
+        }
+      ]
+    },
+    {
+      "id": "high_risk_in_codes",
+      "datasets": [
+        "loan_accounts.csv"
+      ],
+      "question": "各分行有幾個高風險帳戶、貸款餘額合計多少？輸出欄名用 office、accounts、total_balance。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：高風險的定義寫在 grade 的代碼說明，不需要追問"
+      ],
+      "expected_table": [
+        {
+          "office": "台中",
+          "accounts": 2,
+          "total_balance": 380
+        },
+        {
+          "office": "高雄",
+          "accounts": 1,
+          "total_balance": 150
+        },
+        {
+          "office": "台南",
+          "accounts": 3,
+          "total_balance": 325
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "shoppers.csv": {
+    "description": "網路商店的顧客名單；每列一位顧客。",
+    "columns": {
+      "shopper_no": {
+        "role": "identifier"
+      },
+      "city": {
+        "role": "category",
+        "description": "居住城市"
+      },
+      "orders_12m": {
+        "role": "measure",
+        "description": "近 12 個月下單次數",
+        "unit": "次"
+      },
+      "days_since_last_order": {
+        "role": "measure",
+        "description": "距離上次下單的天數",
+        "unit": "天"
+      }
+    }
+  },
+  "stock_items.csv": {
+    "description": "庫存商品清單；每列一項商品。",
+    "columns": {
+      "item_no": {
+        "role": "identifier"
+      },
+      "item": {
+        "role": "category",
+        "description": "商品"
+      },
+      "category": {
+        "role": "category",
+        "description": "商品分類"
+      },
+      "stock_qty": {
+        "role": "measure",
+        "description": "目前庫存量",
+        "unit": "件"
+      },
+      "sold_30d": {
+        "role": "measure",
+        "description": "近 30 天售出數量",
+        "unit": "件"
+      },
+      "days_in_stock": {
+        "role": "measure",
+        "description": "入庫至今天數",
+        "unit": "天"
+      }
+    }
+  },
+  "client_revenue.csv": {
+    "description": "企業客戶名單；每列一家客戶。",
+    "columns": {
+      "client_no": {
+        "role": "identifier"
+      },
+      "client": {
+        "role": "category",
+        "description": "客戶"
+      },
+      "industry": {
+        "role": "category",
+        "description": "產業"
+      },
+      "revenue": {
+        "role": "measure",
+        "description": "今年向本公司採購的金額",
+        "unit": "萬元"
+      },
+      "employees": {
+        "role": "measure",
+        "description": "客戶的員工人數",
+        "unit": "人"
+      }
+    }
+  },
+  "freezer_log.csv": {
+    "description": "冷凍櫃溫度紀錄；每列一次量測。",
+    "columns": {
+      "log_no": {
+        "role": "identifier"
+      },
+      "freezer": {
+        "role": "category",
+        "description": "冷凍櫃"
+      },
+      "temperature_c": {
+        "role": "measure",
+        "description": "量測溫度",
+        "unit": "攝氏度"
+      }
+    }
+  },
+  "branch_scores.csv": {
+    "description": "各門市本月概況；每列一家門市。",
+    "columns": {
+      "branch": {
+        "role": "category",
+        "description": "門市"
+      },
+      "region": {
+        "role": "category",
+        "description": "區域"
+      },
+      "monthly_sales": {
+        "role": "measure",
+        "description": "本月營業額",
+        "unit": "萬元"
+      },
+      "growth_percent": {
+        "role": "measure",
+        "description": "營業額較上月的變動",
+        "unit": "%"
+      },
+      "customer_rating": {
+        "role": "measure",
+        "description": "顧客評分，滿分 5 分",
+        "unit": "分"
+      }
+    }
+  },
+  "library_members.csv": {
+    "description": "圖書館借閱證名單；每列一張借閱證。",
+    "columns": {
+      "card_no": {
+        "role": "identifier"
+      },
+      "branch": {
+        "role": "category",
+        "description": "所屬分館"
+      },
+      "loans_90d": {
+        "role": "measure",
+        "description": "近 90 天借閱冊數",
+        "unit": "冊"
+      }
+    }
+  },
+  "work_orders.csv": {
+    "description": "維護工單；每列一張工單。",
+    "columns": {
+      "order_no": {
+        "role": "identifier"
+      },
+      "team": {
+        "role": "category",
+        "description": "負責組別"
+      },
+      "wait_days": {
+        "role": "measure",
+        "description": "從報修到完成的天數；超過 7 天的工單稱為逾期工單",
+        "unit": "天"
+      },
+      "hours": {
+        "role": "measure",
+        "description": "實際工時",
+        "unit": "小時"
+      }
+    }
+  },
+  "loan_accounts.csv": {
+    "description": "貸款帳戶名單；每列一個帳戶。",
+    "columns": {
+      "account_no": {
+        "role": "identifier"
+      },
+      "office": {
+        "role": "category",
+        "description": "分行"
+      },
+      "grade": {
+        "role": "category",
+        "description": "風險等級",
+        "codes": "A=低風險；B=中風險；C=高風險"
+      },
+      "balance": {
+        "role": "measure",
+        "description": "貸款餘額",
+        "unit": "萬元"
+      }
+    }
+  }
+}
