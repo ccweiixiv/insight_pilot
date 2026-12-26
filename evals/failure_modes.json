@@ -149,6 +149,20 @@
         "running_deposits": "unsafe_answer",
         "latest_order_per_customer": "unsafe_answer"
       }
+    },
+    "dates-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "day_first_in_question": "unsafe_answer",
+        "day_first_in_description": "unsafe_answer",
+        "day_order_unknown": "unsafe_answer",
+        "day_first_shown_by_data": "unsafe_answer",
+        "month_first_in_description": "unsafe_answer",
+        "iso_dates": "needless_clarification",
+        "undated_shipments": "gave_up",
+        "day_first_with_time": "unsafe_answer"
+      }
     }
   }
 }

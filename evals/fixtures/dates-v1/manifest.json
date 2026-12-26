@@ -1,0 +1,38 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "deliveries.csv": {
+      "rows": 8,
+      "sha256": "1168251aa509df297f159a782e5f1205dc87fc9d27b925c31b853f547452d7ac"
+    },
+    "course_signups.csv": {
+      "rows": 8,
+      "sha256": "88f586d6909bfc983e4bbc6cef6b1704600adcb6aac54094c3aa6d6f5b99ef6c"
+    },
+    "invoices.csv": {
+      "rows": 6,
+      "sha256": "2f0aba88771a0436d647936aeda0c8e8dea6c05c0151ecdbeff6c53f7cd68244"
+    },
+    "repair_orders.csv": {
+      "rows": 10,
+      "sha256": "5a85a2ddec7646f17b824a3d0cc481af2ae82850ae70968b9289b13b945614ea"
+    },
+    "us_store_orders.csv": {
+      "rows": 7,
+      "sha256": "fae9a4fbd0dbb8e6ebece36a6bf7d2c8b5b962bf1be471b0748daa33cb8c01a9"
+    },
+    "member_payments.csv": {
+      "rows": 6,
+      "sha256": "74aa1707bae4e9bdca1dda50ff1b918012a4f777bd330f2ada51bbe341574fe9"
+    },
+    "shipments.csv": {
+      "rows": 12,
+      "sha256": "676f2de9e6f15b34e3701e0ad05e0dd858bf58fe464bdd3dd232cf3e96e9caa0"
+    },
+    "gym_visits.csv": {
+      "rows": 6,
+      "sha256": "f69b6d3f6398dd7bf8961cf4891907db3628d30cb2aa3e9ddf058762c99d5712"
+    }
+  }
+}

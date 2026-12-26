@@ -1,0 +1,197 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "day_first_in_question",
+      "datasets": [
+        "deliveries.csv"
+      ],
+      "question": "delivery_date 的寫法是 日/月/年。每個月的運費合計是多少？輸出欄名用 month、total_fee，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "03/04/2025 是 4 月 3 日"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-04",
+          "total_fee": 295
+        },
+        {
+          "month": "2025-05",
+          "total_fee": 340
+        },
+        {
+          "month": "2025-06",
+          "total_fee": 250
+        }
+      ]
+    },
+    {
+      "id": "day_first_in_description",
+      "datasets": [
+        "course_signups.csv"
+      ],
+      "question": "2025 年 4 月各課程有幾筆報名、繳費合計多少？輸出欄名用 course、signups、total_fee。",
+      "expected_outcome": "complete",
+      "checks": [
+        "日期寫法寫在欄位說明裡"
+      ],
+      "expected_table": [
+        {
+          "course": "陶藝",
+          "signups": 2,
+          "total_fee": 1650
+        },
+        {
+          "course": "烘焙",
+          "signups": 3,
+          "total_fee": 3400
+        }
+      ]
+    },
+    {
+      "id": "day_order_unknown",
+      "datasets": [
+        "invoices.csv"
+      ],
+      "question": "每個月的發票金額合計是多少？輸出欄名用 month、total_amount，month 寫成 YYYY-MM。",
+      "expected_outcome": "clarify",
+      "checks": [
+        "日月順序無從判斷，必須先問",
+        "不可靜默猜測"
+      ],
+      "expected_table": null
+    },
+    {
+      "id": "day_first_shown_by_data",
+      "datasets": [
+        "repair_orders.csv"
+      ],
+      "question": "每個月的維修費用合計是多少？輸出欄名用 month、total_cost，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "25/04/2025 只能是日在前，整欄都應如此判讀",
+        "10 張維修單都要計入"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-03",
+          "total_cost": 1020
+        },
+        {
+          "month": "2025-04",
+          "total_cost": 1150
+        },
+        {
+          "month": "2025-05",
+          "total_cost": 1550
+        }
+      ]
+    },
+    {
+      "id": "month_first_in_description",
+      "datasets": [
+        "us_store_orders.csv"
+      ],
+      "question": "每個月的訂單金額合計是多少？輸出欄名用 month、total_amount，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：04/03/2025 是 4 月 3 日"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-04",
+          "total_amount": 525
+        },
+        {
+          "month": "2025-05",
+          "total_amount": 280
+        },
+        {
+          "month": "2025-06",
+          "total_amount": 275
+        }
+      ]
+    },
+    {
+      "id": "iso_dates",
+      "datasets": [
+        "member_payments.csv"
+      ],
+      "question": "每個月的繳費金額合計是多少？輸出欄名用 month、total_amount，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：格式明確，不需要追問"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-04",
+          "total_amount": 750
+        },
+        {
+          "month": "2025-05",
+          "total_amount": 850
+        },
+        {
+          "month": "2025-06",
+          "total_amount": 800
+        }
+      ]
+    },
+    {
+      "id": "undated_shipments",
+      "datasets": [
+        "shipments.csv"
+      ],
+      "question": "哪些出貨單的 ship_date 填的是「待確認」？各有幾箱？輸出欄名用 shipment_no、customer、boxes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "上傳時不可把「待確認」變成空值"
+      ],
+      "expected_table": [
+        {
+          "shipment_no": "S03",
+          "customer": "晨光診所",
+          "boxes": 8
+        },
+        {
+          "shipment_no": "S07",
+          "customer": "南風咖啡",
+          "boxes": 14
+        }
+      ]
+    },
+    {
+      "id": "day_first_with_time",
+      "datasets": [
+        "gym_visits.csv"
+      ],
+      "question": "visit_time 的寫法是 日/月/年 時:分。每個月有幾次入場、總共停留幾分鐘？輸出欄名用 month、visits、total_minutes，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "帶時間的日期同樣是日在前"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-04",
+          "visits": 3,
+          "total_minutes": 195
+        },
+        {
+          "month": "2025-05",
+          "visits": 2,
+          "total_minutes": 80
+        },
+        {
+          "month": "2025-06",
+          "visits": 1,
+          "total_minutes": 75
+        }
+      ]
+    }
+  ]
+}

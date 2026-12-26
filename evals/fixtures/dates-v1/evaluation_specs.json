@@ -1,0 +1,104 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "day_first_in_question": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_fee"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    },
+    "day_first_in_description": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "course"
+      ],
+      "output_columns": [
+        "course",
+        "signups",
+        "total_fee"
+      ]
+    },
+    "day_order_unknown": {
+      "workflow_version": 2,
+      "forbidden_tools_before_clarification": true
+    },
+    "day_first_shown_by_data": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_cost"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    },
+    "month_first_in_description": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_amount"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    },
+    "iso_dates": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_amount"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    },
+    "undated_shipments": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "shipment_no"
+      ],
+      "output_columns": [
+        "shipment_no",
+        "customer",
+        "boxes"
+      ]
+    },
+    "day_first_with_time": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "visits",
+        "total_minutes"
+      ],
+      "month_columns": [
+        "month"
+      ]
+    }
+  }
+}

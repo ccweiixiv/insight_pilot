@@ -1,0 +1,146 @@
+{
+  "deliveries.csv": {
+    "description": "宅配紀錄；每列一筆配送。",
+    "columns": {
+      "delivery_no": {
+        "role": "identifier"
+      },
+      "delivery_date": {
+        "role": "category",
+        "description": "配送日期"
+      },
+      "fee": {
+        "role": "measure",
+        "description": "運費",
+        "unit": "TWD"
+      }
+    }
+  },
+  "course_signups.csv": {
+    "description": "課程報名紀錄；每列一筆報名。",
+    "columns": {
+      "signup_no": {
+        "role": "identifier"
+      },
+      "course": {
+        "role": "category",
+        "description": "課程"
+      },
+      "signup_date": {
+        "role": "category",
+        "description": "報名日期，寫法是 日/月/年"
+      },
+      "fee": {
+        "role": "measure",
+        "description": "繳費金額",
+        "unit": "TWD"
+      }
+    }
+  },
+  "invoices.csv": {
+    "description": "開立的發票；每列一張發票。",
+    "columns": {
+      "invoice_no": {
+        "role": "identifier"
+      },
+      "invoice_date": {
+        "role": "category",
+        "description": "發票日期"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "發票金額",
+        "unit": "TWD"
+      }
+    }
+  },
+  "repair_orders.csv": {
+    "description": "維修單；每列一張維修單。",
+    "columns": {
+      "repair_no": {
+        "role": "identifier"
+      },
+      "order_date": {
+        "role": "category",
+        "description": "開單日期"
+      },
+      "cost": {
+        "role": "measure",
+        "description": "維修費用",
+        "unit": "TWD"
+      }
+    }
+  },
+  "us_store_orders.csv": {
+    "description": "美國門市訂單；每列一張訂單。",
+    "columns": {
+      "order_no": {
+        "role": "identifier"
+      },
+      "order_date": {
+        "role": "category",
+        "description": "訂單日期，寫法是 月/日/年"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "訂單金額",
+        "unit": "USD"
+      }
+    }
+  },
+  "member_payments.csv": {
+    "description": "會費繳納紀錄；每列一筆繳費。",
+    "columns": {
+      "payment_no": {
+        "role": "identifier"
+      },
+      "payment_date": {
+        "role": "category",
+        "description": "繳費日期"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "繳費金額",
+        "unit": "TWD"
+      }
+    }
+  },
+  "shipments.csv": {
+    "description": "出貨單；每列一張出貨單。",
+    "columns": {
+      "shipment_no": {
+        "role": "identifier"
+      },
+      "customer": {
+        "role": "category",
+        "description": "客戶"
+      },
+      "ship_date": {
+        "role": "category",
+        "description": "出貨日期；日期還沒定時會填「待確認」"
+      },
+      "boxes": {
+        "role": "measure",
+        "description": "箱數",
+        "unit": "箱"
+      }
+    }
+  },
+  "gym_visits.csv": {
+    "description": "健身房入場紀錄；每列一次入場。",
+    "columns": {
+      "visit_no": {
+        "role": "identifier"
+      },
+      "visit_time": {
+        "role": "category",
+        "description": "入場時間"
+      },
+      "minutes": {
+        "role": "measure",
+        "description": "停留時間",
+        "unit": "分鐘"
+      }
+    }
+  }
+}
