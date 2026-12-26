@@ -21,7 +21,13 @@ from backend.semantics import validate_semantics
 from backend.sources import load_sources
 from backend.storage import ConflictError, get_dataset, update_run
 from backend.tracing import event, span
-from backend.workflow import catalog, chart_specs, expand_null_checks, validate_workflow
+from backend.workflow import (
+    catalog,
+    chart_specs,
+    expand_null_checks,
+    mark_growth_axes,
+    validate_workflow,
+)
 
 MAX_PLANNING_ATTEMPTS = 3
 
@@ -239,6 +245,7 @@ def prepare(state, structured_call, review_workflow, history):
             with span("dag_validation", {"attempt": number}) as trace:
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
+                workflow = mark_growth_axes(workflow)
                 trace.update(workflow=workflow.model_dump(), schemas=schemas)
             questions = ambiguous_join_keys(workflow, frames, profiles, request, schemas)
             if questions:

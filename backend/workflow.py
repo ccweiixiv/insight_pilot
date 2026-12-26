@@ -531,6 +531,46 @@ def expand_null_checks(workflow: ToolWorkflow) -> ToolWorkflow:
     return workflow.model_copy(update={"steps": steps})
 
 
+def _percent_columns(step, inputs: list[set[str]]) -> set[str]:
+    """Columns of this step's result that hold percent points produced by window growth."""
+    p, known = step.parameters, inputs[0]
+    if step.tool == "window":
+        percent = p["operation"] == "growth" or (p["operation"] in ("lag", "lead") and p["column"] in known)
+        return known | {p["output"]} if percent else known - {p["output"]}
+    if step.tool == "project":
+        renamed = p.get("rename") or {}
+        return {renamed.get(name, name) for name in p["columns"] if name in known}
+    if step.tool == "derive":
+        copies = {name for name, expr in p["columns"].items()
+                  if expr.get("op") == "column" and expr.get("column") in known}
+        return (known - set(p["columns"])) | copies
+    if step.tool == "reshape" and p["operation"] == "melt":
+        melted = {p.get("value", "value")} if set(p["value_vars"]) <= known else set()
+        return (known & set(p.get("id_vars") or [])) | melted
+    if step.tool in ("join", "broadcast"):
+        return known | inputs[1]
+    if step.tool == "union":
+        return known & inputs[1] & set(p["columns"])
+    if step.tool in ("sort", "filter", "limit", "assert"):
+        return known
+    return set()
+
+
+def mark_growth_axes(workflow: ToolWorkflow) -> ToolWorkflow:
+    """Show a percent axis when a chart's Y column comes straight from window growth.
+
+    That tool always returns percent points, so percent=false has no other meaning there. Left
+    alone, it passes the plan review and is rejected by the final review after the user approved.
+    """
+    percent: dict[str, set[str]] = {}
+    for step in workflow.steps:
+        percent[step.id] = _percent_columns(step, [percent.get(ref, set()) for ref in step.inputs])
+    outputs = [output.model_copy(update={"percent": True})
+               if output.y in percent.get(output.source, set()) and output.chart_type not in ("table", "pivot", "pie")
+               else output for output in workflow.outputs]
+    return workflow.model_copy(update={"outputs": outputs})
+
+
 def _fills_own_nulls(name: str, expr: Expr) -> bool:
     """Whether expr only replaces the nulls of column `name` with a constant."""
     return (expr.op == "coalesce" and len(expr.args) == 2

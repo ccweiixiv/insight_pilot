@@ -13,6 +13,7 @@ from backend.workflow import (
     column_extremes,
     execute_workflow,
     expand_null_checks,
+    mark_growth_axes,
     table_summary,
     validate_workflow,
 )
@@ -498,6 +499,36 @@ def test_only_outputs_longer_than_the_sample_carry_extremes(monkeypatch, tmp_pat
     frame = pd.DataFrame({"month": range(rows), "value": range(rows)})
     charts, _, _ = execute_workflow(frame, workflow)
     assert ("extremes" in charts[0].summary) is expected
+
+
+def test_growth_axis_is_marked_percent_through_melt_and_rename():
+    _, workflow = financial_workflow()
+    assert workflow.outputs[0].percent is False
+    assert mark_growth_axes(workflow).outputs[0].percent is True
+    step = {"id": "renamed", "tool": "project", "inputs": ["long"], "purpose": "改名",
+            "parameters": {"columns": ["period_date", "series", "growth"], "rename": {"growth": "季增率"}}}
+    data = workflow.model_dump()
+    data["steps"].append(step)
+    data["outputs"][0].update(source="renamed", y="季增率")
+    assert mark_growth_axes(ToolWorkflow.model_validate(data)).outputs[0].percent is True
+
+
+@pytest.mark.parametrize("change", ["amount", "mixed melt", "divided", "table"])
+def test_only_a_growth_axis_is_marked_percent(change):
+    data = financial_workflow()[1].model_dump()
+    chart = data["outputs"][0]
+    if change == "amount":
+        chart.update(source="inventory_growth", y="revenue", series=None)
+    elif change == "mixed melt":
+        data["steps"][-1]["parameters"]["value_vars"] = ["revenue_growth", "revenue"]
+    elif change == "divided":  # A growth column turned back into a fraction is no longer percent points.
+        data["steps"].append({"id": "fraction", "tool": "derive", "inputs": ["long"], "purpose": "轉為小數",
+                              "parameters": {"columns": {"growth_fraction": {"op": "divide", "args": [
+                                  {"op": "column", "column": "growth"}, {"op": "literal", "value": 100}]}}}})
+        chart.update(source="fraction", y="growth_fraction")
+    else:
+        chart["chart_type"] = "table"
+    assert mark_growth_axes(ToolWorkflow.model_validate(data)).outputs[0].percent is False
 
 
 def test_v2_window_does_not_difference_across_missing_quarter():
