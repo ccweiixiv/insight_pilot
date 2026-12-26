@@ -26,6 +26,7 @@ from backend.models import (
     ChartSpec,
     ExecutionRecord,
     FilterSpec,
+    ToolStep,
     ToolWorkflow,
 )
 from backend.storage import records
@@ -569,6 +570,43 @@ def mark_growth_axes(workflow: ToolWorkflow) -> ToolWorkflow:
                if output.y in percent.get(output.source, set()) and output.chart_type not in ("table", "pivot", "pie")
                else output for output in workflow.outputs]
     return workflow.model_copy(update={"outputs": outputs})
+
+
+def drop_helper_dates(workflow: ToolWorkflow, intent, schemas: dict[str, Any]) -> ToolWorkflow:
+    """Remove date copies of a column the user named from the tables that show it.
+
+    Plans parse `month` into `month_date` to sort by, then sometimes leave it in the output, and
+    the final review rejects the extra column after the user approved. Any other extra column stays:
+    the answer may rely on it.
+    """
+    named = {item.id: item.output_columns for item in intent.requirements}
+    steps, outputs, projected = list(workflow.steps), [], {}
+    taken = {step.id for step in steps} | set(schemas)
+    for output in workflow.outputs:
+        wanted = [named.get(item) or [] for item in output.requirement_ids]
+        fields = schemas[output.source]["fields"]
+        names = {name for columns in wanted for name in columns if name in fields}
+        used = {output.x, output.y, output.series, output.facet}
+        helpers = {name for name, field in fields.items()
+                   if name not in names | used and field["type"] == "date" and field["origins"]
+                   and any(set(fields[other]["origins"]) == set(field["origins"]) for other in names)}
+        if output.chart_type != "table" or not wanted or not all(wanted) or not helpers:
+            outputs.append(output)
+            continue
+        key = (output.source, frozenset(helpers))
+        if key not in projected:
+            if len(steps) >= 48:
+                outputs.append(output)
+                continue
+            identifier = next(name for name in (f"named_columns_{number}" for number in range(1, 100))
+                              if name not in taken)
+            taken.add(identifier)
+            projected[key] = identifier
+            steps.append(ToolStep(id=identifier, tool="project", inputs=[output.source],
+                                  parameters={"columns": [name for name in fields if name not in helpers]},
+                                  purpose=f"移除未指定的輔助日期欄位：{'、'.join(sorted(helpers))}"))
+        outputs.append(output.model_copy(update={"source": projected[key]}))
+    return workflow.model_copy(update={"steps": steps, "outputs": outputs})
 
 
 def _fills_own_nulls(name: str, expr: Expr) -> bool:

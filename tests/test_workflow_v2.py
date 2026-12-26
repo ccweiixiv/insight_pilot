@@ -11,6 +11,7 @@ from backend.workflow import (
     apply_tool,
     catalog,
     column_extremes,
+    drop_helper_dates,
     execute_workflow,
     expand_null_checks,
     mark_growth_axes,
@@ -529,6 +530,52 @@ def test_only_a_growth_axis_is_marked_percent(change):
     else:
         chart["chart_type"] = "table"
     assert mark_growth_axes(ToolWorkflow.model_validate(data)).outputs[0].percent is False
+
+
+def monthly_plan(named, **chart):
+    intent = DagIntent.model_validate({"goal": "每月合計", "requirements": [{
+        "id": "q1", "question": "每月合計", "calculation": "依月份加總", "output_columns": named}]})
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "typed", "tool": "cast", "inputs": ["source"], "purpose": "轉為日期", "parameters": {
+                "casts": [{"column": "month", "dtype": "date", "output": "month_date", "errors": "error"}]}},
+            {"id": "totals", "tool": "aggregate", "inputs": ["typed"], "purpose": "加總", "parameters": {
+                "by": ["month_date"], "metrics": [
+                    {"column": "visitors", "operation": "sum", "output": "total"},
+                    {"column": "visitors", "operation": "row_count", "output": "rows_used"}]}},
+            {"id": "named", "tool": "cast", "inputs": ["totals"], "purpose": "寫成 YYYY-MM", "parameters": {
+                "casts": [{"column": "month_date", "dtype": "text", "output": "month", "format": "YYYY-MM",
+                           "errors": "error"}]}},
+        ],
+        "outputs": [{"source": "named", "requirement_ids": ["q1"], "title": "每月", "chart_type": "table",
+                     "x": "month", **chart}, {"source": "named", "requirement_ids": ["q1"], "title": "再一次",
+                     "chart_type": "table", "x": "month", **chart}],
+        "explanation": "依月份加總",
+    })
+    frame = pd.DataFrame({"month": ["2025-01", "2025-01", "2025-02"], "visitors": [1.0, 2.0, 4.0]})
+    schemas = validate_semantics(workflow, {"source": frame})
+    return frame, intent, workflow, drop_helper_dates(workflow, intent, schemas)
+
+
+def test_a_date_copy_of_a_named_column_leaves_the_table(monkeypatch, tmp_path):
+    monkeypatch.setattr("backend.workflow.DATA_DIR", tmp_path)
+    frame, intent, _, trimmed = monthly_plan(["month", "total"])
+    validate_workflow(trimmed, list(frame.columns), intent)
+    charts, _, _ = execute_workflow(frame, trimmed)
+    # An extra column that is not a date copy may matter to the answer, so it stays.
+    assert [list(chart.table[0]) for chart in charts] == [["total", "rows_used", "month"]] * 2
+    assert [row["total"] for row in charts[0].table] == [3, 4]
+    assert len(trimmed.steps) == 4
+
+
+@pytest.mark.parametrize(("named", "chart"), [
+    ([], {}), (["month", "month_date", "total"], {}), (["total"], {}), (["month", "total"], {"x": "month_date"}),
+    (["month", "total"], {"chart_type": "line", "y": "total"}),
+])
+def test_other_tables_keep_their_date_columns(named, chart):
+    _, _, workflow, trimmed = monthly_plan(named, **chart)
+    assert trimmed == workflow
 
 
 def test_v2_window_does_not_difference_across_missing_quarter():
