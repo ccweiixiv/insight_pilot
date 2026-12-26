@@ -125,9 +125,9 @@ def test_catalog_explains_case_when_shape_and_assert_missing_policy():
     assert "缺值政策要求保留資料列" in tools["assert"]["description"]
 
 
-def test_final_review_summary_keeps_raw_rows_private_but_reports_shape():
+def test_step_summary_keeps_raw_rows_private_but_reports_shape():
     frame = pd.DataFrame({"period": ["2025Q1"], "value": [124300]})
-    summary = table_summary(frame, aggregated=False)
+    summary = table_summary(frame, show_rows=False)
     assert summary["rows"] == 1
     assert [column["name"] for column in summary["columns"]] == ["period", "value"]
     assert "sample" not in summary
@@ -432,6 +432,39 @@ def test_v2_financial_dag_converts_ytd_and_has_no_per_step_model_review():
     assert len(charts) == 1
     assert len(final_calls) == 1
     assert all(item.review is None for item in report if item.step_id != "__final_review__")
+
+
+def test_final_review_sees_first_output_rows_but_steps_stay_private(monkeypatch, tmp_path):
+    monkeypatch.setattr("backend.workflow.DATA_DIR", tmp_path)
+    frame = pd.DataFrame({
+        "dept": [f"部門{i}" for i in range(10)], "budget": [100.0, 0.0] + [50.0] * 8, "spent": [25.0] * 10,
+    })
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [
+            {"id": "usage", "tool": "derive", "inputs": ["source"], "parameters": {"columns": {
+                "usage": {"op": "divide", "args": [{"op": "column", "column": "spent"},
+                                                   {"op": "column", "column": "budget"}]}}},
+             "purpose": "支出除以預算"},
+        ],
+        "outputs": [{"source": "usage", "title": "使用率", "chart_type": "table", "x": "dept",
+                     "requirement_ids": ["q1"]}],
+        "explanation": "列出各部門使用率",
+    })
+    seen = []
+
+    def review_final(outputs, previous):
+        seen.append((outputs, previous))
+        return AgentReview(approved=True, reason="符合")
+
+    execute_workflow(frame, workflow, final_review=review_final)
+    outputs, previous = seen[0]
+    result = outputs[0]["result"]
+    assert result["rows"] == 10
+    assert [row["dept"] for row in result["sample"]] == [f"部門{i}" for i in range(8)]
+    assert result["sample"][1]["usage"] is None
+    assert "sample" not in previous[0]["summary"]
+    assert "sample" not in previous[0]["summary"]["inputs"]["source"]
 
 
 def test_v2_window_does_not_difference_across_missing_quarter():

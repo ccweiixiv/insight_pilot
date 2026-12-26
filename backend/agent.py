@@ -693,8 +693,9 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
         scope = (
             "所有計算步驟已完成；本次檢查最終輸出是否回答原問題，尚未繪圖或匯出。"
             "對照 outputs 摘要與已執行步驟，核對需求覆蓋、分組、篩選、分子分母、缺值政策及圖型。"
-            "為避免把未彙總的逐列資料再次送入模型，非彙總 outputs 刻意只提供列數、欄位型別與缺值摘要，"
-            "不提供實際資料列 sample；這是隱私邊界，不是證據遺失，不得只因看不到逐列數值而拒絕。"
+            "outputs 的 result.sample 是該輸出表依序的前 8 列，result.rows 是總列數；"
+            "previous 中未彙總的步驟刻意只提供列數、欄位型別與缺值摘要，不提供 sample。"
+            "看不到第 8 列之後或中間步驟的資料列是隱私邊界，不是證據遺失，不得只因此而拒絕。"
             "公式與欄位接線應依已通過程式驗證且已執行成功的 workflow 與 execution records 審核；"
             "result_limitations 是工具執行紀錄中將隨最終結果交付使用者的限制與診斷；"
             "例如 join 的未匹配列數已在 result_limitations 時，視為已回報，不要求另建圖表或重複計算。"

@@ -1343,12 +1343,13 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
     return _bounded(out.copy()), notes
 
 
-def table_summary(frame: pd.DataFrame, aggregated: bool) -> dict:
+def table_summary(frame: pd.DataFrame, show_rows: bool) -> dict:
     summary: dict[str, Any] = {"rows": len(frame), "columns": [
         {"name": str(col), "dtype": str(frame[col].dtype), "missing": int(frame[col].isna().sum())}
         for col in frame.columns]}
-    # Raw observations never enter intermediate review prompts.
-    if aggregated:
+    # Intermediate steps show rows only once aggregated. Output tables always do: the
+    # explanation call sends the same first rows after the review passes.
+    if show_rows:
         summary["sample"] = records(frame, 8)
     return summary
 
@@ -1451,7 +1452,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
     if final_review is not None:
         check_deadline()
         outputs = [{"output": output.model_dump(),
-                    "result": table_summary(tables[output.source], aggregated[output.source])}
+                    "result": table_summary(tables[output.source], show_rows=True)}
                    for output in workflow.outputs]
         previous = [item.model_dump(mode="json") for item in report]
         entry = ExecutionRecord(step_id="__final_review__", tool="final_review", status="reviewing",

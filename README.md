@@ -174,7 +174,7 @@ With Docker and the Codex backend, mount the host's logged-in `~/.codex` into th
 
 Multi-table analysis needs `DEMO_MODE=false` and a working model. Sources are kept separate and referenced as `data_<dataset_id>::<column>`; rows are never assumed to be aligned by position.
 
-Limits: UTF-8 or Big5 CSV, XLSX and XLS files; 50 MB per file and 200,000 rows per table. It is a single-user, single-machine prototype with no accounts. Full data stays in the local `.data` folder. The model only receives column summaries and the specific results the tools compute; with a cloud LLM, those summaries are sent to the configured service.
+Limits: UTF-8 or Big5 CSV, XLSX and XLS files; 50 MB per file and 200,000 rows per table. It is a single-user, single-machine prototype with no accounts. Full data stays in the local `.data` folder. The model only receives column summaries and the specific results the tools compute, including the first 8 rows of each output table, which can be original rows when the output is not aggregated. With a cloud LLM, all of this is sent to the configured service, even for an analysis the final review rejects.
 
 ## Tests
 
