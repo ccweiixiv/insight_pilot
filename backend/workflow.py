@@ -954,17 +954,6 @@ def _period_ordinals(series: pd.Series, grain: str) -> pd.Series:
     return result.mask(values.isna()).astype("Int64")
 
 
-def _has_ambiguous_calendar_text(series: pd.Series) -> bool:
-    """Reject day/month text that cannot be interpreted without a declared format."""
-    text = series.dropna().astype(str).str.strip()
-    matches = text.str.extract(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$")
-    if matches.empty:
-        return False
-    first = pd.to_numeric(matches[0], errors="coerce")
-    second = pd.to_numeric(matches[1], errors="coerce")
-    return bool(((first <= 12) & (second <= 12)).any())
-
-
 def _append_rows(frames: list[pd.DataFrame]) -> pd.DataFrame:
     """Stack frames row-wise, letting all-null columns adopt the dtype of the other frames.
 
@@ -1011,8 +1000,6 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                         source, format=aliases.get(item.format, item.format), errors="coerce"
                     )
                 else:
-                    if _has_ambiguous_calendar_text(source):
-                        raise ValueError(f"{item.column} 日期順序有歧義；請在 cast 明列 format")
                     converted, _ = parse_dates(source)
             elif item.dtype == "boolean":
                 mapping = {True: True, False: False, "1": True, "0": False,

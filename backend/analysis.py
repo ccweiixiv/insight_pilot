@@ -9,6 +9,7 @@ import plotly.express as px
 
 from backend.config import DATA_DIR
 from backend.correlation import correlation_scope_notes, default_correlation_columns
+from backend.dates import ambiguous_example
 from backend.metrics import record, timer
 from backend.models import AnalysisPlan, ChartResult, ChartSpec, DatasetProfile, FilterSpec
 from backend.storage import records
@@ -54,6 +55,8 @@ def parse_dates(series: pd.Series) -> tuple[pd.Series, int]:
         if quarters.any():
             values = pd.PeriodIndex(text.loc[quarters].str.upper(), freq="Q").to_timestamp()
             parsed.loc[quarters] = values.to_numpy()
+        if example := ambiguous_example(text):
+            raise ValueError(f"{series.name} 日期順序有歧義，例如 {example}；請在 cast 明列 format")
         remaining = present & ~quarters
         if remaining.any():
             parsed.loc[remaining] = pd.to_datetime(

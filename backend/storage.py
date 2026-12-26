@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 
 from backend.config import DATA_DIR, MAX_ROWS
+from backend.dates import ambiguous_example, as_text, read_dates
 from backend.models import AnalysisPlan, ColumnProfile, DatasetProfile, MetadataRequest
 from backend.plan_compat import upgrade_legacy_survival_rate
 
@@ -170,9 +171,10 @@ def parse_upload(data: bytes, filename: str, sheet: str | None) -> tuple[pd.Data
     frame.columns = _unique_columns(list(frame.columns))
     for col in frame.columns:
         if frame[col].dtype == "object" and any(term in col.lower() for term in ("date", "time", "日期", "時間")):
-            converted = pd.to_datetime(frame[col], errors="coerce")
-            if converted.notna().sum() >= max(1, int(frame[col].notna().sum() * 0.8)):
-                frame[col] = converted
+            # Keep the original text unless its dates have one certain reading.
+            text = as_text(frame[col])
+            converted = read_dates(text)
+            frame[col] = text if converted is None else converted
     return frame, sheet
 
 
@@ -247,6 +249,16 @@ def change_metadata(dataset_id: str, payload: MetadataRequest) -> DatasetProfile
     return profile
 
 
+def _to_dates(series: pd.Series) -> pd.Series:
+    if pd.api.types.is_string_dtype(series):
+        converted = read_dates(as_text(series))
+        if converted is not None:
+            return converted
+        if example := ambiguous_example(series):
+            raise ValueError(f"日期順序有歧義，例如 {example}；請保留文字型別，並在欄位意義寫明日、月、年的順序")
+    return pd.to_datetime(series, errors="coerce")
+
+
 def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -256,7 +268,7 @@ def change_type(dataset_id: str, column: str, dtype: str) -> DatasetProfile:
         if column not in frame:
             raise ValueError("找不到欄位")
         converted = (pd.to_numeric(frame[column], errors="coerce") if dtype == "number" else
-                     pd.to_datetime(frame[column], errors="coerce") if dtype == "date" else
+                     _to_dates(frame[column]) if dtype == "date" else
                      frame[column].astype("string"))
         if frame[column].notna().any() and not converted.notna().any():
             raise ValueError("此欄位無法轉成指定型別")
