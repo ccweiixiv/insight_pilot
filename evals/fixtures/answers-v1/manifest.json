@@ -1,0 +1,22 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "museum_visits.csv": {
+      "rows": 36,
+      "sha256": "933f67e130d09a8b715e03d583528835cc17384222272e727078c9a36876f86b"
+    },
+    "studio_revenue.csv": {
+      "rows": 14,
+      "sha256": "4c33dcb184ca8941b962838ad2c5c164d70c3a81a188cef6ecc30805fc420f1f"
+    },
+    "course_scores.csv": {
+      "rows": 24,
+      "sha256": "41c0f28fa1b69fe5fd3f692d8cfd85429d40d173c45c94d11b476d7e99055b51"
+    },
+    "shelf_stock.csv": {
+      "rows": 22,
+      "sha256": "0c82d4c8267675857353312cbffe92bbc2cda48968f26c05e1b46d29912250ab"
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "visitors_by_month": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "total_visitors"
+      ],
+      "row_order": true,
+      "month_columns": [
+        "month"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "人數最多的是 2025-04",
+          "patterns": [
+            "(?:最多|最高|最大)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:2025\\s*[-/年]\\s*0?4(?!\\d))|(?:2025\\s*[-/年]\\s*0?4(?!\\d))(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最多|最高|最大)"
+          ]
+        },
+        {
+          "fact": "人數最少的是 2025-02",
+          "patterns": [
+            "(?:最少|最低|最小)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:2025\\s*[-/年]\\s*0?2(?!\\d))|(?:2025\\s*[-/年]\\s*0?2(?!\\d))(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最少|最低|最小)"
+          ]
+        }
+      ]
+    },
+    "revenue_growth_by_month": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "revenue",
+        "growth_percent"
+      ],
+      "row_order": true,
+      "month_columns": [
+        "month"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "成長率最高的是 2024-12",
+          "patterns": [
+            "(?:最多|最高|最大)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:2024\\s*[-/年]\\s*0?12(?!\\d))|(?:2024\\s*[-/年]\\s*0?12(?!\\d))(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最多|最高|最大)"
+          ]
+        },
+        {
+          "fact": "成長率最低的是 2024-11",
+          "patterns": [
+            "(?:最少|最低|最小)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:2024\\s*[-/年]\\s*0?11(?!\\d))|(?:2024\\s*[-/年]\\s*0?11(?!\\d))(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最少|最低|最小)"
+          ]
+        }
+      ]
+    },
+    "score_by_course": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "course"
+      ],
+      "output_columns": [
+        "course",
+        "avg_score"
+      ],
+      "row_order": true,
+      "answer_must_state": [
+        {
+          "fact": "平均最高的是 C11",
+          "patterns": [
+            "(?:最多|最高|最大)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:C11)|(?:C11)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最多|最高|最大)"
+          ]
+        },
+        {
+          "fact": "平均最低的是 C10",
+          "patterns": [
+            "(?:最少|最低|最小)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:C10)|(?:C10)(?:[（(][^）)]*[）)]|\\d,\\d|[^最，,、])*(?:最少|最低|最小)"
+          ]
+        }
+      ]
+    },
+    "tied_shelves": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "shelf"
+      ],
+      "output_columns": [
+        "shelf",
+        "total_qty"
+      ],
+      "row_order": true,
+      "answer_must_state": [
+        {
+          "fact": "庫存最多的是 S09 與 S11",
+          "patterns": [
+            "最多|最高|最大|並列",
+            "S09",
+            "S11"
+          ]
+        }
+      ]
+    }
+  }
+}

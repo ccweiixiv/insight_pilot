@@ -136,7 +136,7 @@ DO_NOTHING = {
 
 @pytest.mark.parametrize("suite", ["synthetic-v1", "synthetic-v2", "synthetic-v3",
                                    "heldout-v1", "heldout-v2", "boundary-v1", "ranking-v1", "dates-v1",
-                                   "terms-v1"])
+                                   "terms-v1", "answers-v1"])
 @pytest.mark.parametrize(("run", "allowed"), DO_NOTHING.values(), ids=DO_NOTHING.keys())
 def test_do_nothing_agent_earns_nothing(suite, run, allowed):
     cases, _, tolerance = load_suite(FIXTURES / suite)

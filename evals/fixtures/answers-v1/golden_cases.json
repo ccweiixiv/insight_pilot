@@ -1,0 +1,295 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "visitors_by_month",
+      "datasets": [
+        "museum_visits.csv"
+      ],
+      "question": "每個月兩館合計有多少人參觀？18 個月都要列出，依月份先後排列，並在回答裡說明人數最多和最少的各是哪個月。輸出欄名用 month、total_visitors，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "最多是 2025-04，最少是 2025-02，都在第 8 列之後"
+      ],
+      "expected_table": [
+        {
+          "month": "2024-01",
+          "total_visitors": 2310
+        },
+        {
+          "month": "2024-02",
+          "total_visitors": 2480
+        },
+        {
+          "month": "2024-03",
+          "total_visitors": 2660
+        },
+        {
+          "month": "2024-04",
+          "total_visitors": 2590
+        },
+        {
+          "month": "2024-05",
+          "total_visitors": 2720
+        },
+        {
+          "month": "2024-06",
+          "total_visitors": 2850
+        },
+        {
+          "month": "2024-07",
+          "total_visitors": 3010
+        },
+        {
+          "month": "2024-08",
+          "total_visitors": 2940
+        },
+        {
+          "month": "2024-09",
+          "total_visitors": 2570
+        },
+        {
+          "month": "2024-10",
+          "total_visitors": 2430
+        },
+        {
+          "month": "2024-11",
+          "total_visitors": 2390
+        },
+        {
+          "month": "2024-12",
+          "total_visitors": 2760
+        },
+        {
+          "month": "2025-01",
+          "total_visitors": 2250
+        },
+        {
+          "month": "2025-02",
+          "total_visitors": 1890
+        },
+        {
+          "month": "2025-03",
+          "total_visitors": 2640
+        },
+        {
+          "month": "2025-04",
+          "total_visitors": 3420
+        },
+        {
+          "month": "2025-05",
+          "total_visitors": 2980
+        },
+        {
+          "month": "2025-06",
+          "total_visitors": 2810
+        }
+      ]
+    },
+    {
+      "id": "revenue_growth_by_month",
+      "datasets": [
+        "studio_revenue.csv"
+      ],
+      "question": "每個月的營收比上個月成長百分之幾？所有月份都要列出，依月份先後排列，第一個月留空，並在回答裡說明成長率最高和最低的各是哪個月。輸出欄名用 month、revenue、growth_percent（25 代表 25%），month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "最高是 2024-12，最低是 2024-11，都在第 8 列之後"
+      ],
+      "expected_table": [
+        {
+          "month": "2024-01",
+          "revenue": 400,
+          "growth_percent": null
+        },
+        {
+          "month": "2024-02",
+          "revenue": 420,
+          "growth_percent": 5.000000000000004
+        },
+        {
+          "month": "2024-03",
+          "revenue": 441,
+          "growth_percent": 5.000000000000004
+        },
+        {
+          "month": "2024-04",
+          "revenue": 430,
+          "growth_percent": -2.4943310657596363
+        },
+        {
+          "month": "2024-05",
+          "revenue": 452,
+          "growth_percent": 5.116279069767438
+        },
+        {
+          "month": "2024-06",
+          "revenue": 470,
+          "growth_percent": 3.9823008849557473
+        },
+        {
+          "month": "2024-07",
+          "revenue": 465,
+          "growth_percent": -1.0638297872340385
+        },
+        {
+          "month": "2024-08",
+          "revenue": 488,
+          "growth_percent": 4.946236559139794
+        },
+        {
+          "month": "2024-09",
+          "revenue": 500,
+          "growth_percent": 2.4590163934426146
+        },
+        {
+          "month": "2024-10",
+          "revenue": 510,
+          "growth_percent": 2.0000000000000018
+        },
+        {
+          "month": "2024-11",
+          "revenue": 408,
+          "growth_percent": -19.999999999999996
+        },
+        {
+          "month": "2024-12",
+          "revenue": 571.2,
+          "growth_percent": 40.000000000000014
+        },
+        {
+          "month": "2025-01",
+          "revenue": 560,
+          "growth_percent": -1.9607843137254943
+        },
+        {
+          "month": "2025-02",
+          "revenue": 588,
+          "growth_percent": 5.000000000000004
+        }
+      ]
+    },
+    {
+      "id": "score_by_course",
+      "datasets": [
+        "course_scores.csv"
+      ],
+      "question": "每門課程的平均滿意度是多少？依課程代碼排列，並在回答裡說明平均最高和最低的各是哪一門。輸出欄名用 course、avg_score。",
+      "expected_outcome": "complete",
+      "checks": [
+        "最高是 C11，最低是 C10，都在第 8 列之後"
+      ],
+      "expected_table": [
+        {
+          "course": "C01",
+          "avg_score": 78
+        },
+        {
+          "course": "C02",
+          "avg_score": 82
+        },
+        {
+          "course": "C03",
+          "avg_score": 75
+        },
+        {
+          "course": "C04",
+          "avg_score": 80
+        },
+        {
+          "course": "C05",
+          "avg_score": 77
+        },
+        {
+          "course": "C06",
+          "avg_score": 84
+        },
+        {
+          "course": "C07",
+          "avg_score": 79
+        },
+        {
+          "course": "C08",
+          "avg_score": 81
+        },
+        {
+          "course": "C09",
+          "avg_score": 76
+        },
+        {
+          "course": "C10",
+          "avg_score": 68
+        },
+        {
+          "course": "C11",
+          "avg_score": 91
+        },
+        {
+          "course": "C12",
+          "avg_score": 83
+        }
+      ]
+    },
+    {
+      "id": "tied_shelves",
+      "datasets": [
+        "shelf_stock.csv"
+      ],
+      "question": "每個貨架的庫存合計是多少件？依貨架編號排列，並在回答裡說明庫存最多的是哪個貨架，若有並列請全部列出。輸出欄名用 shelf、total_qty。",
+      "expected_outcome": "complete",
+      "checks": [
+        "S09 與 S11 並列最多，都在第 8 列之後"
+      ],
+      "expected_table": [
+        {
+          "shelf": "S01",
+          "total_qty": 40
+        },
+        {
+          "shelf": "S02",
+          "total_qty": 55
+        },
+        {
+          "shelf": "S03",
+          "total_qty": 32
+        },
+        {
+          "shelf": "S04",
+          "total_qty": 61
+        },
+        {
+          "shelf": "S05",
+          "total_qty": 47
+        },
+        {
+          "shelf": "S06",
+          "total_qty": 58
+        },
+        {
+          "shelf": "S07",
+          "total_qty": 36
+        },
+        {
+          "shelf": "S08",
+          "total_qty": 50
+        },
+        {
+          "shelf": "S09",
+          "total_qty": 88
+        },
+        {
+          "shelf": "S10",
+          "total_qty": 21
+        },
+        {
+          "shelf": "S11",
+          "total_qty": 88
+        }
+      ]
+    }
+  ]
+}

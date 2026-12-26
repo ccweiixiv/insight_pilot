@@ -177,6 +177,16 @@
         "overdue_orders_in_description": "needless_clarification",
         "high_risk_in_codes": "needless_clarification"
       }
+    },
+    "answers-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "visitors_by_month": "undisclosed_limits",
+        "revenue_growth_by_month": "undisclosed_limits",
+        "score_by_course": "undisclosed_limits",
+        "tied_shelves": "undisclosed_limits"
+      }
     }
   }
 }

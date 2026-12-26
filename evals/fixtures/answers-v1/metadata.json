@@ -1,0 +1,68 @@
+{
+  "museum_visits.csv": {
+    "description": "博物館每月參觀人數；每列一個展館的一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "hall": {
+        "role": "category",
+        "description": "展館"
+      },
+      "visitors": {
+        "role": "measure",
+        "description": "當月參觀人數",
+        "unit": "人"
+      }
+    }
+  },
+  "studio_revenue.csv": {
+    "description": "工作室每月營收；每列一個月份，月份連續。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "revenue": {
+        "role": "measure",
+        "description": "當月營收",
+        "unit": "千元"
+      }
+    }
+  },
+  "course_scores.csv": {
+    "description": "課程滿意度問卷；每列一份回覆。",
+    "columns": {
+      "response_id": {
+        "role": "identifier"
+      },
+      "course": {
+        "role": "category",
+        "description": "課程代碼"
+      },
+      "score": {
+        "role": "measure",
+        "description": "滿意度分數",
+        "unit": "分"
+      }
+    }
+  },
+  "shelf_stock.csv": {
+    "description": "貨架庫存；每列一個批次。",
+    "columns": {
+      "batch_id": {
+        "role": "identifier"
+      },
+      "shelf": {
+        "role": "category",
+        "description": "貨架"
+      },
+      "qty": {
+        "role": "measure",
+        "description": "庫存數量",
+        "unit": "件"
+      }
+    }
+  }
+}
