@@ -1354,6 +1354,29 @@ def table_summary(frame: pd.DataFrame, show_rows: bool) -> dict:
     return summary
 
 
+ANSWER_ROWS = 8
+
+
+def column_extremes(frame: pd.DataFrame) -> dict[str, Any]:
+    """The rows holding each numeric column's highest and lowest value, for the written answer.
+
+    The answer step sees only the first ANSWER_ROWS rows, so without these it can name the wrong ones.
+    """
+    numeric = [column for column in frame.columns
+               if pd.api.types.is_numeric_dtype(frame[column])
+               and not pd.api.types.is_bool_dtype(frame[column]) and frame[column].notna().any()]
+    found: dict[str, Any] = {"columns": []}
+    for column in numeric[:10]:
+        entry: dict[str, Any] = {"column": str(column)}
+        for name, value in (("highest", frame[column].max()), ("lowest", frame[column].min())):
+            rows = frame[frame[column].eq(value)]
+            entry[name] = {"row_count": len(rows), "rows": records(rows, 3)}
+        found["columns"].append(entry)
+    if len(numeric) > 10:
+        found["not_computed"] = [str(column) for column in numeric[10:]]
+    return found
+
+
 def distribution_figure(data, output):
     panels = list(data[output.facet].drop_duplicates()) if output.facet else [None]
     if len(panels) > 24:
@@ -1525,7 +1548,11 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
         identifier = uuid.uuid4().hex
         data.to_csv(DATA_DIR / f"chart-{identifier}.csv", index=False, encoding="utf-8-sig")
         output_source_rows = {name: rows for name, rows in source_rows.items() if name in lineage[output.source]}
+        summary = {"rows": len(data), "source_rows": sum(output_source_rows.values()),
+                   "source_row_counts": output_source_rows, "workflow_source": output.source,
+                   "percent": output.percent}
+        if len(data) > ANSWER_ROWS:
+            summary["extremes"] = column_extremes(data)
         charts.append(ChartResult(id=identifier, title=output.title, figure=json.loads(fig.to_json()),
-                                  table=records(data, 200), summary={"rows": len(data), "source_rows": sum(output_source_rows.values()), "source_row_counts": output_source_rows,
-                                  "workflow_source": output.source, "percent": output.percent}))
+                                  table=records(data, 200), summary=summary))
     return charts, list(dict.fromkeys(notes)), report

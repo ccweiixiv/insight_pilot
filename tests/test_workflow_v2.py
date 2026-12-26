@@ -10,6 +10,7 @@ from backend.semantics import validate_semantics
 from backend.workflow import (
     apply_tool,
     catalog,
+    column_extremes,
     execute_workflow,
     expand_null_checks,
     table_summary,
@@ -465,6 +466,35 @@ def test_final_review_sees_first_output_rows_but_steps_stay_private(monkeypatch,
     assert result["sample"][1]["usage"] is None
     assert "sample" not in previous[0]["summary"]
     assert "sample" not in previous[0]["summary"]["inputs"]["source"]
+
+
+def test_column_extremes_find_rows_outside_the_sample_and_count_ties():
+    frame = pd.DataFrame({"shelf": [f"S{i}" for i in range(12)], "qty": [5.0] * 8 + [9.0, 1.0, 9.0, None],
+                          "empty": [None] * 12, "flag": [True] * 12})
+    columns = column_extremes(frame.astype({"empty": float}))["columns"]
+    assert [entry["column"] for entry in columns] == ["qty"]
+    assert columns[0]["highest"]["row_count"] == 2
+    assert [row["shelf"] for row in columns[0]["highest"]["rows"]] == ["S8", "S10"]
+    assert [row["shelf"] for row in columns[0]["lowest"]["rows"]] == ["S9"]
+    many = column_extremes(pd.DataFrame({"a": [1.0] * 9} | {f"c{i}": range(9) for i in range(11)}))
+    assert len(many["columns"][0]["highest"]["rows"]) == 3 and many["columns"][0]["highest"]["row_count"] == 9
+    assert len(many["columns"]) == 10 and many["not_computed"] == ["c9", "c10"]
+
+
+@pytest.mark.parametrize(("rows", "expected"), [(8, False), (9, True)])
+def test_only_outputs_longer_than_the_sample_carry_extremes(monkeypatch, tmp_path, rows, expected):
+    monkeypatch.setattr("backend.workflow.DATA_DIR", tmp_path)
+    workflow = ToolWorkflow.model_validate({
+        "workflow_version": 2,
+        "steps": [{"id": "ordered", "tool": "sort", "inputs": ["source"],
+                   "parameters": {"by": ["month"], "ascending": True}, "purpose": "依月份排序"}],
+        "outputs": [{"source": "ordered", "title": "每月", "chart_type": "table", "x": "month",
+                     "requirement_ids": ["q1"]}],
+        "explanation": "列出每月數值",
+    })
+    frame = pd.DataFrame({"month": range(rows), "value": range(rows)})
+    charts, _, _ = execute_workflow(frame, workflow)
+    assert ("extremes" in charts[0].summary) is expected
 
 
 def test_v2_window_does_not_difference_across_missing_quarter():

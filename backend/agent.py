@@ -59,12 +59,13 @@ from backend.semantics import validate_semantics
 from backend.sources import load_sources, run_sources
 from backend.storage import get_dataset, get_session, update_run
 from backend.tracing import event, run_context, span
-from backend.workflow import catalog as workflow_catalog
 from backend.workflow import (
+    ANSWER_ROWS,
     execute_workflow,
     rate_workflow_example,
     validate_workflow,
 )
+from backend.workflow import catalog as workflow_catalog
 
 logger = logging.getLogger(__name__)
 
@@ -893,10 +894,15 @@ def execute_node(state: AnalysisState) -> dict[str, Any]:
                  for chart in charts]
         answer = "\n".join(lines) + "\n示範模式只顯示工具計算的數值，設定模型服務後可取得完整解釋。"
     else:
-        evidence = [{"chart": c.title, "summary": c.summary, "table_sample": c.table[:8]} for c in charts]
+        evidence = [{"chart": c.title, "summary": c.summary, "table_sample": c.table[:ANSWER_ROWS]} for c in charts]
         prompt = ("請以繁體中文回答原問題。僅根據提供的工具計算結果陳述數字；"
                   "介面以純文字顯示回答，請用短段落與「-」條列，不使用 Markdown 表格、標題或粗體語法；"
                   "指出最重要的趨勢與限制；不要將相關性說成因果，不要補造數據。"
+                  "table_sample 只有輸出表的前 8 列，summary.rows 是總列數，使用者在畫面上看得到完整表格。"
+                  "summary.extremes 由程式依完整表格算出每個數值欄最高與最低的資料列，row_count 是並列列數，"
+                  "最多附 3 列；有 extremes 時，最高、最低、最大、最小一律以它為準，不得從 table_sample 推斷。"
+                  "表格超過 8 列時不要逐列抄錄 table_sample，也不要把前 8 列的走勢說成整體趨勢；"
+                  "回答不要提到 table_sample、extremes 等內部名稱。"
                   "若為代表性探索，只描述已執行的候選問題並說明尚未涵蓋的範圍，不得聲稱已分析全部候選。"
                   f"\n問題：{state['prompt']}\n分析計畫：{plan.model_dump_json(exclude={'table_schemas', 'attempts'})}"
                   f"\n計算結果：{evidence}\n限制：{limitations}")
