@@ -5,6 +5,7 @@ Structural validation is performed without computing the user's analysis.
 """
 
 import json
+import re
 import uuid
 from typing import Any, Literal
 
@@ -83,17 +84,30 @@ class ProjectParams(Params):
     rename: dict[str, str] = Field(default_factory=dict)
 
 
+DATE_FORMATS = {"YYYY-MM": "%Y-%m", "YYYY-MM-DD": "%Y-%m-%d", "YYYY/MM/DD": "%Y/%m/%d",
+                "DD/MM/YYYY": "%d/%m/%Y", "MM/DD/YYYY": "%m/%d/%Y"}
+QUARTER_FORMATS = {"YYYYQn", "YYYYQq"}
+
+
 class CastItem(Params):
     column: str
     dtype: Literal["number", "date", "text", "boolean"]
     output: str
-    format: str | None = None
+    format: str | None = Field(default=None, description=(
+        "dtype=date 時是原文字的日期寫法；dtype=text 時是把日期欄位寫成文字的格式，例如 YYYY-MM"))
     errors: Literal["error", "null"] = "error"
 
     @model_validator(mode="after")
     def format_scope(self):
-        if self.format and self.dtype != "date":
-            raise ValueError("format 只適用於日期轉換")
+        if not self.format:
+            return self
+        if self.dtype not in ("date", "text"):
+            raise ValueError("format 只適用於 dtype=date 或 text")
+        if self.format not in {*DATE_FORMATS, *QUARTER_FORMATS}:
+            literals = re.sub(r"%-?[A-Za-z]|[TZ]", "", self.format)
+            if "%" not in self.format or re.search(r"[A-Za-z]", literals):
+                raise ValueError(f"看不懂 format「{self.format}」；請用 {'、'.join(DATE_FORMATS)}、YYYYQn "
+                                 "或 %d/%m/%Y %H:%M 這類代碼")
         return self
 
 
@@ -368,7 +382,9 @@ TOOLS = {
 TOOLS_V2 = {
     "filter": (FilterV2Params, "依型別化條件樹篩選；支援 AND、OR、NOT、比較、空值與文字包含"),
     "project": (ProjectParams, "選欄並改名；輸出欄名必須唯一"),
-    "cast": (CastParams, "轉換數值、日期、文字或布林；日期格式支援 strptime、YYYYQn、YYYY-MM 與 YYYY-MM-DD；失敗可報錯或保留空值"),
+    "cast": (CastParams, ("轉換數值、日期、文字或布林；失敗可報錯或保留空值。日期文字轉日期用 dtype=date，format 填原文字的寫法；"
+             "日期欄位要輸出成 YYYY-MM 等文字用 dtype=text，format 填要輸出的寫法（日期型別本身無法只保留年月）。"
+             "format 可用 YYYY-MM、YYYY-MM-DD、YYYY/MM/DD、DD/MM/YYYY、MM/DD/YYYY、YYYYQn 或 %d/%m/%Y %H:%M 這類代碼")),
     "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數"),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
     "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分"),
@@ -984,7 +1000,7 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
             if item.dtype == "number":
                 converted = pd.to_numeric(source, errors="coerce")
             elif item.dtype == "date":
-                if item.format in {"YYYYQn", "YYYYQq"}:
+                if item.format in QUARTER_FORMATS:
                     quarter_text = source.astype("string").str.strip()
                     parts = quarter_text.str.extract(r"^(\d{4})Q([1-4])$", flags=0)
                     converted = pd.to_datetime(
@@ -993,11 +1009,8 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                         errors="coerce",
                     )
                 elif item.format:
-                    aliases = {"YYYY-MM": "%Y-%m", "YYYY-MM-DD": "%Y-%m-%d",
-                               "YYYY/MM/DD": "%Y/%m/%d", "DD/MM/YYYY": "%d/%m/%Y",
-                               "MM/DD/YYYY": "%m/%d/%Y"}
                     converted = pd.to_datetime(
-                        source, format=aliases.get(item.format, item.format), errors="coerce"
+                        source, format=DATE_FORMATS.get(item.format, item.format), errors="coerce"
                     )
                 else:
                     converted, _ = parse_dates(source)
@@ -1009,6 +1022,12 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                         value if not isinstance(value, str) else value.strip().lower()
                     )
                 )
+            elif item.format:
+                dates, _ = parse_dates(source)
+                converted = (dates.dt.year.astype("Int64").astype("string") + "Q"
+                             + dates.dt.quarter.astype("Int64").astype("string")
+                             if item.format in QUARTER_FORMATS else
+                             dates.dt.strftime(DATE_FORMATS.get(item.format, item.format)).astype("string"))
             else:
                 converted = source.astype("string")
             invalid = int((source.notna() & pd.isna(converted)).sum())

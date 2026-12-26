@@ -152,6 +152,8 @@ def validate_semantics(workflow, frames, profiles=None):
             project_table(table, p["columns"], p.get("rename"))
         elif step.tool == "cast":
             for item in p["casts"]:
+                if item["dtype"] == "text" and item.get("format") and fields[item["column"]]["type"] != "date":
+                    fail("date_type", f"步驟 {step.id} 的 {item['column']} 必須先 cast 為日期，才能用 format 寫成文字")
                 table["fields"][item["output"]] = {**deepcopy(fields[item["column"]]),
                     "type": item["dtype"], "nullable": item.get("errors", "error") == "null" or fields[item["column"]].get("nullable", True)}
         elif step.tool == "derive":
