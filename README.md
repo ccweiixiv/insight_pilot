@@ -107,6 +107,8 @@ No run misread a date or ranked in the wrong direction. The 29 cases also run at
 
 Since that run, commits `575077e` and `2c40b1e` let the tools take the earliest or latest date and keep one row per text ID. In targeted reruns the two cases that lacked this, `payments_by_channel` and `latest_order_per_customer`, went from 1 of 3 to 3 of 3 runs each. The full set has not been rerun on these commits.
 
+[terms-v1](evals/fixtures/terms-v1/README.md) was then written to measure how often the agent fails to ask about an undefined term. On 2026-12-27 (commit `1e25e3d`, 8 cases, 3 runs each) it asked in all 15 runs with an undefined term and never asked needlessly in the 9 runs where the term was defined. The first run scored 23 of 24 and missed the bar: one control question could be read two ways and one run took the other reading. After rewording that question it passed 3 of 3; the other cases were not rerun. The agent was not changed.
+
 **This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 
 ### Single runs during development
