@@ -83,6 +83,8 @@ flowchart LR
 
 **之後的修正**：commit `dc556ce` 讓 `window` 可以明列排序方向。在修正前就寫好的 6 題新題目 [ranking-v1](evals/fixtures/ranking-v1/README.md) 上，錯誤排名從 18 次中的 5 次降到 0，通過次數從 11 次增為 15 次。但它仍未達標（3 輪全過的只有 4／6 題），因為計畫審核會追問資料中不存在的同分情況。這個 commit 還沒有重跑全部評測集。
 
+commit `18104c4` 讓上傳檔案時不再猜測日月順序：只有一種讀法能套用到整欄時才轉成日期，否則保留原文字。在修正前就寫好的 8 題新題目 [dates-v1](evals/fixtures/dates-v1/README.md) 上，讀錯日期或順序不明卻直接猜的次數，從 24 次中的 14 次降到 0，通過次數從 1 次增為 13 次。它仍未達標（3 輪全過的只有 3／8 題），主要是因為沒有工具能把日期寫成 `YYYY-MM` 文字，正確的合計會被最終審核退回。這個 commit 之前上傳的檔案會保留舊的日期，需要重新上傳。
+
 ### 回歸集結果（每題 3 輪）
 
 2026-12-24，commit `bac861e`（乾淨工作目錄），Codex SDK 的 gpt-5.6-luna，effort medium。達標標準是：沒有任何一次交付錯誤或未經確認的結果，而且回歸集至少 90% 的題目 3 輪全部通過（詳見 [evals/failure_modes.md](evals/failure_modes.md)）。

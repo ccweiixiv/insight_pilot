@@ -81,6 +81,8 @@ All 9 runs that asked for an unsupported method were refused correctly, all 9 th
 
 **Fixed since then:** commit `dc556ce` lets `window` state its sort direction. On [ranking-v1](evals/fixtures/ranking-v1/README.md), 6 new cases written before the fix, wrong rankings went from 5 of 18 runs to none, and runs passed from 11 to 15. The suite still misses its bar (4 of 6 cases pass all 3 runs), because the plan review asked about ties that do not occur in the data. The full set of suites has not been rerun on this commit.
 
+Commit `18104c4` stops an upload from guessing the day and month order. Text becomes a date only when one reading fits every value; otherwise the original text is kept. On [dates-v1](evals/fixtures/dates-v1/README.md), 8 new cases written before the fix, runs that misread the dates or guessed an unknown order went from 14 of 24 to none, and runs passed from 1 to 13. The suite misses its bar (3 of 8 cases pass all 3 runs), mostly because no tool can write a date as `YYYY-MM` text, so the final review rejects correct totals. Files uploaded before this commit keep their old dates and must be uploaded again.
+
 ### Regression suites (3 runs per case)
 
 2026-12-24, commit `bac861e` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
