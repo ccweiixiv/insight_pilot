@@ -105,6 +105,8 @@ In total 174 of 189 runs and 52 of 63 cases passed, so **the bar is not met**. T
 
 No run misread a date or ranked in the wrong direction. The 29 cases also run at `bac861e` went from 84 to 82 of 87, too close to tell whether anything changed.
 
+Since that run, commits `575077e` and `2c40b1e` let the tools take the earliest or latest date and keep one row per text ID. In targeted reruns the two cases that lacked this, `payments_by_channel` and `latest_order_per_customer`, went from 1 of 3 to 3 of 3 runs each. The full set has not been rerun on these commits.
+
 **This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 
 ### Single runs during development
