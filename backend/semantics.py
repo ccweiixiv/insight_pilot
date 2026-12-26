@@ -4,6 +4,7 @@ from copy import deepcopy
 import pandas as pd
 
 from backend.contracts import ContractError
+from backend.dates import misordered_text
 
 
 def _dtype(series):
@@ -29,6 +30,16 @@ def validate_semantics(workflow, frames, profiles=None):
         for name in names:
             if fields[name]["type"] != "number":
                 fail("numeric_type", f"{where} 的 {name} 需要數值欄位")
+
+    def orderable(field, name, where):
+        """Smallest and largest also work on dates, and on text that sorts in its real order."""
+        if field["type"] == "text" and len(field["origins"]) == 1:
+            for frame in frames.values():
+                origin = field["origins"][0]
+                if origin in frame and _dtype(frame[origin]) == "text" and (
+                        example := misordered_text(frame[origin])):
+                    fail("text_order", f"{where} 的 {name} 是文字，依字元比大小會出錯（例如 {example}）；"
+                                       "請先 cast 為日期或數值")
 
     def value(origins=(), unit=(), expanded_count=False, nullable=True):
         return {"type": "number", "origins": list(origins), "units": list(unit),
@@ -201,10 +212,14 @@ def validate_semantics(workflow, frames, profiles=None):
                 result[p["output"]] = value(expanded_count=pooled_count)
             elif step.tool == "aggregate":
                 for metric in p["metrics"]:
-                    if metric["operation"] not in ("count", "nunique", "row_count"):
-                        numeric(fields, [metric["column"]], step.id)
-                    field = fields[metric["column"]] if metric.get("column") else value()
                     counting = metric["operation"] in ("count", "nunique", "row_count")
+                    field = fields[metric["column"]] if metric.get("column") else value()
+                    if metric["operation"] in ("min", "max") and field["type"] in ("date", "text"):
+                        orderable(field, metric["column"], step.id)
+                        result[metric["output"]] = deepcopy(field)
+                        continue
+                    if not counting:
+                        numeric(fields, [metric["column"]], step.id)
                     result[metric["output"]] = value(field["origins"], [] if counting else field["units"],
                         expanded_count=counting and pooled_count)
             else:
@@ -263,7 +278,8 @@ def validate_semantics(workflow, frames, profiles=None):
             numeric(fields, [p["column"]], step.id)
             table["fields"][p["output"]] = {**fields[p["column"]], "type": "text", "units": []}
         elif step.tool == "window":
-            numeric(fields, [p["column"]], step.id)
+            if p["operation"] not in ("lag", "lead"):
+                numeric(fields, [p["column"]], step.id)
             if p.get("require_consecutive") and fields[p["order_by"]]["type"] != "date":
                 fail("date_type", f"步驟 {step.id} 的連續期間排序欄位必須是日期")
             table["fields"][p["output"]] = deepcopy(fields[p["column"]])

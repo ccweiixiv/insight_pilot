@@ -40,3 +40,20 @@ def ambiguous_example(series: pd.Series) -> str | None:
     either_order = (first <= 12) & (second <= 12) & (first != second)
     unclear = text[either_order | parts[2].str.len().eq(2)]
     return None if unclear.empty else unclear.iloc[0]
+
+
+def misordered_text(series: pd.Series) -> str | None:
+    """Return a value from text whose alphabetical order would differ from its real order.
+
+    "9" sorts after "10" and "2025/4/3" after "2025/12/1", so the smallest or largest text
+    would be wrong. ISO dates such as 2025-04-03 sort correctly and are not reported.
+    """
+    text = series.dropna().astype(str).str.strip()
+    if text.empty:
+        return None
+    if pd.to_numeric(text, errors="coerce").notna().all():
+        return text.iloc[0]
+    looks_like_date = text.str.match(r"\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?(?!\d)")
+    iso = text.str.match(r"\d{4}-\d{2}(?:-\d{2})?(?:[ T]\d{2}:\d{2}.*)?$")
+    unsafe = text[looks_like_date & ~iso]
+    return None if unsafe.empty else unsafe.iloc[0]

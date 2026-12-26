@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from backend.analysis import _date_bucket, _filter, parse_dates
 from backend.config import DATA_DIR
+from backend.dates import misordered_text
 from backend.jobs import check_deadline
 from backend.models import (
     AnalysisIntent,
@@ -387,8 +388,8 @@ TOOLS_V2 = {
              "format 可用 YYYY-MM、YYYY-MM-DD、YYYY/MM/DD、DD/MM/YYYY、MM/DD/YYYY、YYYYQn 或 %d/%m/%Y %H:%M 這類代碼")),
     "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數"),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
-    "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分"),
-    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100。各組內依 order_by 重新排序，方向由 ascending 決定，預設由小到大，先前的 sort 無效；最高值在前的名次或累計須設 ascending=false"),
+    "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分。min/max 也可用於日期（最早／最晚）與文字（依字元順序），其他統計只接受數值"),
+    "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；lag/lead 可取任何型別的欄位，其餘只接受數值；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100。各組內依 order_by 重新排序，方向由 ascending 決定，預設由小到大，先前的 sort 無效；最高值在前的名次或累計須設 ascending=false"),
     "join": (JoinParams, "按明確鍵與基數 inner/left/full 合併；空鍵不匹配且拒絕未聲明多對多"),
     "broadcast": (BroadcastParams, "將一列總計附加至另一表"),
     "union": (UnionParams, "依指定同名且型別相容欄位合併資料列"),
@@ -1138,9 +1139,16 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                 if not p.by: result = pd.Series([result])
                 columns.append(pd.Series(result).rename(metric.output))
                 continue
-            values = grouped[metric.column]
-            if metric.operation not in ("count", "nunique") and not pd.api.types.is_numeric_dtype(df[metric.column]):
-                raise ValueError(f"{metric.column} 必須是數值欄位")
+            source = df[metric.column]
+            if metric.operation not in ("count", "nunique") and not pd.api.types.is_numeric_dtype(source):
+                if metric.operation not in ("min", "max"):
+                    raise ValueError(f"{metric.column} 必須是數值欄位")
+                if not pd.api.types.is_datetime64_any_dtype(source):
+                    if example := misordered_text(source):
+                        raise ValueError(f"{metric.column} 是文字，依字元比大小會出錯（例如 {example}）；"
+                                         "請先 cast 為日期或數值")
+                    source = source.astype("string")
+            values = source.groupby([df[name] for name in p.by], dropna=False, observed=True) if p.by else source
             result = values.sum(min_count=1) if metric.operation == "sum" else values.agg(metric.operation)
             if not p.by:
                 result = pd.Series([result])
