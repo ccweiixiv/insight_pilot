@@ -109,6 +109,8 @@ Since that run, commits `575077e` and `2c40b1e` let the tools take the earliest 
 
 [terms-v1](evals/fixtures/terms-v1/README.md) was then written to measure how often the agent fails to ask about an undefined term. On 2026-12-27 (commit `1e25e3d`, 8 cases, 3 runs each) it asked in all 15 runs with an undefined term and never asked needlessly in the 9 runs where the term was defined. The first run scored 23 of 24 and missed the bar: one control question could be read two ways and one run took the other reading. After rewording that question it passed 3 of 3; the other cases were not rerun. The agent was not changed.
 
+Commit `4c5c4a0` then lets the final review see the first 8 rows of every output table. In `budget_usage` it had turned down 2 of 3 correct results because it could not see which department has a zero budget; in 3 new runs it turned down none. Four related cases were rerun 3 times each and passed 9 of 12 runs, with no wrong result. The 3 failures have other causes: a grading rule that cannot handle a second table, a needless question about ties, and a rejected percent setting on a chart. The sample is small and the full set has not been rerun.
+
 **This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 
 ### Single runs during development
