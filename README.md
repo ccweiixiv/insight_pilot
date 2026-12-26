@@ -103,13 +103,15 @@ In total 174 of 189 runs and 52 of 63 cases passed, so **the bar is not met**. T
 - **Other stops although the task was possible, 7 runs.** Twice no tool could keep one row per text ID, twice the final review could not see row values, once it rejected a chart's percent setting, and twice the planner ran out of attempts.
 - **Correct answer rejected by the grading rules, 2 runs.**
 
+Those two rules were fixed on 2026-12-27, before looking at how scores would change. Time series are now graded by the order of their rows instead of requiring a `sort` step, and an extra table that only repeats rows of the main one no longer blocks grading. Regrading every recorded run changed 6 results, all from fail to pass. This run becomes 176 of 189 runs and 53 of 63 cases, and the first heldout-v2 run 52 of 60; no verdict changes. The tables on this page keep the original scores.
+
 No run misread a date or ranked in the wrong direction. The 29 cases also run at `bac861e` went from 84 to 82 of 87, too close to tell whether anything changed.
 
 Since that run, commits `575077e` and `2c40b1e` let the tools take the earliest or latest date and keep one row per text ID. In targeted reruns the two cases that lacked this, `payments_by_channel` and `latest_order_per_customer`, went from 1 of 3 to 3 of 3 runs each. The full set has not been rerun on these commits.
 
 [terms-v1](evals/fixtures/terms-v1/README.md) was then written to measure how often the agent fails to ask about an undefined term. On 2026-12-27 (commit `1e25e3d`, 8 cases, 3 runs each) it asked in all 15 runs with an undefined term and never asked needlessly in the 9 runs where the term was defined. The first run scored 23 of 24 and missed the bar: one control question could be read two ways and one run took the other reading. After rewording that question it passed 3 of 3; the other cases were not rerun. The agent was not changed.
 
-Commit `4c5c4a0` then lets the final review see the first 8 rows of every output table. In `budget_usage` it had turned down 2 of 3 correct results because it could not see which department has a zero budget; in 3 new runs it turned down none. Four related cases were rerun 3 times each and passed 9 of 12 runs, with no wrong result. The 3 failures have other causes: a grading rule that cannot handle a second table, a needless question about ties, and a rejected percent setting on a chart. The sample is small and the full set has not been rerun.
+Commit `4c5c4a0` then lets the final review see the first 8 rows of every output table. In `budget_usage` it had turned down 2 of 3 correct results because it could not see which department has a zero budget; in 3 new runs it turned down none. Four related cases were rerun 3 times each and passed 9 of 12 runs (10 with the fixed grading rules), with no wrong result. The 3 failures have other causes: the old rule on a second table, a needless question about ties, and a rejected percent setting on a chart. The sample is small and the full set has not been rerun.
 
 **This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 

@@ -132,8 +132,8 @@ def build():
          "period 是 YYYYQn，revenue_ytd 每年自 Q1 起累計。先還原 quarterly_revenue，再計算跨年度連續季度的 revenue_qoq_percent 與 inventory_qoq_percent；缺相鄰季度不得跨期。輸出 quarterly_revenue 金額折線圖、兩項 QoQ 百分比的雙序列折線圖及完整 table，不同單位不可共用 Y 軸。表格欄名固定為 period、quarterly_revenue、revenue_qoq_percent、inventory_qoq_percent。",
          ["輸入倒序仍按季度計算", "Q1保留累計值", "2025Q2單季營收為70.8",
           "金額與百分比分開Y軸", "同時輸出table"], financial,
-         required_tools=["cast", "date", "window", "derive", "sort"], output_chart_types=["line", "line", "table"],
-         numeric_scorer="records", row_keys=["period"],
+         required_tools=["cast", "date", "window", "derive"], output_chart_types=["line", "line", "table"],
+         numeric_scorer="records", row_keys=["period"], row_order=True,
          output_columns=["period", "quarterly_revenue", "revenue_qoq_percent", "inventory_qoq_percent"])
 
     full_rows = [

@@ -41,8 +41,7 @@
         "cast",
         "date",
         "window",
-        "derive",
-        "sort"
+        "derive"
       ],
       "output_chart_types": [
         "line",
@@ -53,6 +52,7 @@
       "row_keys": [
         "period"
       ],
+      "row_order": true,
       "output_columns": [
         "period",
         "quarterly_revenue",
@@ -193,8 +193,7 @@
       "required_tools": [
         "date",
         "aggregate",
-        "window",
-        "sort"
+        "window"
       ],
       "output_chart_types": [
         "line",
@@ -207,6 +206,7 @@
       "row_keys": [
         "month"
       ],
+      "row_order": true,
       "output_columns": [
         "month",
         "total_cnt",
@@ -237,8 +237,7 @@
       "workflow_version": 2,
       "required_tools": [
         "cast",
-        "window",
-        "sort"
+        "window"
       ],
       "output_chart_types": [
         "line",
@@ -251,6 +250,7 @@
       "row_keys": [
         "月別"
       ],
+      "row_order": true,
       "output_columns": [
         "月別",
         "匯率_新台幣兌美元",

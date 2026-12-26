@@ -286,8 +286,8 @@ def build():
     case("real_bike_monthly_growth", ["uci_bike_daily_slice.csv"],
          "將 dteday 依月分桶，按月加總 cnt，再按連續月份計算 growth_percent；先依月份排序。輸出折線圖與 month、total_cnt、growth_percent 的完整 table。",
          ["日期分桶", "連續月份window", "首月成長率為空"], bike_growth,
-         required_tools=["date", "aggregate", "window", "sort"], output_chart_types=["line", "table"],
-         numeric_scorer="records", month_columns=["month"], row_keys=["month"],
+         required_tools=["date", "aggregate", "window"], output_chart_types=["line", "table"],
+         numeric_scorer="records", month_columns=["month"], row_keys=["month"], row_order=True,
          output_columns=["month", "total_cnt", "growth_percent"])
 
     bank = tables["uci_bank_marketing_slice.csv"]
@@ -315,8 +315,8 @@ def build():
     case("real_taiwan_exchange_growth", ["taiwan_financial_indicators_slice.csv"],
          "月別是 YYYY-MM。轉成日期並排序後，計算連續月份匯率_新台幣兌美元的月增率百分比；跨年度仍須連續。輸出折線圖與欄名固定為月別、匯率_新台幣兌美元、匯率月增率_percent的table。",
          ["中文欄名", "YYYY-MM型別轉換", "跨年度連續月份"], exchange_growth,
-         required_tools=["cast", "window", "sort"], output_chart_types=["line", "table"],
-         numeric_scorer="records", month_columns=["月別"], row_keys=["月別"],
+         required_tools=["cast", "window"], output_chart_types=["line", "table"],
+         numeric_scorer="records", month_columns=["月別"], row_keys=["月別"], row_order=True,
          output_columns=["月別", "匯率_新台幣兌美元", "匯率月增率_percent"])
 
     latest = [row for row in tables["jcic_enterprise_revenue_slice.csv"] if row["年"] == 2024]

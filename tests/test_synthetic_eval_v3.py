@@ -62,4 +62,4 @@ def test_v3_real_cases_cover_composable_tool_families():
     real = [case for case in cases if case["id"].startswith("real_")]
     required = {tool for case in real for tool in case["evaluation"].get("required_tools", [])}
     assert {"filter", "cast", "derive", "date", "aggregate", "window",
-            "broadcast", "sort", "assert"} <= required
+            "broadcast", "assert"} <= required

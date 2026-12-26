@@ -282,17 +282,17 @@ def _record_rows(case: dict[str, Any], run: dict[str, Any], required: list[str])
         selector = f"（title={wanted_title!r}）" if wanted_title else ""
         return [], [f"找不到包含必要欄位 {required} 的單一輸出表{selector}"]
 
-    def signature(rows: list[dict[str, Any]]) -> str:
-        encoded = [json.dumps(_normalized(row), sort_keys=True, ensure_ascii=False, default=str)
-                   for row in rows]
-        return json.dumps(sorted(encoded), ensure_ascii=False)
-
-    signatures = {signature(rows) for _, rows in candidates}
-    if len(signatures) > 1:
+    counted = [Counter(json.dumps(_normalized(row), sort_keys=True, ensure_ascii=False, default=str)
+                       for row in rows) for _, rows in candidates]
+    # An extra table may repeat some rows of the main one, such as only the exceptions. The main
+    # table is the one that contains every other; tables that contradict each other have none.
+    complete = [rows for (_, rows), count in zip(candidates, counted, strict=True)
+                if all(other <= count for other in counted)]
+    if not complete:
         locations = [str(index) for index, _ in candidates]
         return [], ["多個輸出表都包含必要欄位但資料不同（charts " + ", ".join(locations)
                     + "）；請在 evaluation_specs 指定 output_title 或 output_source"]
-    return candidates[0][1], []
+    return complete[0], []
 
 
 def _score_record_rows(expected_rows: list[dict[str, Any]], rows: list[dict[str, Any]],

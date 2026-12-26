@@ -14,7 +14,7 @@ def test_v2_bundle_has_matching_specs_hashes_and_all_tool_families():
     assert tolerance == {"absolute": 1e-6, "relative": 1e-6}
     required = {tool for case in cases for tool in case["evaluation"].get("required_tools", [])}
     assert {"union", "aggregate", "broadcast", "derive", "cast", "date", "window",
-            "sort", "join", "filter", "bin", "reshape", "assert"} <= required
+            "join", "filter", "bin", "reshape", "assert"} <= required
 
 
 def test_v2_generator_matches_reviewed_bundle(tmp_path):

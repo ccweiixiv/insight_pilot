@@ -74,11 +74,11 @@ runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪�
 評分包含預期結果類型、分析契約、數值表格與確認／工具trace。
 契約與數值採確定性比對；`checks`仍是人工審查提示，目前不以LLM judge自動評分。
 `records` 數值評分會選取單一完整輸出表，檢查 `row_keys` 唯一性、完整預期列及額外列；
-不會把多張圖的部分資料拼成答案。若多個輸出含相同必要欄位但內容不同，需在規格指定
-`output_title` 或 `output_source`。只有 golden 明確屬於局部斷言時，才能設定 `allow_extra_rows=true`。
+不會把多張圖的部分資料拼成答案。若多個輸出含相同必要欄位但內容不同，以完整包含其他表每一列的那張為主表；
+沒有這樣的表（數值矛盾，或各自只有部分資料）時判為失敗，需在規格指定 `output_title` 或 `output_source`。只有 golden 明確屬於局部斷言時，才能設定 `allow_extra_rows=true`。
 規格還可以加上：
 - `month_columns`：這些欄位以「年月」比對，`2025-01` 與 `2025-01-01` 視為相同，月份錯誤則判失敗。
-- `row_order: true`：輸出列必須依 `expected_table` 的順序排列。
+- `row_order: true`：輸出列必須依 `expected_table` 的順序排列。需要排序時用這項檢查結果，不要在 `required_tools` 要求 `sort`，因為 `window` 也會排序。
 - `answer_must_state`：回答中必須有同一句話符合全部 `patterns`。只看 Agent 寫的回答，不看工具自動附上的限制說明。
 
 報告開頭是可靠度摘要：是否達標、critical 失敗次數、pass^k、信賴區間、各失敗模式的發生次數，以及 token 用量。

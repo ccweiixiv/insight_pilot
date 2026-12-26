@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from scripts.run_evals import (
     classify_outcome,
     load_suite,
@@ -123,6 +125,24 @@ def test_records_scorer_does_not_pool_partial_rows_across_charts():
     score, failures = score_numeric(case, run, {"absolute": 1e-6, "relative": 1e-6})
     assert score == 0
     assert any("多個輸出表" in failure for failure in failures)
+
+
+@pytest.mark.parametrize("main_first", [True, False])
+def test_records_scorer_grades_the_table_that_contains_the_extra_one(main_first):
+    tolerance = {"absolute": 1e-6, "relative": 1e-6}
+
+    def graded(main, extra):
+        tables = (main, extra) if main_first else (extra, main)
+        return score_numeric(records_case(), records_run(*tables), tolerance)
+
+    right = [{"group": "A", "value": 10}, {"group": "B", "value": 20}]
+    assert graded(right, [{"group": "B", "value": 20}]) == (1.0, [])
+    # The extra table must not hide a wrong main table, nor contradict a right one.
+    assert graded([{"group": "A", "value": 11}, {"group": "B", "value": 20}],
+                  [{"group": "B", "value": 20}])[0] < 1
+    assert graded([*right, {"group": "C", "value": 30}], right)[0] < 1
+    assert graded(right, [{"group": "B", "value": 21}])[0] == 0
+    assert graded(right, [{"group": "B", "value": 20}, {"group": "B", "value": 20}])[0] == 0
 
 
 def test_records_scorer_accepts_repeated_identical_views_of_one_output():

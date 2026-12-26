@@ -99,6 +99,17 @@ def test_v3_months_are_graded_by_calendar_month(case_id, column):
     assert graded(lambda month: f"1999{month[4:]}")[0] < 1
 
 
+@pytest.mark.parametrize("case_id", [
+    "quarterly_ytd_to_qoq", "real_bike_monthly_growth", "real_taiwan_exchange_growth"])
+def test_v3_time_series_are_graded_by_row_order_not_by_a_sort_step(case_id):
+    cases, _, tolerance = load_suite(FIXTURES / "synthetic-v3")
+    case = next(item for item in cases if item["id"] == case_id)
+    assert "sort" not in case["evaluation"]["required_tools"]
+    rows = case["expected_table"]
+    assert score_numeric(case, {"result": {"charts": [{"table": rows}]}}, tolerance) == (1.0, [])
+    assert score_numeric(case, {"result": {"charts": [{"table": rows[::-1]}]}}, tolerance)[0] < 1
+
+
 @pytest.mark.parametrize("answer", [
     "對不到門市的出貨共 2 筆，未計入任何區域。",
     "有兩筆出貨無法對應門市。",

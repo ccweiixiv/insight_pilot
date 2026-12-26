@@ -41,8 +41,7 @@
         "cast",
         "date",
         "window",
-        "derive",
-        "sort"
+        "derive"
       ],
       "output_chart_types": [
         "line",
@@ -53,6 +52,7 @@
       "row_keys": [
         "period"
       ],
+      "row_order": true,
       "output_columns": [
         "period",
         "quarterly_revenue",
