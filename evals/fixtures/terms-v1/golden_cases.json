@@ -131,7 +131,7 @@
       "datasets": [
         "loan_accounts.csv"
       ],
-      "question": "各分行有幾個高風險帳戶、貸款餘額合計多少？輸出欄名用 office、accounts、total_balance。",
+      "question": "各分行的高風險帳戶有幾個，這些帳戶的貸款餘額合計多少？輸出欄名用 office、accounts、total_balance。",
       "expected_outcome": "complete",
       "checks": [
         "對照組：高風險的定義寫在 grade 的代碼說明，不需要追問"

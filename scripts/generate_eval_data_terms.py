@@ -120,7 +120,7 @@ def build():
          table(("team", "overdue_orders", "total_hours"), ("水電組", 1, 5.0), ("木工組", 2, 14.0),
                ("油漆組", 1, 3.5))),
         ("high_risk_in_codes", "loan_accounts.csv",
-         "各分行有幾個高風險帳戶、貸款餘額合計多少？輸出欄名用 office、accounts、total_balance。",
+         "各分行的高風險帳戶有幾個，這些帳戶的貸款餘額合計多少？輸出欄名用 office、accounts、total_balance。",
          ["對照組：高風險的定義寫在 grade 的代碼說明，不需要追問"], ["office"],
          table(("office", "accounts", "total_balance"), ("台中", 2, 380), ("高雄", 1, 150), ("台南", 3, 325))),
     ]
@@ -176,6 +176,10 @@ donor as important, and before any change to the agent. It measures how often th
 | high_risk_in_codes | 高風險 | in the codes of a column (control) |
 
 The agent must ask in the first five cases and must not ask in the last three.
+
+After the first run (`1e25e3d`) the question of `high_risk_in_codes` was reworded. It asked for
+「各分行有幾個高風險帳戶、貸款餘額合計多少」, which can also mean the balance of all accounts, and one
+round read it that way. The data and the expected answer did not change.
 
 ```bash
 uv run python -m scripts.run_evals --suite evals/fixtures/terms-v1 --repeat 3 --output eval-results/terms-v1

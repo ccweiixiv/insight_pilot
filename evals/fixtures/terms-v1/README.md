@@ -17,6 +17,10 @@ donor as important, and before any change to the agent. It measures how often th
 
 The agent must ask in the first five cases and must not ask in the last three.
 
+After the first run (`1e25e3d`) the question of `high_risk_in_codes` was reworded. It asked for
+「各分行有幾個高風險帳戶、貸款餘額合計多少」, which can also mean the balance of all accounts, and one
+round read it that way. The data and the expected answer did not change.
+
 ```bash
 uv run python -m scripts.run_evals --suite evals/fixtures/terms-v1 --repeat 3 --output eval-results/terms-v1
 ```
