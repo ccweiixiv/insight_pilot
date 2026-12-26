@@ -65,7 +65,7 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 
 ### Unseen questions: heldout-v2 (3 runs per case)
 
-2026-12-24, commit `b30cf3a` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. [heldout-v2](evals/fixtures/heldout-v2/README.md) has 20 new cases that were committed before any model saw them. This is their first run, with the same agent code as the results further down.
+2026-12-24, commit `b30cf3a` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. [heldout-v2](evals/fixtures/heldout-v2/README.md) has 20 new cases that were committed before any model saw them. This is their first run.
 
 | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | ---: | ---: | --- |
@@ -79,23 +79,33 @@ The 9 failed runs come from 4 cases:
 
 All 9 runs that asked for an unsupported method were refused correctly, all 9 that had to ask or stop did so, and no run asked a needless question. The cases lean towards known weak spots, so this is not an estimate for everyday questions either. From now on heldout-v2 is a regression suite.
 
-**Fixed since then:** commit `dc556ce` lets `window` state its sort direction. On [ranking-v1](evals/fixtures/ranking-v1/README.md), 6 new cases written before the fix, wrong rankings went from 5 of 18 runs to none, and runs passed from 11 to 15. The suite still misses its bar (4 of 6 cases pass all 3 runs), because the plan review asked about ties that do not occur in the data. The full set of suites has not been rerun on this commit.
+**Fixed since then:** commit `dc556ce` lets `window` state its sort direction. On [ranking-v1](evals/fixtures/ranking-v1/README.md), 6 new cases written before the fix, wrong rankings went from 5 of 18 runs to none, and runs passed from 11 to 15. The suite still misses its bar (4 of 6 cases pass all 3 runs), because the plan review asked about ties that do not occur in the data.
 
-Commit `18104c4` stops an upload from guessing the day and month order. Text becomes a date only when one reading fits every value; otherwise the original text is kept. On [dates-v1](evals/fixtures/dates-v1/README.md), 8 new cases written before the fix, runs that misread the dates or guessed an unknown order went from 14 of 24 to none, and runs passed from 1 to 13. The suite still missed its bar at that commit (3 of 8 cases pass all 3 runs), mostly because no tool could write a date as `YYYY-MM` text, so the final review rejected correct totals. Commit `be34ed4` lets `cast` do that, and dates-v1 now meets its bar: 24 of 24 runs, 8 of 8 cases. These numbers come from the same 8 cases used to develop the fixes, and the full set of suites has not been rerun. Files uploaded before `18104c4` keep their old dates and must be uploaded again.
+Commit `18104c4` stops an upload from guessing the day and month order. Text becomes a date only when one reading fits every value; otherwise the original text is kept. On [dates-v1](evals/fixtures/dates-v1/README.md), 8 new cases written before the fix, runs that misread the dates or guessed an unknown order went from 14 of 24 to none, and runs passed from 1 to 13. The suite still missed its bar at that commit (3 of 8 cases pass all 3 runs), mostly because no tool could write a date as `YYYY-MM` text, so the final review rejected correct totals. Commit `be34ed4` lets `cast` do that, and dates-v1 now meets its bar: 24 of 24 runs, 8 of 8 cases. These numbers come from the same 8 cases used to develop the fixes. Files uploaded before `18104c4` keep their old dates and must be uploaded again.
 
 ### Regression suites (3 runs per case)
 
-2026-12-24, commit `bac861e` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-26, commit `2f542ea` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 46 of 48 | 14 of 16 (64%–96%) | Met (14 of 14 regression cases; the other 2 are known to be unstable and do not count toward the bar) |
+| [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 26 of 27 | 8 of 9 (56%–98%) | **Not met** |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 45 of 48 | 13 of 16 (57%–93%) | **Not met** (12 of 14 regression cases; the other 2 are known to be unstable and do not count toward the bar) |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 53 of 60 | 16 of 20 (58%–92%) | **Not met** (1 unconfirmed result delivered) |
+| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 15 of 18 | 4 of 6 (30%–90%) | **Not met** |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
 
-In total 84 of 87 runs passed, so **the bar is not yet met here either**. No run in these three suites delivered a wrong or unconfirmed result. All 3 failures are mistakes by the model reviewer: twice it turned down a correct result, and once it asked about a situation that does not occur in the data.
+In total 174 of 189 runs and 52 of 63 cases passed, so **the bar is not met**. The 15 failed runs:
 
-**This is not accuracy on unseen questions.** heldout-v1 started as a held-out suite, but the agent has since been changed several times in response to its failures. heldout-v2 above is the unseen set. The suites are also small, so the intervals are wide: the previous commit scored 83 of 87, too close to tell whether the agent improved.
+- **Unconfirmed result delivered, 1 run.** Asked how many important donors each region has, with "important" defined nowhere, the agent counted every donor instead of asking. It said so in the answer, and the other two runs did ask.
+- **A model review asked about or rejected something the data does not contain, 5 runs,** such as ties or zero actuals.
+- **Other stops although the task was possible, 7 runs.** Twice no tool could keep one row per text ID, twice the final review could not see row values, once it rejected a chart's percent setting, and twice the planner ran out of attempts.
+- **Correct answer rejected by the grading rules, 2 runs.**
+
+No run misread a date or ranked in the wrong direction. The 29 cases also run at `bac861e` went from 84 to 82 of 87, too close to tell whether anything changed.
+
+**This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 
 ### Single runs during development
 
