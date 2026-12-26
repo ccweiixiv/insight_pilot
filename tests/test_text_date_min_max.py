@@ -92,3 +92,14 @@ def test_plan_check_keeps_the_type_of_the_column():
     assert check(ORDERS, "window", lag) == "text"
     with pytest.raises(ContractError, match="數值"):
         check(ORDERS, "window", {**lag, "operation": "cumsum"})
+
+
+def test_picking_one_text_value_is_disclosed_only_when_the_group_disagrees():
+    frame = pd.DataFrame({"id": ["P1", "P1", "P2", "P2"], "channel": ["轉帳", "轉帳", "超商", "信用卡"],
+                          "amount": [1, 1, 2, 2]})
+    notes = aggregate(frame, ["id"], "min", "channel")[1]
+    assert len(notes) == 1 and "channel 有 1 組含不同的值" in notes[0]
+    assert aggregate(frame[:2], ["id"], "min", "channel")[1] == []
+    assert "1 組" in aggregate(frame, [], "max", "channel")[1][0]
+    assert aggregate(ORDERS.dropna(), ["customer"], "max", "day")[1] == []
+    assert aggregate(frame, ["channel"], "max", "amount")[1] == []

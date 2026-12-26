@@ -1149,6 +1149,12 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
                                          "請先 cast 為日期或數值")
                     source = source.astype("string")
             values = source.groupby([df[name] for name in p.by], dropna=False, observed=True) if p.by else source
+            if metric.operation in ("min", "max") and pd.api.types.is_string_dtype(source):
+                # Plans use this to keep one row per id, which would hide rows that disagree.
+                differing = int((values.nunique() > 1).sum()) if p.by else int(values.nunique() > 1)
+                if differing:
+                    notes.append(f"{metric.column} 有 {differing} 組含不同的值；{metric.operation} 依字元順序只取其中一個，"
+                                 "其餘未顯示")
             result = values.sum(min_count=1) if metric.operation == "sum" else values.agg(metric.operation)
             if not p.by:
                 result = pd.Series([result])
