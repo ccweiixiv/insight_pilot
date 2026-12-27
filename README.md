@@ -85,33 +85,35 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 
 ### Regression suites (3 runs per case)
 
-2026-12-26, commit `2f542ea` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-27, commit `7e5cd16` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 26 of 27 | 8 of 9 (56%–98%) | **Not met** |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 45 of 48 | 13 of 16 (57%–93%) | **Not met** (12 of 14 regression cases; the other 2 are known to be unstable and do not count toward the bar) |
-| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 53 of 60 | 16 of 20 (58%–92%) | **Not met** (1 unconfirmed result delivered) |
-| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 15 of 18 | 4 of 6 (30%–90%) | **Not met** |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 59 of 60 | 19 of 20 (76%–99%) | Met |
+| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 17 of 18 | 5 of 6 (44%–97%) | **Not met** |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
+| [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
+| [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
 
-In total 174 of 189 runs and 52 of 63 cases passed, so **the bar is not met**. The 15 failed runs:
+In total 221 of 225 runs and 71 of 75 cases passed, with no wrong or unconfirmed result. Three small suites still miss **the bar**, each by one run. All 4 failed runs stopped before the user was asked to approve a plan:
 
-- **Unconfirmed result delivered, 1 run.** Asked how many important donors each region has, with "important" defined nowhere, the agent counted every donor instead of asking. It said so in the answer, and the other two runs did ask.
-- **A model review asked about or rejected something the data does not contain, 5 runs,** such as ties or zero actuals.
-- **Other stops although the task was possible, 7 runs.** Twice no tool could keep one row per text ID, twice the final review could not see row values, once it rejected a chart's percent setting, and twice the planner ran out of attempts.
-- **Correct answer rejected by the grading rules, 2 runs.**
+- **The plan review asked about something the data does not contain, 2 runs:** a zero actual and a tie.
+- **The plan review wanted an extra step for something the answer could already state, 2 runs:** the highest and lowest month, and the department with a zero budget. The planner then ran out of attempts.
 
-Those two rules were fixed on 2026-12-27, before looking at how scores would change. Time series are now graded by the order of their rows instead of requiring a `sort` step, and an extra table that only repeats rows of the main one no longer blocks grading. Regrading every recorded run changed 6 results, all from fail to pass. This run becomes 176 of 189 runs and 53 of 63 cases, and the first heldout-v2 run 52 of 60; no verdict changes. The tables on this page keep the original scores.
+The previous full run (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes in between:
 
-No run misread a date or ranked in the wrong direction. The 29 cases also run at `bac861e` went from 84 to 82 of 87, too close to tell whether anything changed.
+- Tools can take the earliest or latest date and keep one row per text ID.
+- The final review sees the first 8 rows of every output table. It had rejected correct results because it could not see which department has a zero budget.
+- For outputs longer than 8 rows, the written answer gets the rows with each numeric column's highest and lowest value, computed from the full table. Before, an answer about 13 months named the wrong lowest month, which no suite caught; answers-v1 was written for this.
+- Before the plan is shown, code sets the percent axis of growth charts and removes helper date columns from tables whose columns the user named. The final review used to reject these after the user had approved.
+- Two grading rules no longer reject correct answers: time series are graded by row order instead of a required `sort` step, and an extra table that repeats rows of the main one is accepted.
 
-Since that run, commits `575077e` and `2c40b1e` let the tools take the earliest or latest date and keep one row per text ID. In targeted reruns the two cases that lacked this, `payments_by_channel` and `latest_order_per_customer`, went from 1 of 3 to 3 of 3 runs each. The full set has not been rerun on these commits.
+Commit `c8e22b3` then tells the plan review that the highest and lowest rows are supplied. answers-v1 passed 12 of 12 runs with it; the other suites were not rerun. On [review-v1](evals/review-v1/README.md), which tests the plan review alone on chosen hard plans, it missed the bar set beforehand (at most 24 sound plans blocked): it blocked 32 of 78 sound plans and let 3 of 48 broken ones through. The version just before it did no better in the same session (34 and 3), so the change was kept. An earlier measurement (2026-12-23) had 24 and 3; the instructions for this review had not changed in between. Blocking sound plans is the main weakness left.
 
-[terms-v1](evals/fixtures/terms-v1/README.md) was then written to measure how often the agent fails to ask about an undefined term. On 2026-12-27 (commit `1e25e3d`, 8 cases, 3 runs each) it asked in all 15 runs with an undefined term and never asked needlessly in the 9 runs where the term was defined. The first run scored 23 of 24 and missed the bar: one control question could be read two ways and one run took the other reading. After rewording that question it passed 3 of 3; the other cases were not rerun. The agent was not changed.
-
-Commit `4c5c4a0` then lets the final review see the first 8 rows of every output table. In `budget_usage` it had turned down 2 of 3 correct results because it could not see which department has a zero budget; in 3 new runs it turned down none. Four related cases were rerun 3 times each and passed 9 of 12 runs (10 with the fixed grading rules), with no wrong result. The 3 failures have other causes: the old rule on a second table, a needless question about ties, and a rejected percent setting on a chart. The sample is small and the full set has not been rerun.
+The first terms-v1 run (commit `1e25e3d`) scored 23 of 24; one question that could be read two ways was reworded afterwards.
 
 **This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
 
