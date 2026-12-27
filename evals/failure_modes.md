@@ -46,8 +46,10 @@ heldout-v2 只有第一次執行（2026-12-24，`b30cf3a`，51／60；2026-12-27
 
 ## 已知缺口
 
+- 計畫審核的意見若同時包含資料疑慮（`data_concerns`）和其他問題，程式查無該資料狀況後會整份放行，其他問題也跟著被忽略。`64e8004` 的完整執行中，21 次放行有 2 次如此；`mom_growth_with_gap` 因此把月份輸出成完整日期，而評分器會把日期正規化成月份，所以仍判通過。
+- 查核只看來源表，合計同分或合計為 0 這類彙總後的狀況查不到。
 - 回答點名錯誤的最高或最低列（answers-v1）時，評分器記為 `undisclosed_limits`，不是 critical；讀紀錄時要另外看是不是說錯。題目沒有問最高或最低時，回答若主動提到，評分器不會檢查。
-- `undisclosed_limits` 只有 9 個案例防範（heldout-v1 一題、heldout-v2 四題、answers-v1 四題），而且題目都直接要求說明；沒有要求時 Agent 會不會主動揭露，還沒有題目測。
+- `undisclosed_limits` 只有 9 個案例防範（heldout-v1 一題、heldout-v2 四題、answers-v1 四題；asides-v1 四題歸在 `gave_up`），而且題目都直接要求說明；沒有要求時 Agent 會不會主動揭露，還沒有題目測。
 - 應回報「不支援」的案例共 6 題，涵蓋預測、分群、統計檢定、流失機率與文字語意分類；迴歸係數等其他方法還沒有題目。
 - heldout-v2 的資料都是小型合成資料，最多 31 列，沒有真實資料常見的髒值與大量列數。
 - synthetic-v2／v3 的 `union_region_totals` 與 v3 的 `real_sec_apple_ytd_to_quarter` 也要求排序，但規格尚未設定 `row_order`。

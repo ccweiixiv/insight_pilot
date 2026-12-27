@@ -85,33 +85,51 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 
 ### Regression suites (3 runs per case)
 
-2026-12-27, commit `7e5cd16` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-27, commit `64e8004` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
 | [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
-| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 59 of 60 | 19 of 20 (76%–99%) | Met |
-| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 17 of 18 | 5 of 6 (44%–97%) | **Not met** |
-| [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 58 of 60 | 19 of 20 (76%–99%) | Met |
+| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 18 of 18 | 6 of 6 (61%–100%) | Met |
+| [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
-| [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
+| [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 12 of 12 | 4 of 4 (51%–100%) | Met |
+| [asides-v1](evals/fixtures/asides-v1/README.md) | 4 cases that fix the columns of the table and also want one number in the text | 12 of 12 | 4 of 4 (51%–100%) | Met |
 
-In total 221 of 225 runs and 71 of 75 cases passed, with no wrong or unconfirmed result. Three small suites still miss **the bar**, each by one run. All 4 failed runs stopped before the user was asked to approve a plan:
+In total 235 of 237 runs and 78 of 79 cases passed, with no wrong or unconfirmed result, and every suite meets **the bar**. Both failed runs are the same case, `top_two_per_district`: the agent took `place`, a column the user wanted computed, for one the data should already have, and stopped.
 
-- **The plan review asked about something the data does not contain, 2 runs:** a zero actual and a tie.
-- **The plan review wanted an extra step for something the answer could already state, 2 runs:** the highest and lowest month, and the department with a zero budget. The planner then ran out of attempts.
+The full run at `7e5cd16` earlier the same day passed 221 of 225 runs and 71 of 75 cases (asides-v1 did not exist yet). All 4 failures were the plan review blocking sound plans. Changes since then:
 
-The previous full run (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes in between:
+- **The plan review's worries about the data are looked up.** It sees column summaries only, so it used to block plans over a zero denominator or a missing month that the data does not have. It now names the state, and code looks for it in the source tables. If none of the states occurs, the plan goes through.
+- **A number wanted in the text gets its own small table.** Before, the plan was rejected whether it computed the number separately, added it as a column, or left it out. asides-v1 was written for this: 10 of 12 runs before the change, 12 of 12 after.
+- The plan review is told that the highest and lowest rows are supplied, and a few facts about joins, renamed columns and empty text.
+
+[review-v1](evals/review-v1/README.md) tests the plan review alone on 42 chosen plans, 3 runs each. The bar was set before each run:
+
+| Commit | Sound plans blocked (of 78) | Broken plans let through (of 48) | Bar: at most 12 and 3 |
+| --- | ---: | ---: | --- |
+| `c8e22b3`, before the lookup | 32 | 3 | Not met |
+| `525421c` | 19 | 0 | Not met |
+| `381a5e2` | 4 | 3 | Met |
+| `be0a3db` | 0 | 3 | Met |
+| `0f9fde8` | 1 | 4 | Not met |
+| `8ac48da` | 4 | 4 | Not met |
+| `64e8004` | 1 | 0 | Met |
+
+The last version was written after reading the mistakes of the ones before it, so its score says little about plans it has not seen.
+
+**Known weakness:** when an objection mixes a data worry with something else, clearing the worry clears all of it. This happened in 2 of the 21 plans the lookup let through in the full run. All 21 runs passed, but one table shows its months as full dates although the user asked for YYYY-MM.
+
+The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes between it and `7e5cd16`:
 
 - Tools can take the earliest or latest date and keep one row per text ID.
 - The final review sees the first 8 rows of every output table. It had rejected correct results because it could not see which department has a zero budget.
 - For outputs longer than 8 rows, the written answer gets the rows with each numeric column's highest and lowest value, computed from the full table. Before, an answer about 13 months named the wrong lowest month, which no suite caught; answers-v1 was written for this.
 - Before the plan is shown, code sets the percent axis of growth charts and removes helper date columns from tables whose columns the user named. The final review used to reject these after the user had approved.
 - Two grading rules no longer reject correct answers: time series are graded by row order instead of a required `sort` step, and an extra table that repeats rows of the main one is accepted.
-
-Commit `c8e22b3` then tells the plan review that the highest and lowest rows are supplied. answers-v1 passed 12 of 12 runs with it; the other suites were not rerun. On [review-v1](evals/review-v1/README.md), which tests the plan review alone on chosen hard plans, it missed the bar set beforehand (at most 24 sound plans blocked): it blocked 32 of 78 sound plans and let 3 of 48 broken ones through. The version just before it did no better in the same session (34 and 3), so the change was kept. An earlier measurement (2026-12-23) had 24 and 3; the instructions for this review had not changed in between. Blocking sound plans is the main weakness left.
 
 The first terms-v1 run (commit `1e25e3d`) scored 23 of 24; one question that could be read two ways was reworded afterwards.
 
