@@ -149,6 +149,7 @@ class Workspace:
 
 def review(workspace: Workspace, case: dict[str, Any], repeat: int) -> dict[str, Any]:
     from backend import agent, tracing
+    from backend.review_checks import settle_review
 
     opened = workspace.open(case)
     schemas = workspace.schemas(opened)
@@ -156,8 +157,10 @@ def review(workspace: Workspace, case: dict[str, Any], repeat: int) -> dict[str,
     verdict, error, environment = None, None, None
     try:
         with tracing.run_context(opened["run_id"]):
-            verdict = agent._review_workflow(opened["state"], opened["workflow"],
-                                             stage="before_confirmation", table_schemas=schemas).model_dump()
+            verdict = settle_review(
+                agent._review_workflow(opened["state"], opened["workflow"],
+                                       stage="before_confirmation", table_schemas=schemas),
+                opened["frames"]).model_dump()
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
         if type(exc).__name__ not in AGENT_ERROR_TYPES:

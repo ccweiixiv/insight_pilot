@@ -17,6 +17,7 @@ from backend.models import (
     WorkflowChart,
 )
 from backend.planning import data_summary
+from backend.review_checks import settle_review
 from backend.semantics import validate_semantics
 from backend.sources import load_sources
 from backend.storage import ConflictError, get_dataset, update_run
@@ -270,6 +271,10 @@ def prepare(state, structured_call, review_workflow, history):
                 {**state, "intent": intent.model_dump()}, workflow,
                 stage="before_confirmation", table_schemas=schemas,
             )
+            settled = settle_review(review, frames)
+            if settled is not review:
+                event("review_data_check", "dismissed", {"review": review.model_dump()})
+                review = settled
             if not review.approved:
                 if review.target == "clarification" and (review.clarification_question or review.clarification_questions):
                     questions = [item.model_dump() for item in review.clarification_questions]

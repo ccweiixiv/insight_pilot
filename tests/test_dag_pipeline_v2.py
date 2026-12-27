@@ -71,6 +71,24 @@ def test_prepare_generates_v2_dag_without_contract_compiler(monkeypatch):
     assert all("contracts" not in payload.get("intent", {}) for _, payload in calls)
 
 
+@pytest.mark.parametrize(("values", "asks"), [([1.0, 2.0], False), ([0.0, 2.0], True)])
+def test_a_question_about_the_data_is_asked_only_when_the_data_raises_it(monkeypatch, values, asks):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": values})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    review = AgentReview.model_validate({
+        "approved": False, "reason": "未定義 value 為 0 的處理方式", "target": "clarification",
+        "clarification_question": "value 為 0 時怎麼處理？", "clarification_options": ["排除", "留空"],
+        "data_concerns": [{"source": "source", "kind": "rows_match",
+                           "conditions": [{"column": "value", "op": "eq", "value": "0"}]}]})
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"},
+        lambda schema, *_: intent_response() if schema is DagIntentResponse else workflow(),
+        lambda *_args, **_extra: review, [])
+    assert bool(result.get("clarification")) is asks
+    assert ("plan" in result) is not asks
+
+
 def test_prepare_returns_multiple_structured_clarification_questions(monkeypatch):
     frame = pd.DataFrame({"period": ["2025Q1"], "value": [1.0]})
     profile = profile_frame(frame, "dataset", "data.csv", None)

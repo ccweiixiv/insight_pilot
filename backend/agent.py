@@ -728,6 +728,15 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
             "需要使用者定義時，target=clarification 並用 clarification_questions 提出1至4個釐清問題；"
             "每題提供2至4個簡短、互斥且可直接回答的選項，不要加『其他』。"
             "不能只給審核評語。"
+            "你看不到完整資料。若計畫只有在來源資料出現某種狀況時才會出錯或需要使用者決定，仍填 approved=false，"
+            "並把該狀況寫進 data_concerns，由程式查來源資料：沒有出現就放行，出現或無法查證就維持退回。"
+            "例如分母為 0、空字串或缺值用 rows_match；某部門沒有任何有效分數、某職業沒有任何 y=yes 用 "
+            "group_without_match，conditions 填有效或符合的條件；缺少某個月份或季度用 period_gap；"
+            "同一客戶同一天有兩筆用 duplicate。source 與欄名都必須是來源的原始名稱。"
+            "data_concerns 必須涵蓋 reason 的全部疑慮。只要有一項疑慮與資料狀況無關，"
+            "或不論資料如何計畫都會算錯、漏掉需求或違反明確要求，data_concerns 就必須留空。"
+            "assert 的 consecutive 會自行依期間排序，與先前是否 sort 無關；assert 未通過會中止分析並回報，"
+            "通過會列入執行紀錄，不需要另外輸出驗證結果。計畫多附一張驗證或輔助說明用的表不算錯誤。"
             "無具體偏差就通過，不新增必要分析。"
         )
     else:

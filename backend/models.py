@@ -414,6 +414,29 @@ class ToolWorkflow(BaseModel):
     explanation: str = Field(min_length=1)
 
 
+class RowCondition(BaseModel):
+    model_config = {"extra": "forbid"}
+    column: str
+    op: Literal["eq", "ne", "gt", "ge", "lt", "le", "is_null", "not_null", "is_blank"]
+    value: str | None = Field(default=None, description="比較值；is_null、not_null、is_blank 不填")
+
+
+class DataConcern(BaseModel):
+    """A state of the source data that would make a plan wrong, for code to look up."""
+
+    model_config = {"extra": "forbid"}
+    source: str = Field(description="來源識別碼，與 workflow 步驟 inputs 使用的相同；不可填步驟 id")
+    kind: Literal["rows_match", "group_without_match", "period_gap", "duplicate"] = Field(description=(
+        "rows_match：存在同時符合全部 conditions 的列；"
+        "group_without_match：按 by 分組後，有某組沒有任何一列符合全部 conditions；"
+        "period_gap：column 的期間在 by 各組內不連續；duplicate：by 欄位的組合有重複"))
+    by: list[str] = Field(default_factory=list, max_length=5)
+    conditions: list[RowCondition] = Field(default_factory=list, max_length=5)
+    column: str | None = Field(default=None, description="只用於 period_gap")
+    grain: Literal["day", "week", "month", "quarter", "year"] | None = Field(
+        default=None, description="只用於 period_gap")
+
+
 class AgentReview(BaseModel):
     model_config = {"extra": "forbid"}
     approved: bool
@@ -423,6 +446,8 @@ class AgentReview(BaseModel):
     clarification_question: str | None = Field(default=None, max_length=300)
     clarification_options: list[str] = Field(default_factory=list, max_length=4)
     clarification_questions: list[ClarificationPrompt] = Field(default_factory=list, max_length=4)
+    data_concerns: list[DataConcern] = Field(default_factory=list, max_length=5, description=(
+        "只在計畫審核退回、且全部理由都取決於來源資料是否有某種狀況時填寫；其他情況留空"))
 
     @model_validator(mode="after")
     def valid_clarification_choices(self):

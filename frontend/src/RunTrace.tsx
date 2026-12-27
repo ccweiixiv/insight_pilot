@@ -4,7 +4,7 @@ import { api, type TraceEvent, type TracePage } from './api'
 const stages: Record<string, string> = {
   planning: '規劃流程', execution: '執行流程', llm_contract_intent: '理解分析需求',
   contract_validation: '檢查分析定義', llm_contract_review: '審核分析需求',
-  compile_contracts: '產生計算計畫', llm_workflow_review: '審核計畫與結果',
+  compile_contracts: '產生計算計畫', llm_workflow_review: '審核計畫與結果', review_data_check: '以來源資料查核審核疑慮',
   routing: '流程決策', confirmation: '使用者確認', model_response: '模型回應',
   llm_explain: '產生分析說明',
   llm_presentation_repair: '調整呈現方式', presentation_repair: '呈現調整結果',
