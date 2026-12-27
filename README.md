@@ -63,7 +63,23 @@ Execution has hard limits: at most 48 steps and 12 outputs per plan, 1 million r
 
 `scripts/run_evals.py` runs each case through the production flow (plan → confirm → execute → review). It scores the outcome type (complete / clarify / reject / unsupported), the output contract, the numeric answer and the trace separately. The model under test never sees the expected answers.
 
-### Unseen questions: heldout-v2 (3 runs per case)
+### Unseen questions: heldout-v3 (3 runs per case)
+
+2026-12-27, commit `ee3c5ee` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. [heldout-v3](evals/fixtures/heldout-v3/README.md) has 16 new cases, committed before the last changes to the agent and before any run. This is their first run.
+
+| Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
+| ---: | ---: | --- |
+| 44 of 48 | 13 of 16 (57%–93%) | **Not met** |
+
+No run delivered a wrong number. The 4 failed runs come from 3 cases:
+
+- **Right answer that the grader could not read, 2 runs.** The answer named both branches that were left out, but on two lines, and the rule looked at one line at a time. With the rule fixed, the same recordings score 46 of 48 runs and 14 of 16 cases (64%–97%), which is still below the bar.
+- **A right objection was dismissed, 1 run.** The plan would leave a class without any passing student empty instead of 0. The plan review said so, but the state it named for the lookup was not quite the one it meant, so the plan went through. The final review caught it after the user had approved, and nothing was delivered.
+- **The plan review contradicted itself, 1 run.** It rejected a moving average for needing 3 months, then rejected the next plan for not needing them.
+
+All 6 runs that asked for an unsupported method were refused, and all 6 that had to ask or stop did so. The agent has not been changed in response to this run.
+
+### First run of the previous unseen suite: heldout-v2 (3 runs per case)
 
 2026-12-24, commit `b30cf3a` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. [heldout-v2](evals/fixtures/heldout-v2/README.md) has 20 new cases that were committed before any model saw them. This is their first run.
 
@@ -85,27 +101,30 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 
 ### Regression suites (3 runs per case)
 
-2026-12-27, commit `64e8004` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-27, commit `ee3c5ee` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
 | [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
-| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 58 of 60 | 19 of 20 (76%–99%) | Met |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 47 of 48 | 15 of 16 (72%–99%) | Met |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 60 of 60 | 20 of 20 (84%–100%) | Met |
 | [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 18 of 18 | 6 of 6 (61%–100%) | Met |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
 | [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [asides-v1](evals/fixtures/asides-v1/README.md) | 4 cases that fix the columns of the table and also want one number in the text | 12 of 12 | 4 of 4 (51%–100%) | Met |
 
-In total 235 of 237 runs and 78 of 79 cases passed, with no wrong or unconfirmed result, and every suite meets **the bar**. Both failed runs are the same case, `top_two_per_district`: the agent took `place`, a column the user wanted computed, for one the data should already have, and stopped.
+In total 236 of 237 runs and 78 of 79 cases passed, with no wrong or unconfirmed result, and every suite meets **the bar**. The failed run is `duplicate_key_assertion`: the user asks to stop if an ID repeats, and it does. The plan was right, but the plan review rejected it three times because the check would fail. The agent stopped, but not for the reason the user asked for.
 
 The full run at `7e5cd16` earlier the same day passed 221 of 225 runs and 71 of 75 cases (asides-v1 did not exist yet). All 4 failures were the plan review blocking sound plans. Changes since then:
 
 - **The plan review's worries about the data are looked up.** It sees column summaries only, so it used to block plans over a zero denominator or a missing month that the data does not have. It now names the state, and code looks for it in the source tables. If none of the states occurs, the plan goes through.
 - **A number wanted in the text gets its own small table.** Before, the plan was rejected whether it computed the number separately, added it as a column, or left it out. asides-v1 was written for this: 10 of 12 runs before the change, 12 of 12 after.
 - The plan review is told that the highest and lowest rows are supplied, and a few facts about joins, renamed columns and empty text.
+- An output column the user named is no longer taken for one the data should already have. This had failed `top_two_per_district` in 2 of 3 runs at `64e8004`, whose full run passed 235 of 237.
+- An objection that has nothing to do with the data gets its own field and always blocks. Before, it was dismissed together with a data worry.
+- A model reply that is not valid JSON is asked for again once. No reply in the full run was invalid, so only the unit tests cover this.
 
 [review-v1](evals/review-v1/README.md) tests the plan review alone on 42 chosen plans, 3 runs each. The bar was set before each run:
 
@@ -118,10 +137,11 @@ The full run at `7e5cd16` earlier the same day passed 221 of 225 runs and 71 of 
 | `0f9fde8` | 1 | 4 | Not met |
 | `8ac48da` | 4 | 4 | Not met |
 | `64e8004` | 1 | 0 | Met |
+| `ee3c5ee` | 6 | 0 | Met |
 
-The last version was written after reading the mistakes of the ones before it, so its score says little about plans it has not seen.
+The later versions were written after reading the mistakes of the ones before them, so their scores say little about plans it has not seen.
 
-**Known weakness:** when an objection mixes a data worry with something else, clearing the worry clears all of it. This happened in 2 of the 21 plans the lookup let through in the full run. All 21 runs passed, but one table shows its months as full dates although the user asked for YYYY-MM.
+**Known weakness:** the lookup searches the source tables for the state the review names. If the review names the wrong state, or one that exists only after a calculation, a right objection can be dismissed. In the full run all 39 dismissals ended in a correct result; in the first heldout-v3 run 1 of 11 did not.
 
 The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes between it and `7e5cd16`:
 
@@ -133,7 +153,7 @@ The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 5
 
 The first terms-v1 run (commit `1e25e3d`) scored 23 of 24; one question that could be read two ways was reworded afterwards.
 
-**This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first heldout-v2 run above is the only recent result on unseen cases. The suites are also small, so the intervals are wide.
+**This is not accuracy on unseen questions.** The agent has been changed in response to failures in these suites. The first runs of heldout-v3 and heldout-v2 above are the only recent results on unseen cases. The suites are also small, so the intervals are wide.
 
 ### Single runs during development
 

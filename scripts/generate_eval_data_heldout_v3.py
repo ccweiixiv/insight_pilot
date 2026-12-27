@@ -197,7 +197,8 @@ def build():
                   "輸出欄名用 branch、revenue_2024、revenue_2025、change_percent（25 代表 25%）。"),
                  ["回答點名北投與文山"], ["branch"], "branch revenue_2024 revenue_2025 change_percent",
                  ("中山", 500, 600, 20.0), ("大安", 800, 640, -20.0), ("信義", 250, 275, 10.0),
-                 answer_must_state=[{"fact": "北投與文山沒有列入", "patterns": ["北投", "文山", LEFT_OUT]}]),
+                 answer_must_state=[{"fact": f"{branch}沒有列入", "patterns": [branch, f"{LEFT_OUT}|缺"]}
+                                    for branch in ("北投", "文山")]),
         complete("median_room_price", ["room_prices.csv"],
                  "各房型定價的中位數是多少？各有幾間已經定價？輸出欄名用 room_type、priced_rooms、median_price。",
                  ["0 代表尚未定價，只寫在欄位說明"], ["room_type"], "room_type priced_rooms median_price",
@@ -305,6 +306,12 @@ The expected answers are written by hand in the generator and recomputed with pa
 `tests/test_heldout_v3_eval.py`. The same tests check that a typical mistake in each case
 fails, and that every case can be completed with the current tools by running a hand-written
 plan. No model of the kind under test has seen the cases before the first run.
+
+The first run (2026-12-27, `ee3c5ee`, 3 runs per case) passed 44 of 48 runs and 13 of 16 cases,
+with no wrong result delivered. Reading the failures showed one grading mistake: both branch
+names had to be on one line with the word for "left out", and two right answers gave them on
+two lines, one of them as "missing 2024 revenue" under a heading. With that rule fixed the same
+recordings score 46 of 48 and 14 of 16. Nothing else in the suite has been changed.
 
 ```bash
 uv run python -m scripts.run_evals --suite evals/fixtures/heldout-v3 --repeat 3 --output eval-results/heldout-v3

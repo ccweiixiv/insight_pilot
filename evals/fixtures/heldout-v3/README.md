@@ -29,6 +29,12 @@ The expected answers are written by hand in the generator and recomputed with pa
 fails, and that every case can be completed with the current tools by running a hand-written
 plan. No model of the kind under test has seen the cases before the first run.
 
+The first run (2026-12-27, `ee3c5ee`, 3 runs per case) passed 44 of 48 runs and 13 of 16 cases,
+with no wrong result delivered. Reading the failures showed one grading mistake: both branch
+names had to be on one line with the word for "left out", and two right answers gave them on
+two lines, one of them as "missing 2024 revenue" under a heading. With that rule fixed the same
+recordings score 46 of 48 and 14 of 16. Nothing else in the suite has been changed.
+
 ```bash
 uv run python -m scripts.run_evals --suite evals/fixtures/heldout-v3 --repeat 3 --output eval-results/heldout-v3
 ```

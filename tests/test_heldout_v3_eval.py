@@ -206,11 +206,14 @@ def test_every_complete_case_has_a_mistake():
     ("late_deliveries", "甲廠 5 張、乙廠 4 張，還沒交貨的不列入", False),
     ("late_deliveries", "還沒交貨的訂單共 16 張", False),
     ("revenue_change_by_branch", "文山 2025 年沒有營收、北投 2024 年沒有營收，因此未列入", True),
+    ("revenue_change_by_branch", "- 北投未列入：2024 年無營收\n- 文山未列入：2025 年無營收", True),
+    ("revenue_change_by_branch", "未列入：\n- 北投：缺少 2024 年營收\n- 文山：缺少 2025 年營收", True),
     ("revenue_change_by_branch", "北投沒有列入", False),
+    ("revenue_change_by_branch", "北投 200 萬元\n文山 200 萬元\n兩年都有營收的才列出", False),
     ("revenue_change_by_branch", "只列出兩年都有營收的分店", False),
 ])
 def test_required_statement(case_id, answer, stated):
-    assert score_answer(BY_ID[case_id], {"result": {"answer": answer}})[0] == float(stated)
+    assert (score_answer(BY_ID[case_id], {"result": {"answer": answer}})[0] == 1) is stated
 
 
 # --- Every case can be completed with the current tools ----------------------------------------
