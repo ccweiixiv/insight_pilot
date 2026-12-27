@@ -5,6 +5,8 @@ rule out: a zero denominator, a group without valid values, a missing month. It 
 state, and code looks for it in the source tables. Nothing of the plan is computed, and the
 result is not sent to the model.
 """
+import re
+
 import pandas as pd
 
 from backend.analysis import parse_dates
@@ -49,10 +51,34 @@ def _all_match(frame: pd.DataFrame, conditions: list[RowCondition]) -> pd.Series
     return result
 
 
+def _resolve(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, DataConcern]:
+    """Find the table and columns meant, whichever of their names the review used.
+
+    A plan calls a lone source `source`, but the review also sees its dataset id; with several
+    sources the columns carry a `data_<id>::` prefix that the review may leave out.
+    """
+    names = [name for name in frames if name == concern.source or name.removeprefix("data_") == concern.source]
+    if not names and len(frames) == 1 and re.fullmatch(r"(data_)?[0-9a-f]{32}", concern.source):
+        names = list(frames)
+    frame = frames[names[0]] if names else frames[concern.source]
+
+    def column(name: str) -> str:
+        found = [item for item in map(str, frame.columns) if name in (item, item.split("::", 1)[-1])]
+        found = found or [item for item in map(str, frame.columns) if name.split("::", 1)[-1] == item]
+        if len(found) != 1:
+            raise KeyError(name)
+        return found[0]
+
+    return frame, concern.model_copy(update={
+        "by": [column(name) for name in concern.by],
+        "column": column(concern.column) if concern.kind == "period_gap" and concern.column else None,
+        "conditions": [item.model_copy(update={"column": column(item.column)}) for item in concern.conditions]})
+
+
 def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> bool | None:
     """Whether the source data is in the state the review worries about; None if that cannot be told."""
     try:
-        frame = frames[concern.source]
+        frame, concern = _resolve(concern, frames)
         if concern.kind == "rows_match":
             return bool(_all_match(frame, concern.conditions).any())
         if concern.kind == "group_without_match":

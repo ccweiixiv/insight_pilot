@@ -54,6 +54,26 @@ def test_a_state_that_cannot_be_checked_is_unknown(item):
     assert occurs(item, FRAMES) is None
 
 
+def test_the_review_may_use_either_name_for_a_source_and_its_columns():
+    dataset = "0123456789abcdef0123456789abcdef"
+    for name in ("source", dataset, f"data_{dataset}"):
+        for column in ("score", f"data_{dataset}::score"):
+            item = concern("rows_match", conditions=[where(column, "is_null")]).model_copy(update={"source": name})
+            assert occurs(item, FRAMES) is True
+    other = "f" * 32
+    frames = {f"data_{key}": pd.DataFrame({f"data_{key}::score": values})
+              for key, values in ((dataset, [1.0, None]), (other, [1.0, 2.0]))}
+    for key, expected in ((dataset, True), (other, False), ("a" * 32, None)):
+        for column in ("score", f"data_{key}::score"):
+            item = concern("rows_match", conditions=[where(column, "is_null")]).model_copy(
+                update={"source": f"data_{key}"})
+            assert occurs(item, frames) is expected
+    # A column of another source must not be read as this one's.
+    mixed = concern("rows_match", conditions=[where(f"data_{other}::score", "is_null")]).model_copy(
+        update={"source": f"data_{dataset}"})
+    assert occurs(mixed, frames) is None
+
+
 NONE_NEGATIVE = concern("rows_match", conditions=[where("score", "lt", "0")])
 SOME_ZERO = concern("rows_match", conditions=[where("score", "eq", "0")])
 UNKNOWN = concern("rows_match", conditions=[where("missing", "is_null")])
