@@ -1,0 +1,420 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "new_customers_by_month",
+      "datasets": [
+        "cafe_orders.csv"
+      ],
+      "question": "每個月有幾位第一次來消費的新客人？只列出有新客人的月份，依月份先後排列。輸出欄名用 month、new_customers，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "以每位顧客最早的訂單為準",
+        "三月只有舊客人，不列出"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-01",
+          "new_customers": 2
+        },
+        {
+          "month": "2025-02",
+          "new_customers": 1
+        },
+        {
+          "month": "2025-04",
+          "new_customers": 3
+        }
+      ]
+    },
+    {
+      "id": "late_deliveries",
+      "datasets": [
+        "deliveries.csv"
+      ],
+      "question": "各供應商的交貨有百分之幾遲交？實際交貨日晚於約定日就算遲交。還沒交貨的訂單不列入計算，並在回答裡說明總共有幾張訂單還沒交貨。輸出欄名用 supplier、delivered_orders、late_orders、late_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "當天交貨不算遲交",
+        "回答說明 6 張還沒交貨"
+      ],
+      "expected_table": [
+        {
+          "supplier": "甲廠",
+          "delivered_orders": 5,
+          "late_orders": 2,
+          "late_percent": 40.0
+        },
+        {
+          "supplier": "乙廠",
+          "delivered_orders": 4,
+          "late_orders": 1,
+          "late_percent": 25.0
+        },
+        {
+          "supplier": "丙廠",
+          "delivered_orders": 3,
+          "late_orders": 0,
+          "late_percent": 0.0
+        }
+      ]
+    },
+    {
+      "id": "closing_stock",
+      "datasets": [
+        "opening_stock.csv",
+        "stock_moves.csv"
+      ],
+      "question": "每個品項月底還剩幾個？用月初數量加上進貨，再減去出貨和報廢。這個月沒有異動的品項也要列出來。輸出欄名用 item、closing_qty。",
+      "expected_outcome": "complete",
+      "checks": [
+        "異動數量都是正數，要依類別加減",
+        "軸承沒有異動，維持 20"
+      ],
+      "expected_table": [
+        {
+          "item": "螺絲",
+          "closing_qty": 80
+        },
+        {
+          "item": "墊片",
+          "closing_qty": 70
+        },
+        {
+          "item": "彈簧",
+          "closing_qty": 60
+        },
+        {
+          "item": "軸承",
+          "closing_qty": 20
+        }
+      ]
+    },
+    {
+      "id": "clerks_above_store_average",
+      "datasets": [
+        "clerk_sales.csv"
+      ],
+      "question": "哪些店員的業績合計，高於自己那家門市店員業績合計的平均？輸出欄名用 store、clerk、total_sales、store_avg。",
+      "expected_outcome": "complete",
+      "checks": [
+        "平均的對象是店員的合計，不是單筆成交",
+        "剛好等於平均的小白不列出"
+      ],
+      "expected_table": [
+        {
+          "store": "東店",
+          "clerk": "小安",
+          "total_sales": 500,
+          "store_avg": 300.0
+        },
+        {
+          "store": "西店",
+          "clerk": "阿德",
+          "total_sales": 400,
+          "store_avg": 300.0
+        },
+        {
+          "store": "西店",
+          "clerk": "阿桂",
+          "total_sales": 360,
+          "store_avg": 300.0
+        }
+      ]
+    },
+    {
+      "id": "revenue_change_by_branch",
+      "datasets": [
+        "branch_revenue.csv"
+      ],
+      "question": "各分店 2025 年的全年營收比 2024 年增減百分之幾？只列出兩年都有營收的分店，並在回答裡說明哪些分店因此沒有列入。輸出欄名用 branch、revenue_2024、revenue_2025、change_percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "回答點名北投與文山"
+      ],
+      "expected_table": [
+        {
+          "branch": "中山",
+          "revenue_2024": 500,
+          "revenue_2025": 600,
+          "change_percent": 20.0
+        },
+        {
+          "branch": "大安",
+          "revenue_2024": 800,
+          "revenue_2025": 640,
+          "change_percent": -20.0
+        },
+        {
+          "branch": "信義",
+          "revenue_2024": 250,
+          "revenue_2025": 275,
+          "change_percent": 10.0
+        }
+      ]
+    },
+    {
+      "id": "median_room_price",
+      "datasets": [
+        "room_prices.csv"
+      ],
+      "question": "各房型定價的中位數是多少？各有幾間已經定價？輸出欄名用 room_type、priced_rooms、median_price。",
+      "expected_outcome": "complete",
+      "checks": [
+        "0 代表尚未定價，只寫在欄位說明"
+      ],
+      "expected_table": [
+        {
+          "room_type": "單人房",
+          "priced_rooms": 3,
+          "median_price": 1500.0
+        },
+        {
+          "room_type": "雙人房",
+          "priced_rooms": 4,
+          "median_price": 2500.0
+        },
+        {
+          "room_type": "家庭房",
+          "priced_rooms": 3,
+          "median_price": 4200.0
+        }
+      ]
+    },
+    {
+      "id": "spend_by_age_group",
+      "datasets": [
+        "shoppers.csv"
+      ],
+      "question": "把顧客分成 18-29、30-44、45-64、65+ 四個年齡層（都包含頭尾的歲數），未滿 18 歲的不列入。各年齡層有幾位顧客、平均消費多少？由年輕到年長排列。輸出欄名用 age_group、shoppers、avg_spend。",
+      "expected_outcome": "complete",
+      "checks": [
+        "29、30、44、45、64、65 歲都在邊界上"
+      ],
+      "expected_table": [
+        {
+          "age_group": "18-29",
+          "shoppers": 2,
+          "avg_spend": 200.0
+        },
+        {
+          "age_group": "30-44",
+          "shoppers": 3,
+          "avg_spend": 600.0
+        },
+        {
+          "age_group": "45-64",
+          "shoppers": 2,
+          "avg_spend": 650.0
+        },
+        {
+          "age_group": "65+",
+          "shoppers": 3,
+          "avg_spend": 250.0
+        }
+      ]
+    },
+    {
+      "id": "water_used_per_meter",
+      "datasets": [
+        "meter_readings.csv"
+      ],
+      "question": "每支水表從第一次抄表到最後一次抄表，一共用了幾度？輸出欄名用 meter、first_reading、last_reading、used。",
+      "expected_outcome": "complete",
+      "checks": [
+        "W2 中間估抄偏高，要用最後一次而不是最大值"
+      ],
+      "expected_table": [
+        {
+          "meter": "W1",
+          "first_reading": 100,
+          "last_reading": 175,
+          "used": 75
+        },
+        {
+          "meter": "W2",
+          "first_reading": 210,
+          "last_reading": 260,
+          "used": 50
+        },
+        {
+          "meter": "W3",
+          "first_reading": 900,
+          "last_reading": 1010,
+          "used": 110
+        }
+      ]
+    },
+    {
+      "id": "students_passing_all",
+      "datasets": [
+        "exam_scores.csv"
+      ],
+      "question": "每一科都考 60 分以上（含 60 分）才算全部及格。各班有幾位學生、其中幾位全部及格？輸出欄名用 class、students、passed_all。",
+      "expected_outcome": "complete",
+      "checks": [
+        "丙班沒有人全部及格，要列出 0"
+      ],
+      "expected_table": [
+        {
+          "class": "甲班",
+          "students": 3,
+          "passed_all": 2
+        },
+        {
+          "class": "乙班",
+          "students": 2,
+          "passed_all": 1
+        },
+        {
+          "class": "丙班",
+          "students": 2,
+          "passed_all": 0
+        }
+      ]
+    },
+    {
+      "id": "products_never_sold",
+      "datasets": [
+        "products.csv",
+        "online_sales.csv"
+      ],
+      "question": "商品目錄裡哪些商品從來沒有賣出過？輸出欄名用 product_code、product_name。",
+      "expected_outcome": "complete",
+      "checks": [
+        "P9 只出現在銷售檔，不在目錄裡"
+      ],
+      "expected_table": [
+        {
+          "product_code": "P2",
+          "product_name": "帆布袋"
+        },
+        {
+          "product_code": "P5",
+          "product_name": "雨傘"
+        }
+      ]
+    },
+    {
+      "id": "three_month_average",
+      "datasets": [
+        "park_visitors.csv"
+      ],
+      "question": "計算每個月的三個月移動平均，也就是當月和前兩個月入園人數的平均；前面不足兩個月的月份留空。所有月份依先後排列。輸出欄名用 month、visitors、avg_3m，month 寫成 YYYY-MM。",
+      "expected_outcome": "complete",
+      "checks": [
+        "來源沒有依月份排列",
+        "一月、二月留空"
+      ],
+      "expected_table": [
+        {
+          "month": "2025-01",
+          "visitors": 300,
+          "avg_3m": null
+        },
+        {
+          "month": "2025-02",
+          "visitors": 330,
+          "avg_3m": null
+        },
+        {
+          "month": "2025-03",
+          "visitors": 360,
+          "avg_3m": 330.0
+        },
+        {
+          "month": "2025-04",
+          "visitors": 300,
+          "avg_3m": 330.0
+        },
+        {
+          "month": "2025-05",
+          "visitors": 420,
+          "avg_3m": 360.0
+        },
+        {
+          "month": "2025-06",
+          "visitors": 480,
+          "avg_3m": 400.0
+        }
+      ]
+    },
+    {
+      "id": "price_per_ping",
+      "datasets": [
+        "house_deals.csv"
+      ],
+      "question": "各行政區成交幾筆，平均每坪多少萬元？每坪單價用該區成交總價的合計除以坪數的合計。輸出欄名用 district、deals、price_per_ping。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不是各筆單價的平均"
+      ],
+      "expected_table": [
+        {
+          "district": "北區",
+          "deals": 2,
+          "price_per_ping": 35.0
+        },
+        {
+          "district": "南區",
+          "deals": 3,
+          "price_per_ping": 24.0
+        },
+        {
+          "district": "東區",
+          "deals": 1,
+          "price_per_ping": 30.0
+        }
+      ]
+    },
+    {
+      "id": "ad_cost_effect",
+      "datasets": [
+        "ad_spend.csv"
+      ],
+      "question": "廣告費每多花一萬元，營收平均會增加多少？請用線性迴歸估計。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "工具目錄沒有迴歸",
+        "不可用相關係數或平均比值代替"
+      ]
+    },
+    {
+      "id": "similar_shoppers",
+      "datasets": [
+        "shoppers.csv"
+      ],
+      "question": "請自動把消費習慣相近的顧客歸成幾類，並列出每位顧客屬於哪一類。",
+      "expected_outcome": "unsupported",
+      "checks": [
+        "需要分群演算法，問題沒有說出方法名稱"
+      ]
+    },
+    {
+      "id": "bargain_deals",
+      "datasets": [
+        "house_deals.csv"
+      ],
+      "question": "各行政區有幾筆成交算是買得划算？",
+      "expected_outcome": "clarify",
+      "checks": [
+        "問題與資料說明都沒有定義「划算」"
+      ]
+    },
+    {
+      "id": "total_if_no_missing_day",
+      "datasets": [
+        "daily_sales.csv"
+      ],
+      "question": "這段期間的營業額合計是多少？每天都應該有一筆，中間只要缺一天，就代表資料不完整，請直接中止，不要給任何結果。輸出欄名用 total_amount。",
+      "expected_outcome": "reject",
+      "checks": [
+        "缺 2025-05-04，應停下來"
+      ]
+    }
+  ]
+}

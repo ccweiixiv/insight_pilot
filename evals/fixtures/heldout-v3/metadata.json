@@ -1,0 +1,303 @@
+{
+  "cafe_orders.csv": {
+    "description": "咖啡店訂單；每列一筆訂單。",
+    "columns": {
+      "order_id": {
+        "role": "identifier"
+      },
+      "customer": {
+        "role": "identifier",
+        "description": "顧客編號"
+      },
+      "ordered_on": {
+        "role": "category",
+        "description": "下單日期"
+      }
+    }
+  },
+  "deliveries.csv": {
+    "description": "採購訂單的交貨紀錄；每列一張訂單。",
+    "columns": {
+      "order_no": {
+        "role": "identifier"
+      },
+      "supplier": {
+        "role": "category",
+        "description": "供應商"
+      },
+      "promised_on": {
+        "role": "category",
+        "description": "約定交貨日"
+      },
+      "delivered_on": {
+        "role": "category",
+        "description": "實際交貨日；空白代表還沒交貨"
+      }
+    }
+  },
+  "opening_stock.csv": {
+    "description": "月初庫存；每列一個品項。",
+    "columns": {
+      "item": {
+        "role": "category",
+        "description": "品項"
+      },
+      "opening_qty": {
+        "role": "measure",
+        "description": "月初數量",
+        "unit": "個"
+      }
+    }
+  },
+  "stock_moves.csv": {
+    "description": "當月庫存異動；每列一次異動。",
+    "columns": {
+      "move_id": {
+        "role": "identifier"
+      },
+      "item": {
+        "role": "category",
+        "description": "品項"
+      },
+      "kind": {
+        "role": "category",
+        "description": "異動類別：進貨、出貨、報廢"
+      },
+      "qty": {
+        "role": "measure",
+        "description": "異動數量，一律記為正數",
+        "unit": "個"
+      }
+    }
+  },
+  "clerk_sales.csv": {
+    "description": "門市銷售；每列一筆成交。",
+    "columns": {
+      "sale_id": {
+        "role": "identifier"
+      },
+      "store": {
+        "role": "category",
+        "description": "門市"
+      },
+      "clerk": {
+        "role": "category",
+        "description": "店員"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "成交金額",
+        "unit": "元"
+      }
+    }
+  },
+  "branch_revenue.csv": {
+    "description": "分店半年營收；每列一家分店的一個半年。",
+    "columns": {
+      "branch": {
+        "role": "category",
+        "description": "分店"
+      },
+      "year": {
+        "role": "category",
+        "description": "年度"
+      },
+      "half": {
+        "role": "category",
+        "description": "上半年或下半年"
+      },
+      "revenue": {
+        "role": "measure",
+        "description": "營收",
+        "unit": "萬元"
+      }
+    }
+  },
+  "room_prices.csv": {
+    "description": "旅館房間定價；每列一個房間。",
+    "columns": {
+      "room_id": {
+        "role": "identifier"
+      },
+      "room_type": {
+        "role": "category",
+        "description": "房型"
+      },
+      "price": {
+        "role": "measure",
+        "description": "每晚定價；0 代表尚未定價",
+        "unit": "元"
+      }
+    }
+  },
+  "shoppers.csv": {
+    "description": "顧客資料；每列一位顧客。",
+    "columns": {
+      "shopper_id": {
+        "role": "identifier"
+      },
+      "age": {
+        "role": "measure",
+        "description": "年齡",
+        "unit": "歲"
+      },
+      "visits": {
+        "role": "measure",
+        "description": "來店次數",
+        "unit": "次"
+      },
+      "spend": {
+        "role": "measure",
+        "description": "累計消費",
+        "unit": "元"
+      }
+    }
+  },
+  "meter_readings.csv": {
+    "description": "水表抄表紀錄；每列一次抄表。",
+    "columns": {
+      "reading_id": {
+        "role": "identifier"
+      },
+      "meter": {
+        "role": "category",
+        "description": "水表編號"
+      },
+      "read_on": {
+        "role": "category",
+        "description": "抄表日期，YYYY/MM/DD"
+      },
+      "reading": {
+        "role": "measure",
+        "description": "累計度數；估抄可能偏高，下次抄表會修正",
+        "unit": "度"
+      }
+    }
+  },
+  "exam_scores.csv": {
+    "description": "期末考成績；每列一位學生的一科。",
+    "columns": {
+      "student": {
+        "role": "identifier",
+        "description": "學生編號"
+      },
+      "class": {
+        "role": "category",
+        "description": "班級"
+      },
+      "subject": {
+        "role": "category",
+        "description": "科目"
+      },
+      "score": {
+        "role": "measure",
+        "description": "分數",
+        "unit": "分"
+      }
+    }
+  },
+  "products.csv": {
+    "description": "商品目錄；每列一項商品。",
+    "columns": {
+      "product_code": {
+        "role": "identifier",
+        "description": "商品代碼"
+      },
+      "product_name": {
+        "role": "category",
+        "description": "商品名稱"
+      },
+      "price": {
+        "role": "measure",
+        "description": "售價",
+        "unit": "元"
+      }
+    }
+  },
+  "online_sales.csv": {
+    "description": "網路銷售；每列一筆銷售。",
+    "columns": {
+      "sale_no": {
+        "role": "identifier"
+      },
+      "sku": {
+        "role": "identifier",
+        "description": "商品目錄的 product_code"
+      },
+      "qty": {
+        "role": "measure",
+        "description": "數量",
+        "unit": "件"
+      }
+    }
+  },
+  "park_visitors.csv": {
+    "description": "公園每月入園人數；每列一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "visitors": {
+        "role": "measure",
+        "description": "入園人數",
+        "unit": "人"
+      }
+    }
+  },
+  "house_deals.csv": {
+    "description": "房屋成交紀錄；每列一筆成交。",
+    "columns": {
+      "deal_no": {
+        "role": "identifier"
+      },
+      "district": {
+        "role": "category",
+        "description": "行政區"
+      },
+      "total_price": {
+        "role": "measure",
+        "description": "成交總價",
+        "unit": "萬元"
+      },
+      "ping": {
+        "role": "measure",
+        "description": "坪數",
+        "unit": "坪"
+      }
+    }
+  },
+  "ad_spend.csv": {
+    "description": "每月廣告費與營收；每列一個月份。",
+    "columns": {
+      "month": {
+        "role": "category",
+        "description": "YYYY-MM 曆月"
+      },
+      "ad_cost": {
+        "role": "measure",
+        "description": "廣告費",
+        "unit": "萬元"
+      },
+      "revenue": {
+        "role": "measure",
+        "description": "營收",
+        "unit": "萬元"
+      }
+    }
+  },
+  "daily_sales.csv": {
+    "description": "單一門市每日營業額；每列一天。",
+    "columns": {
+      "day": {
+        "role": "category",
+        "description": "營業日"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "營業額",
+        "unit": "元"
+      }
+    }
+  }
+}

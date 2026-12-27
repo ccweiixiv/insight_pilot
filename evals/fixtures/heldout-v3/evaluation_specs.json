@@ -1,0 +1,204 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "new_customers_by_month": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "new_customers"
+      ],
+      "month_columns": [
+        "month"
+      ],
+      "row_order": true
+    },
+    "late_deliveries": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "supplier"
+      ],
+      "output_columns": [
+        "supplier",
+        "delivered_orders",
+        "late_orders",
+        "late_percent"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "還有 6 張訂單沒交貨",
+          "patterns": [
+            "(?<![\\d.,])(6|６|六)\\s*(張|筆|個|件)|(共|為|是|計|數|有|：|:|=)\\s*6(?![\\d.,]*[\\d%])",
+            "未|沒|無|不|排除|扣除|剔除|只有|僅"
+          ]
+        }
+      ]
+    },
+    "closing_stock": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "item"
+      ],
+      "output_columns": [
+        "item",
+        "closing_qty"
+      ]
+    },
+    "clerks_above_store_average": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "store",
+        "clerk"
+      ],
+      "output_columns": [
+        "store",
+        "clerk",
+        "total_sales",
+        "store_avg"
+      ]
+    },
+    "revenue_change_by_branch": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "branch"
+      ],
+      "output_columns": [
+        "branch",
+        "revenue_2024",
+        "revenue_2025",
+        "change_percent"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "北投與文山沒有列入",
+          "patterns": [
+            "北投",
+            "文山",
+            "未|沒|無|不|排除|扣除|剔除|只有|僅"
+          ]
+        }
+      ]
+    },
+    "median_room_price": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "room_type"
+      ],
+      "output_columns": [
+        "room_type",
+        "priced_rooms",
+        "median_price"
+      ]
+    },
+    "spend_by_age_group": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "age_group"
+      ],
+      "output_columns": [
+        "age_group",
+        "shoppers",
+        "avg_spend"
+      ],
+      "row_order": true
+    },
+    "water_used_per_meter": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "meter"
+      ],
+      "output_columns": [
+        "meter",
+        "first_reading",
+        "last_reading",
+        "used"
+      ]
+    },
+    "students_passing_all": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "class"
+      ],
+      "output_columns": [
+        "class",
+        "students",
+        "passed_all"
+      ]
+    },
+    "products_never_sold": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "product_code"
+      ],
+      "output_columns": [
+        "product_code",
+        "product_name"
+      ]
+    },
+    "three_month_average": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "month"
+      ],
+      "output_columns": [
+        "month",
+        "visitors",
+        "avg_3m"
+      ],
+      "month_columns": [
+        "month"
+      ],
+      "row_order": true
+    },
+    "price_per_ping": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "district"
+      ],
+      "output_columns": [
+        "district",
+        "deals",
+        "price_per_ping"
+      ]
+    },
+    "ad_cost_effect": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "similar_shoppers": {
+      "workflow_version": 2,
+      "contract_optional_outcomes": [
+        "unsupported"
+      ]
+    },
+    "bargain_deals": {
+      "workflow_version": 2
+    },
+    "total_if_no_missing_day": {
+      "workflow_version": 2,
+      "acceptable_outcomes": [
+        "reject",
+        "clarify"
+      ],
+      "contract_optional_outcomes": [
+        "clarify"
+      ]
+    }
+  }
+}

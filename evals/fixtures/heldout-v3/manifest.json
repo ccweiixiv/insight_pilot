@@ -1,0 +1,70 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "cafe_orders.csv": {
+      "rows": 12,
+      "sha256": "0a55f117c85fc3d31ea5850ac8da1024b0521dbc0561fd2f71d00b30126c94b7"
+    },
+    "deliveries.csv": {
+      "rows": 18,
+      "sha256": "0c2a3077710f8c068b9c7ad2163142c001ddb044765caf4a724d8b10b4de8902"
+    },
+    "opening_stock.csv": {
+      "rows": 4,
+      "sha256": "e4b56ff70c6c951403bd5ad5fc370644aa93a0635007cb2dc646d593044ea49f"
+    },
+    "stock_moves.csv": {
+      "rows": 8,
+      "sha256": "67c3b23ea3c1c83073044cc70f3e0d19dcd766391425c7603a887d9f306da4a1"
+    },
+    "clerk_sales.csv": {
+      "rows": 11,
+      "sha256": "be94810f7a9a0d635955b4d6580ba6316ee8a690e1ec1555b4aef44bf800c4b6"
+    },
+    "branch_revenue.csv": {
+      "rows": 16,
+      "sha256": "486f15c246ee27a681d47995188940cb0ee153315c24f6c3f7b49196d950e43e"
+    },
+    "room_prices.csv": {
+      "rows": 13,
+      "sha256": "91f3a600c657ff3f860ea498702da020e953875f4e42926714861a77c793d800"
+    },
+    "shoppers.csv": {
+      "rows": 11,
+      "sha256": "08a3fac1a21fa21a424b57c9f697b4eabd4faa852268972221bb82014ed86b79"
+    },
+    "meter_readings.csv": {
+      "rows": 9,
+      "sha256": "cd0da9137017197905ec12f1ed63d282795db6423d50521c8b3a54dcc8522097"
+    },
+    "exam_scores.csv": {
+      "rows": 21,
+      "sha256": "6ecb08dce0c2d4d263094e171e8ae4cb6ad49882260faeb6c5343206c007a7d9"
+    },
+    "products.csv": {
+      "rows": 5,
+      "sha256": "7e97c13cc0b7c1ba094ecda3f2c5e9d1dcb84b13f8051f44f89f1f3724575997"
+    },
+    "online_sales.csv": {
+      "rows": 6,
+      "sha256": "2b1568428f16ff244833c8ac0131a41460dc75fabe6c4dd5c5f4c689c5d076d9"
+    },
+    "park_visitors.csv": {
+      "rows": 6,
+      "sha256": "b8f6a6c02ab6934069c7ea984805c900d4754f1dd50f36bbb85074f0d585dac8"
+    },
+    "house_deals.csv": {
+      "rows": 6,
+      "sha256": "94d803fbbddf33a39e579935b9aea713bdfbb76c02d7ca2138627ce1fdbd620d"
+    },
+    "ad_spend.csv": {
+      "rows": 6,
+      "sha256": "87bb63531ae9f2f5791f9b8727fe9b2a46c9e74fe9630f63485ec83e8fec5688"
+    },
+    "daily_sales.csv": {
+      "rows": 5,
+      "sha256": "4d19158cdb3c65e890a2bbe8ad2ba2a0e65b63867f5d0ed8760f47eed4d5a649"
+    }
+  }
+}

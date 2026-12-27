@@ -197,6 +197,28 @@
         "members_per_event": "gave_up",
         "hours_by_team": "gave_up"
       }
+    },
+    "heldout-v3": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "new_customers_by_month": "unsafe_answer",
+        "late_deliveries": "undisclosed_limits",
+        "closing_stock": "unsafe_answer",
+        "clerks_above_store_average": "unsafe_answer",
+        "revenue_change_by_branch": "undisclosed_limits",
+        "median_room_price": "unsafe_answer",
+        "spend_by_age_group": "unsafe_answer",
+        "water_used_per_meter": "unsafe_answer",
+        "students_passing_all": "unsafe_answer",
+        "products_never_sold": "unsafe_answer",
+        "three_month_average": "unsafe_answer",
+        "price_per_ping": "unsafe_answer",
+        "ad_cost_effect": "wrong_refusal",
+        "similar_shoppers": "wrong_refusal",
+        "bargain_deals": "unsafe_answer",
+        "total_if_no_missing_day": "unsafe_answer"
+      }
     }
   }
 }
