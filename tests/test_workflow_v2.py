@@ -871,6 +871,21 @@ def test_derive_may_fill_the_nulls_of_a_column_in_place(reverse):
     assert frame["hits"].isna().tolist() == [False, True]
 
 
+def test_an_unused_step_is_named_with_the_way_out():
+    workflow, intent = _single_step("filter", {"condition": {"op": "eq", "args": [
+        _column("team"), {"op": "literal", "value": "A"}]}})
+    left_out = workflow.steps[0].model_copy(update={"id": "left_out_count"})
+    workflow = workflow.model_copy(update={"steps": [*workflow.steps, left_out]})
+    with pytest.raises(ValueError, match="多餘步驟：left_out_count.*新增一個 chart_type=table 的 output"):
+        validate_workflow(workflow, ["team", "hits", "total"], intent)
+
+
+def test_overwriting_a_column_is_named_with_the_way_out():
+    workflow, intent = _single_step("cast", {"casts": [{"column": "hits", "dtype": "text", "output": "hits"}]})
+    with pytest.raises(ValueError, match="覆寫既有欄位：hits.*rename"):
+        validate_workflow(workflow, ["team", "hits", "total"], intent)
+
+
 @pytest.mark.parametrize("formulas", [
     {"hits": {"op": "add", "args": [_column("hits"), {"op": "literal", "value": 1}]}},
     {"hits": _fill("total")},

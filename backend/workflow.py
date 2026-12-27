@@ -500,8 +500,12 @@ def _require(columns: set[str], names: list[str]) -> None:
 
 
 def _new(columns: set[str], names: list[str]) -> None:
-    if any(not name.strip() for name in names) or len(names) != len(set(names)) or columns.intersection(names):
-        raise ValueError("輸出欄位不可空白、重複或覆寫既有欄位")
+    if any(not name.strip() for name in names) or len(names) != len(set(names)):
+        raise ValueError("輸出欄位不可空白或重複")
+    taken = sorted(columns.intersection(names))
+    if taken:
+        raise ValueError(f"輸出欄位不可覆寫既有欄位：{'、'.join(taken)}。請用新的欄名輸出，"
+                         "再以 project 只保留新欄位並用 rename 改回需要的名稱")
 
 
 def _expr_columns(expr: Expr) -> set[str]:
@@ -930,8 +934,10 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
     expected = {req.id for req in intent.requirements}
     if not set(covered).issubset(expected) or (intent.selection_mode == "all" and set(covered) != expected):
         raise ValueError("輸出未完整涵蓋需求，或引用了不存在的需求")
-    if used != {step.id for step in workflow.steps}:
-        raise ValueError("計畫包含不影響任何輸出的多餘步驟")
+    unused = [step.id for step in workflow.steps if step.id not in used]
+    if unused:
+        raise ValueError(f"計畫包含不影響任何輸出的多餘步驟：{'、'.join(unused)}。若其結果是要在回答裡說明的數字，"
+                         "請新增一個 chart_type=table 的 output 引用它，不要併入其他結果表；否則移除這些步驟")
     # A pivot turns data values into column names, which are unknown before execution.
     pivots = {step.id for step in workflow.steps
               if step.tool == "reshape" and step.parameters.get("operation") == "pivot"}
