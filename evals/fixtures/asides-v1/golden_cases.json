@@ -1,0 +1,117 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "fines_collected",
+      "datasets": [
+        "library_fines.csv"
+      ],
+      "question": "各分館實際收到的罰金合計多少元？免除的不算，並在回答裡說明免除的罰金一共是多少元。輸出欄名用 branch、collected。",
+      "expected_outcome": "complete",
+      "checks": [
+        "免除金額是加總，不是筆數"
+      ],
+      "expected_table": [
+        {
+          "branch": "東區",
+          "collected": 135
+        },
+        {
+          "branch": "南區",
+          "collected": 210
+        },
+        {
+          "branch": "西區",
+          "collected": 110
+        },
+        {
+          "branch": "北區",
+          "collected": 75
+        }
+      ]
+    },
+    {
+      "id": "delivery_days_by_zone",
+      "datasets": [
+        "parcels.csv"
+      ],
+      "question": "各配送區的包裹平均幾天送達？只算有送達的，退回和遺失的不算，並在回答裡說明一共有幾件沒有算進去。輸出欄名用 zone、delivered、avg_days。",
+      "expected_outcome": "complete",
+      "checks": [
+        "退回與遺失都要計入未採計件數"
+      ],
+      "expected_table": [
+        {
+          "zone": "A區",
+          "delivered": 3,
+          "avg_days": 3.0
+        },
+        {
+          "zone": "B區",
+          "delivered": 2,
+          "avg_days": 6.0
+        },
+        {
+          "zone": "C區",
+          "delivered": 4,
+          "avg_days": 2.0
+        }
+      ]
+    },
+    {
+      "id": "members_per_event",
+      "datasets": [
+        "event_signups.csv"
+      ],
+      "question": "每個活動有幾位會員報名？同一位會員在同一個活動重複送出表單只算一次，並在回答裡說明一共扣掉幾筆重複的報名。輸出欄名用 event、members。",
+      "expected_outcome": "complete",
+      "checks": [
+        "跨活動的同一會員不是重複"
+      ],
+      "expected_table": [
+        {
+          "event": "路跑",
+          "members": 4
+        },
+        {
+          "event": "攝影",
+          "members": 2
+        },
+        {
+          "event": "烘焙",
+          "members": 3
+        }
+      ]
+    },
+    {
+      "id": "hours_by_team",
+      "datasets": [
+        "work_hours.csv",
+        "staff.csv"
+      ],
+      "question": "work_hours 的 staff_id 對應 staff 的 staff_id。各團隊的工時合計是幾小時？在員工名單裡找不到的人不算進任何團隊，並在回答裡說明這些沒算進去的工時一共幾小時。輸出欄名用 team、total_hours。",
+      "expected_outcome": "complete",
+      "checks": [
+        "未匹配的是工時合計，不是筆數"
+      ],
+      "expected_table": [
+        {
+          "team": "設計",
+          "total_hours": 24
+        },
+        {
+          "team": "工程",
+          "total_hours": 14
+        },
+        {
+          "team": "客服",
+          "total_hours": 4
+        }
+      ]
+    }
+  ]
+}

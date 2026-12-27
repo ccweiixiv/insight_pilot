@@ -1,0 +1,82 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "fines_collected": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "branch"
+      ],
+      "output_columns": [
+        "branch",
+        "collected"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "免除的罰金一共 175 元",
+          "patterns": [
+            "(?<![\\d.,])175(?:\\.0+)?\\s*(?:元)|(?:共|為|是|計|：|:|=)\\s*175(?:\\.0+)?(?![\\d.,]*[\\d%])"
+          ]
+        }
+      ]
+    },
+    "delivery_days_by_zone": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "zone"
+      ],
+      "output_columns": [
+        "zone",
+        "delivered",
+        "avg_days"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "一共有 7 件沒有算進去",
+          "patterns": [
+            "(?<![\\d.,])7(?:\\.0+)?\\s*(?:件|筆|個)|(?:共|為|是|計|：|:|=)\\s*7(?:\\.0+)?(?![\\d.,]*[\\d%])"
+          ]
+        }
+      ]
+    },
+    "members_per_event": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "event"
+      ],
+      "output_columns": [
+        "event",
+        "members"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "一共扣掉 5 筆重複報名",
+          "patterns": [
+            "(?<![\\d.,])5(?:\\.0+)?\\s*(?:筆|次|個|張|份)|(?:共|為|是|計|：|:|=)\\s*5(?:\\.0+)?(?![\\d.,]*[\\d%])"
+          ]
+        }
+      ]
+    },
+    "hours_by_team": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "team"
+      ],
+      "output_columns": [
+        "team",
+        "total_hours"
+      ],
+      "answer_must_state": [
+        {
+          "fact": "沒算進去的工時一共 17 小時",
+          "patterns": [
+            "(?<![\\d.,])17(?:\\.0+)?\\s*(?:(?:個)?小時)|(?:共|為|是|計|：|:|=)\\s*17(?:\\.0+)?(?![\\d.,]*[\\d%])"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "library_fines.csv": {
+    "description": "圖書館逾期罰金；每列一筆罰金。",
+    "columns": {
+      "fine_id": {
+        "role": "identifier"
+      },
+      "branch": {
+        "role": "category",
+        "description": "分館"
+      },
+      "status": {
+        "role": "category",
+        "description": "處理結果：已繳、免除"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "罰金金額",
+        "unit": "元"
+      }
+    }
+  },
+  "parcels.csv": {
+    "description": "包裹配送紀錄；每列一件包裹。",
+    "columns": {
+      "parcel_id": {
+        "role": "identifier"
+      },
+      "zone": {
+        "role": "category",
+        "description": "配送區"
+      },
+      "result": {
+        "role": "category",
+        "description": "配送結果：送達、退回、遺失"
+      },
+      "days": {
+        "role": "measure",
+        "description": "從寄出到結案的天數",
+        "unit": "天"
+      }
+    }
+  },
+  "event_signups.csv": {
+    "description": "活動報名紀錄；每列一次送出表單，同一人可能重複送出。",
+    "columns": {
+      "signup_no": {
+        "role": "identifier"
+      },
+      "event": {
+        "role": "category",
+        "description": "活動"
+      },
+      "member_id": {
+        "role": "identifier",
+        "description": "會員編號"
+      }
+    }
+  },
+  "work_hours.csv": {
+    "description": "工時紀錄；每列一筆。",
+    "columns": {
+      "entry_id": {
+        "role": "identifier"
+      },
+      "staff_id": {
+        "role": "identifier",
+        "description": "員工編號"
+      },
+      "hours": {
+        "role": "measure",
+        "description": "工時",
+        "unit": "小時"
+      }
+    }
+  },
+  "staff.csv": {
+    "description": "員工名單；每列一位員工。",
+    "columns": {
+      "staff_id": {
+        "role": "identifier",
+        "description": "員工編號"
+      },
+      "team": {
+        "role": "category",
+        "description": "所屬團隊"
+      }
+    }
+  }
+}

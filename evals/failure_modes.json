@@ -187,6 +187,16 @@
         "score_by_course": "undisclosed_limits",
         "tied_shelves": "undisclosed_limits"
       }
+    },
+    "asides-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "fines_collected": "gave_up",
+        "delivery_days_by_zone": "gave_up",
+        "members_per_event": "gave_up",
+        "hours_by_team": "gave_up"
+      }
     }
   }
 }

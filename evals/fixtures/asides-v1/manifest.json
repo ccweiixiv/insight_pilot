@@ -1,0 +1,26 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "library_fines.csv": {
+      "rows": 12,
+      "sha256": "650db43e09b9e35ccabeb8a236c10dc20d8141e3beb43d2b812c245e04d0fc6b"
+    },
+    "parcels.csv": {
+      "rows": 16,
+      "sha256": "dc945684fd4572ddfd35e8f2908b4e0d0a6cfe9516920e9be6617f3d80ada31f"
+    },
+    "event_signups.csv": {
+      "rows": 14,
+      "sha256": "2855d09054cbba33d4a89676be86c1bbe89d22c0f2f02db4834a3acbfc62bf9d"
+    },
+    "work_hours.csv": {
+      "rows": 9,
+      "sha256": "9ea2593bf74df6ecfaa6de5c504e7dcd8f7734750f95ef31f9eb7ff7d963b3b6"
+    },
+    "staff.csv": {
+      "rows": 4,
+      "sha256": "497cd1fdf6e20221963c6b104a47e2f311d7d41d0eb6debc5e814f0e86e4e591"
+    }
+  }
+}
