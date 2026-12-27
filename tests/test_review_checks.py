@@ -37,6 +37,8 @@ def where(column, op, value=None):
     (concern("group_without_match", by=["dept"], conditions=[where("score", "ne", "5")]), False),
     (concern("period_gap", column="month", grain="month"), True),
     (concern("period_gap", column="month", grain="month", by=["dept"]), False),
+    # Grouping by the period itself would leave no gap to find.
+    (concern("period_gap", column="month", grain="month", by=["month"]), True),
     (concern("duplicate", by=["dept", "month"]), False),
     (concern("duplicate", by=["dept", "day"]), True),
 ])
@@ -54,6 +56,7 @@ def test_the_state_is_looked_up_in_the_source(item, expected):
     concern("rows_match", conditions=[where("note", "is_null"), where("note", "is_blank")]),
     concern("rows_match", conditions=[where("dept", "eq", "C"), where("dept", "eq", "D")]),
     concern("rows_match", conditions=[where("day", "lt", "2025-01-01"), where("day", "gt", "2025-02-01")]),
+    concern("period_gap", column="month", grain="month", by=["day", "score"]),
     concern("period_gap", column="note", grain="month"), concern("period_gap", column="month"),
     concern("duplicate"), concern("duplicate", by=["dept"]).model_copy(update={"source": "step_1"}),
 ])

@@ -123,13 +123,16 @@ def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame],
         by = list(dict.fromkeys(concern.by + [
             name for step in (workflow.steps if workflow else []) if step.tool == "window"
             for name in step.parameters.get("by") or [] if name in frame.columns]))
+        by = [name for name in by if name != concern.column]
         ordinals = _period_ordinals(frame[concern.column], concern.grain)
         if ordinals.isna().any():
             return None
         periods = frame[by].assign(__period=ordinals).drop_duplicates().sort_values("__period")
         steps = (periods.groupby(by, dropna=False)["__period"].diff() if by
                  else periods["__period"].diff())
-        return bool(steps.dropna().ne(1).any())
+        steps = steps.dropna()
+        # Groups of a single period each have nothing to compare, which is not the same as no gap.
+        return bool(steps.ne(1).any()) if len(steps) else None
     except (KeyError, ValueError, TypeError):
         return None
 
