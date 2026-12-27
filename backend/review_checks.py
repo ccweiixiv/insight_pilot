@@ -5,12 +5,14 @@ rule out: a zero denominator, a group without valid values, a missing month. It 
 state, and code looks for it in the source tables. Nothing of the plan is computed, and the
 result is not sent to the model.
 """
+import itertools
 import re
+from datetime import timedelta
 
 import pandas as pd
 
 from backend.analysis import parse_dates
-from backend.models import AgentReview, DataConcern, RowCondition
+from backend.models import AgentReview, DataConcern, RowCondition, ToolWorkflow
 from backend.workflow import _period_ordinals
 
 
@@ -42,9 +44,34 @@ def _matches(frame: pd.DataFrame, condition: RowCondition) -> pd.Series:
     return (result & column.notna()).fillna(False).astype(bool)
 
 
+def _possible(column: pd.Series, conditions: list[RowCondition]) -> bool:
+    """Whether any value could meet all conditions on one column, tried on values around the limits."""
+    values = [item.value for item in conditions if item.value is not None]
+    if pd.api.types.is_bool_dtype(column):
+        probe = pd.Series([True, False, None], dtype="boolean")
+    elif pd.api.types.is_numeric_dtype(column):
+        limits = sorted(map(float, values))
+        middles = [(low + high) / 2 for low, high in itertools.pairwise(limits)]
+        probe = pd.Series([*limits, *middles, *(x + d for x in limits for d in (-1, 1)), 0.0, None], dtype="float64")
+    elif pd.api.types.is_datetime64_any_dtype(column):
+        limits = parse_dates(pd.Series(values, dtype="object"))[0]
+        day = timedelta(days=1)
+        probe = pd.concat([limits, limits - day, limits + day, limits.shift(len(limits))], ignore_index=True)
+    else:
+        probe = pd.Series([*values, "", "\0", None], dtype="string")
+    frame = pd.DataFrame({conditions[0].column: probe})
+    return bool(pd.concat([_matches(frame, item) for item in conditions], axis=1).all(axis=1).any())
+
+
 def _all_match(frame: pd.DataFrame, conditions: list[RowCondition]) -> pd.Series:
     if not conditions:
         raise ValueError("缺少條件")
+    # "Below 0" and "above 100" in one item was meant as either; no row can be both, so finding
+    # none would prove nothing.
+    for name in {item.column for item in conditions}:
+        same = [item for item in conditions if item.column == name]
+        if len(same) > 1 and not _possible(frame[name], same):
+            raise ValueError("條件互相矛盾")
     result = pd.Series(True, index=frame.index)
     for condition in conditions:
         result &= _matches(frame, condition)
@@ -75,7 +102,8 @@ def _resolve(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> tuple[pd.
         "conditions": [item.model_copy(update={"column": column(item.column)}) for item in concern.conditions]})
 
 
-def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> bool | None:
+def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame],
+           workflow: ToolWorkflow | None = None) -> bool | None:
     """Whether the source data is in the state the review worries about; None if that cannot be told."""
     try:
         frame, concern = _resolve(concern, frames)
@@ -90,22 +118,28 @@ def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> bool | None
             return bool(frame.duplicated(concern.by).any()) if concern.by else None
         if concern.column is None or concern.grain is None:
             return None
+        # Stores can each miss a month that the table as a whole has, so also look within the
+        # groups the plan's own window steps use.
+        by = list(dict.fromkeys(concern.by + [
+            name for step in (workflow.steps if workflow else []) if step.tool == "window"
+            for name in step.parameters.get("by") or [] if name in frame.columns]))
         ordinals = _period_ordinals(frame[concern.column], concern.grain)
         if ordinals.isna().any():
             return None
-        periods = frame[concern.by].assign(__period=ordinals).drop_duplicates().sort_values("__period")
-        steps = (periods.groupby(concern.by, dropna=False)["__period"].diff() if concern.by
+        periods = frame[by].assign(__period=ordinals).drop_duplicates().sort_values("__period")
+        steps = (periods.groupby(by, dropna=False)["__period"].diff() if by
                  else periods["__period"].diff())
         return bool(steps.dropna().ne(1).any())
     except (KeyError, ValueError, TypeError):
         return None
 
 
-def settle_review(review: AgentReview, frames: dict[str, pd.DataFrame]) -> AgentReview:
+def settle_review(review: AgentReview, frames: dict[str, pd.DataFrame],
+                  workflow: ToolWorkflow | None = None) -> AgentReview:
     """Let a plan through when every reason to block it is a data state that does not occur."""
     if review.approved or not review.data_concerns:
         return review
-    if any(occurs(concern, frames) is not False for concern in review.data_concerns):
+    if any(occurs(concern, frames, workflow) is not False for concern in review.data_concerns):
         return review
     return AgentReview(approved=True, requirement_id=review.requirement_id, data_concerns=review.data_concerns,
                        reason=f"計畫可行。審核曾提出一項疑慮，程式查核來源資料後確認沒有這種情況：{review.reason}")

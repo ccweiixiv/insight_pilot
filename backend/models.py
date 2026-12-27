@@ -427,9 +427,9 @@ class DataConcern(BaseModel):
     model_config = {"extra": "forbid"}
     source: str = Field(description="來源識別碼，與 workflow 步驟 inputs 使用的相同；不可填步驟 id")
     kind: Literal["rows_match", "group_without_match", "period_gap", "duplicate"] = Field(description=(
-        "rows_match：存在同時符合全部 conditions 的列；"
+        "rows_match：存在同時符合全部 conditions 的列，『或』的關係要分成多項；"
         "group_without_match：按 by 分組後，有某組沒有任何一列符合全部 conditions；"
-        "period_gap：column 的期間在 by 各組內不連續；duplicate：by 欄位的組合有重複"))
+        "period_gap：column 的期間在 by 各組內不連續，各門市或公司分開計算時 by 必須填該欄；duplicate：by 欄位的組合有重複"))
     by: list[str] = Field(default_factory=list, max_length=5)
     conditions: list[RowCondition] = Field(default_factory=list, max_length=5)
     column: str | None = Field(default=None, description="只用於 period_gap")

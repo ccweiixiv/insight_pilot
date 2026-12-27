@@ -175,7 +175,7 @@ With Docker and the Codex backend, mount the host's logged-in `~/.codex` into th
 
 1. **Data:** import a CSV or Excel file, then optionally describe the dataset and each column's meaning, unit and code values. Fixing types and roles bumps the dataset version.
 2. **Conversation:** start a new conversation and add one or more datasets.
-3. **Plan:** ask a question. Cross-table plans show the join keys, join type and cardinality (one-to-one, many-to-one). If a required relationship is unclear, the agent asks before re-planning. Nothing is computed or charted before you confirm.
+3. **Plan:** ask a question. Cross-table plans show the join keys, join type and cardinality (one-to-one, many-to-one). If a required relationship is unclear, the agent asks before re-planning. No analysis step runs and nothing is charted before you confirm; if the plan review worries about a state of the data, such as a zero denominator, the program only looks up whether the source has it.
 4. **Result:** after confirmation the DAG runs, the result is reviewed, and you get charts plus CSV and HTML exports.
 
 Multi-table analysis needs `DEMO_MODE=false` and a working model. Sources are kept separate and referenced as `data_<dataset_id>::<column>`; rows are never assumed to be aligned by position.

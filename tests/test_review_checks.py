@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from backend.models import AgentReview, DataConcern
+from backend.models import AgentReview, DataConcern, ToolWorkflow
 from backend.review_checks import occurs, settle_review
 
 FRAMES = {"source": pd.DataFrame({
@@ -28,6 +28,9 @@ def where(column, op, value=None):
     (concern("rows_match", conditions=[where("dept", "is_blank")]), False),
     (concern("rows_match", conditions=[where("dept", "eq", "A"), where("score", "is_null")]), False),
     (concern("rows_match", conditions=[where("day", "gt", "2025-01-02")]), True),
+    # Possible ranges that no row happens to fall in.
+    (concern("rows_match", conditions=[where("score", "gt", "0"), where("score", "lt", "1")]), False),
+    (concern("rows_match", conditions=[where("day", "gt", "2025-01-03"), where("day", "lt", "2025-02-01")]), False),
     # Department B has no score above zero; a missing score is not a match either.
     (concern("group_without_match", by=["dept"], conditions=[where("score", "gt", "0")]), True),
     (concern("group_without_match", by=["dept"], conditions=[where("score", "not_null")]), False),
@@ -47,6 +50,10 @@ def test_the_state_is_looked_up_in_the_source(item, expected):
     concern("rows_match", conditions=[where("dept", "gt", "A")]),
     concern("rows_match", conditions=[where("score", "eq")]),
     concern("group_without_match", conditions=[where("score", "gt", "0")]),
+    concern("rows_match", conditions=[where("score", "lt", "0"), where("score", "ge", "101")]),
+    concern("rows_match", conditions=[where("note", "is_null"), where("note", "is_blank")]),
+    concern("rows_match", conditions=[where("dept", "eq", "C"), where("dept", "eq", "D")]),
+    concern("rows_match", conditions=[where("day", "lt", "2025-01-01"), where("day", "gt", "2025-02-01")]),
     concern("period_gap", column="note", grain="month"), concern("period_gap", column="month"),
     concern("duplicate"), concern("duplicate", by=["dept"]).model_copy(update={"source": "step_1"}),
 ])
@@ -72,6 +79,24 @@ def test_the_review_may_use_either_name_for_a_source_and_its_columns():
     mixed = concern("rows_match", conditions=[where(f"data_{other}::score", "is_null")]).model_copy(
         update={"source": f"data_{dataset}"})
     assert occurs(mixed, frames) is None
+
+
+def test_a_gap_is_looked_for_within_the_groups_the_plan_uses():
+    frames = {"source": pd.DataFrame({"month": ["2025-01", "2025-02", "2025-03", "2025-01", "2025-03"],
+                                      "store": ["A", "A", "A", "B", "B"]})}
+    item = concern("period_gap", column="month", grain="month")
+
+    def plan(by):
+        return ToolWorkflow.model_validate({
+            "workflow_version": 2, "explanation": "測試",
+            "steps": [{"id": "w", "tool": "window", "inputs": ["source"], "purpose": "測試", "parameters": {
+                "column": "month", "operation": "lag", "by": by, "order_by": "month", "output": "previous"}}],
+            "outputs": [{"source": "w", "requirement_ids": ["q1"], "title": "結果",
+                         "chart_type": "table", "x": "month"}]})
+
+    assert occurs(item, frames) is False
+    assert occurs(item, frames, plan(["store"])) is True
+    assert occurs(item, frames, plan(["year_made_by_the_plan"])) is False
 
 
 NONE_NEGATIVE = concern("rows_match", conditions=[where("score", "lt", "0")])

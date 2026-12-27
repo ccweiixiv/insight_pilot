@@ -271,7 +271,7 @@ def prepare(state, structured_call, review_workflow, history):
                 {**state, "intent": intent.model_dump()}, workflow,
                 stage="before_confirmation", table_schemas=schemas,
             )
-            settled = settle_review(review, frames)
+            settled = settle_review(review, frames, workflow)
             if settled is not review:
                 event("review_data_check", "dismissed", {"review": review.model_dump()})
                 review = settled

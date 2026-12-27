@@ -160,7 +160,7 @@ def review(workspace: Workspace, case: dict[str, Any], repeat: int) -> dict[str,
             verdict = settle_review(
                 agent._review_workflow(opened["state"], opened["workflow"],
                                        stage="before_confirmation", table_schemas=schemas),
-                opened["frames"]).model_dump()
+                opened["frames"], opened["workflow"]).model_dump()
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
         if type(exc).__name__ not in AGENT_ERROR_TYPES:
