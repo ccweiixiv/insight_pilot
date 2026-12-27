@@ -23,7 +23,11 @@ def _matches(frame: pd.DataFrame, condition: RowCondition) -> pd.Series:
     if condition.op == "not_null":
         return column.notna()
     if condition.op == "is_blank":
-        return column.astype("string").str.strip().eq("").fillna(False)
+        blank = column.astype("string").str.strip().eq("").fillna(False)
+        # "Blank" is also said of missing values, so their presence leaves the worry open.
+        if not blank.any() and column.isna().any():
+            raise ValueError("空白可能是指缺值")
+        return blank
     if condition.value is None:
         raise ValueError("缺少比較值")
     value: object = condition.value

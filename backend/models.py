@@ -418,7 +418,8 @@ class RowCondition(BaseModel):
     model_config = {"extra": "forbid"}
     column: str
     op: Literal["eq", "ne", "gt", "ge", "lt", "le", "is_null", "not_null", "is_blank"]
-    value: str | None = Field(default=None, description="比較值；is_null、not_null、is_blank 不填")
+    value: str | None = Field(default=None, description=(
+        "比較值；is_null、not_null、is_blank 不填。is_null 是缺值，is_blank 只指空字串"))
 
 
 class DataConcern(BaseModel):

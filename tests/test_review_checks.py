@@ -47,6 +47,8 @@ def test_the_state_is_looked_up_in_the_source(item, expected):
 
 
 @pytest.mark.parametrize("item", [
+    # The column has missing values but no empty text; "blank" may have meant either.
+    concern("rows_match", conditions=[where("score", "is_blank")]),
     concern("rows_match"), concern("rows_match", conditions=[where("missing", "eq", "1")]),
     concern("rows_match", conditions=[where("score", "eq", "abc")]),
     concern("rows_match", conditions=[where("dept", "gt", "A")]),

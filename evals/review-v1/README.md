@@ -39,3 +39,8 @@ uv run python -m scripts.run_review_evals --repeat 3 --backend codex --model gpt
 
 在 `cases.json` 加入計畫。來源識別碼用 `{{檔名}}`，單一資料來源用 `source`。
 改壞的計畫只寫 `base` 與 `edits`，步驟以 id 指定位置。標籤和執行結果不一致時，測試與評測都會直接失敗。
+
+## 已知限制
+
+`region_name_not_renamed` 幾乎每個版本都漏擋。這份意圖錄製時還沒有 `output_columns`；現在的意圖會帶上使用者指定的欄名，
+程式檢查會在審核之前就擋下這種計畫（2026-12-27 補上欄名後實測）。題目與達標線都沒有因此調整，漏擋數照原樣計入。
