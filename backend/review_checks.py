@@ -144,7 +144,7 @@ def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame],
 def settle_review(review: AgentReview, frames: dict[str, pd.DataFrame],
                   workflow: ToolWorkflow | None = None) -> AgentReview:
     """Let a plan through when every reason to block it is a data state that does not occur."""
-    if review.approved or not review.data_concerns:
+    if review.approved or not review.data_concerns or (review.other_problem or "").strip():
         return review
     if any(occurs(concern, frames, workflow) is not False for concern in review.data_concerns):
         return review

@@ -89,6 +89,45 @@ def test_a_question_about_the_data_is_asked_only_when_the_data_raises_it(monkeyp
     assert ("plan" in result) is not asks
 
 
+@pytest.mark.parametrize(("failures", "broken", "calls", "attempts"), [
+    (1, True, 2, 1), (2, True, 3, 2), (1, False, 2, 2)])
+def test_a_reply_that_is_not_json_is_asked_again_once(monkeypatch, failures, broken, calls, attempts):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    seen = []
+
+    def structured(schema, *_):
+        if schema is DagIntentResponse:
+            return intent_response()
+        seen.append(schema)
+        if len(seen) <= failures:
+            raise agent.InvalidProposal("格式無效", diagnostics={"schema_errors": [], "broken_json": broken})
+        return workflow()
+
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值"}, structured,
+        lambda *_args, **_extra: AgentReview(approved=True, reason="符合"), [])
+    assert "plan" in result and len(seen) == calls and len(result["attempts"]) == attempts
+
+
+@pytest.mark.parametrize("listed", ["mean_value", "source::mean_value"])
+def test_a_named_output_is_not_taken_for_a_source_column(monkeypatch, listed):
+    frame = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
+    profile = profile_frame(frame, "dataset", "data.csv", None)
+    monkeypatch.setattr(contract_pipeline, "get_dataset", lambda _id: (frame, profile))
+    response = intent_response()
+    response.intent.requirements[0].required_columns = ["group", "value", listed, "typo"]
+    response.intent.requirements[0].output_columns = ["group", "mean_value"]
+    result = contract_pipeline.prepare(
+        {"dataset_id": "dataset", "prompt": "各組平均值，欄名 group、mean_value"},
+        lambda schema, *_: response if schema is DagIntentResponse else workflow(),
+        lambda *_args, **_extra: AgentReview(approved=True, reason="符合"), [])
+    # A name that is neither in the data nor asked for as output stays, for the planner to report.
+    assert result["intent"]["requirements"][0]["required_columns"] == ["group", "value", "typo"]
+    assert result["intent"]["assumptions"] == ["來源沒有 mean_value 欄位；這是使用者要的輸出，依問題的說明從現有欄位計算。"]
+
+
 def test_prepare_returns_multiple_structured_clarification_questions(monkeypatch):
     frame = pd.DataFrame({"period": ["2025Q1"], "value": [1.0]})
     profile = profile_frame(frame, "dataset", "data.csv", None)

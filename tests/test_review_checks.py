@@ -125,6 +125,12 @@ def test_only_worries_that_all_fail_to_occur_are_dismissed(concerns, approved):
         assert settled is review
 
 
+@pytest.mark.parametrize(("problem", "approved"), [("月份沒有寫成 YYYY-MM", False), (None, True), (" ", True)])
+def test_clearing_the_data_worry_does_not_clear_another_problem(problem, approved):
+    review = AgentReview(approved=False, reason="分數可能為負", data_concerns=[NONE_NEGATIVE], other_problem=problem)
+    assert settle_review(review, FRAMES).approved is approved
+
+
 def test_an_approval_is_left_alone():
     review = AgentReview(approved=True, reason="符合")
     assert settle_review(review, FRAMES) is review

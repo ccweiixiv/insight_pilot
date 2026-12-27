@@ -428,7 +428,8 @@ def _structured_call_impl(schema: type[BaseModel], instruction: str, payload: di
                 message = "模型輸出格式無效：請修正 " + "、".join(formatted or [schema.__name__])
             raise InvalidProposal(message,
                                   proposal=response.proposal,
-                                  diagnostics={"schema_errors": details})
+                                  diagnostics={"schema_errors": details,
+                                               "broken_json": isinstance(error, json.JSONDecodeError)})
         parsed = response.parsed
         return schema.model_validate(parsed.model_dump() if isinstance(parsed, BaseModel) else parsed)
 
@@ -742,8 +743,9 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
             "同一客戶同一天有兩筆用 duplicate。source 與欄名都必須是來源的原始名稱。"
             "需求或缺值政策規定要保留、排除或留空某種資料，而計畫沒有處理時，若資料裡沒有這種資料，結果不受影響，"
             "所以同樣屬於資料狀況，要填 data_concerns。reason 只要用到『若』『可能』『未能確認』這類說法，就必須填。"
-            "data_concerns 必須涵蓋 reason 的全部疑慮。只要有一項疑慮與資料狀況無關，"
-            "或不論資料如何計畫都會算錯、漏掉需求或違反明確要求，data_concerns 就必須留空。"
+            "data_concerns 必須涵蓋 reason 裡取決於資料狀況的全部疑慮。"
+            "不論資料如何都存在的問題（例如算錯、漏掉需求、欄名或日期格式不符要求）另外寫進 other_problem，"
+            "有填時計畫一定退回；沒有這種問題時填 null，不要把資料疑慮重複寫進去。"
             "assert 的 consecutive 會自行依期間排序，與先前是否 sort 無關；assert 未通過會中止分析並回報，"
             "這是使用者要求檢查時的預期結果，來源資料看起來不會通過檢查不是退回理由；"
             "通過會列入執行紀錄，不需要另外輸出驗證結果。計畫多附一張驗證或輔助說明用的表不算錯誤。"

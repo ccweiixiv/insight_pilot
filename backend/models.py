@@ -448,7 +448,9 @@ class AgentReview(BaseModel):
     clarification_options: list[str] = Field(default_factory=list, max_length=4)
     clarification_questions: list[ClarificationPrompt] = Field(default_factory=list, max_length=4)
     data_concerns: list[DataConcern] = Field(default_factory=list, max_length=5, description=(
-        "只在計畫審核退回、且全部理由都取決於來源資料是否有某種狀況時填寫；其他情況留空"))
+        "只在計畫審核退回時填寫：理由中取決於來源資料是否有某種狀況的疑慮；沒有就留空"))
+    other_problem: str | None = Field(default=None, max_length=500, description=(
+        "只在計畫審核退回時填寫：理由中與資料狀況無關、不論資料如何都存在的問題；沒有就填 null"))
 
     @model_validator(mode="after")
     def valid_clarification_choices(self):

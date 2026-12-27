@@ -59,6 +59,8 @@ INTENT_RULES = (
     "不得用它們覆蓋先前已確認的業務定義。"
     "每項需求給唯一 id 與逐字 evidence_quotes。來源欄位使用 source handle。"
     "只有使用者明確指定輸出欄名時才填 output_columns，逐字照抄且不加 source handle；未指定時留空，不可自行命名。"
+    "required_columns 只填 data 裡實際存在的欄位。使用者要的輸出欄位若不在來源中（例如名次、合計、百分比），"
+    "就是要計算的結果，在 calculation 寫明由哪些欄位怎麼算出來，不可當成來源已有的欄位。"
     "若日期文字或業務期間意義無法由問題與欄位說明唯一決定，使用 clarification_questions 釐清。"
     "使用者未另定缺值政策時，採工具的標準有效觀測語意並在 intent 揭露，不要為不影響答案的選擇澄清。"
     "例如 sum 忽略缺值且全空組保留空值；對 sum 而言，將單筆缺值排除或視為零若結果相同，不需詢問使用者。"
@@ -145,6 +147,33 @@ def _unsupported_message(request: UnsupportedRequest) -> str:
     return message
 
 
+def _ask(structured_call, *arguments):
+    """Ask again once when the reply is not JSON; that says nothing about the plan it held."""
+    try:
+        return structured_call(*arguments)
+    except ValueError as exc:
+        if not (getattr(exc, "diagnostics", None) or {}).get("broken_json"):
+            raise
+        event("routing", "json_retry", {"message": str(exc)})
+        return structured_call(*arguments)
+
+
+def _computed_columns(intent: DagIntent, frames) -> DagIntent:
+    """An output the user named is not a source column just because the intent lists it as one."""
+    known = {name for frame in frames.values() for column in map(str, frame.columns)
+             for name in (column, column.split("::", 1)[-1])}
+    computed = []
+    for requirement in intent.requirements:
+        absent = [name for name in requirement.required_columns
+                  if name.split("::", 1)[-1] not in known and name.split("::", 1)[-1] in requirement.output_columns]
+        requirement.required_columns = [name for name in requirement.required_columns if name not in absent]
+        computed += [name.split("::", 1)[-1] for name in absent]
+    if computed:
+        names = "、".join(dict.fromkeys(computed))
+        intent.assumptions.append(f"來源沒有 {names} 欄位；這是使用者要的輸出，依問題的說明從現有欄位計算。")
+    return intent
+
+
 def prepare(state, structured_call, review_workflow, history):
     """Understand requirements, plan a v2 DAG, validate it and request confirmation."""
     request = request_context(state["prompt"])
@@ -175,8 +204,8 @@ def prepare(state, structured_call, review_workflow, history):
     intent_feedback: list[dict[str, Any]] = []
     for number in range(1, MAX_PLANNING_ATTEMPTS + 1):
         try:
-            response = structured_call(
-                DagIntentResponse, INTENT_RULES,
+            response = _ask(
+                structured_call, DagIntentResponse, INTENT_RULES,
                 {"request": request, "data": summaries, "history": history,
                  "source_handles": [{"handle": ref, "name": item["name"]}
                                     for ref, item in summaries.items()],
@@ -213,6 +242,7 @@ def prepare(state, structured_call, review_workflow, history):
             asked = "\n".join([request["original"], *request["revisions"]])
             for requirement in intent.requirements:
                 requirement.output_columns = [name for name in requirement.output_columns if name and name in asked]
+            intent = _computed_columns(intent, frames)
             break
         except ValueError as exc:
             issue = _issue(exc, "intent")
@@ -237,8 +267,8 @@ def prepare(state, structured_call, review_workflow, history):
         workflow = None
         try:
             frames, profiles, summaries = _load(state)
-            workflow = structured_call(
-                ToolWorkflow, WORKFLOW_RULES,
+            workflow = _ask(
+                structured_call, ToolWorkflow, WORKFLOW_RULES,
                 {"request": request, "intent": intent.model_dump(), "data": summaries,
                  "tool_catalog": catalog(version=2), "previous_attempts": attempts,
                  "feedback": feedback},
