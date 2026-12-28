@@ -31,6 +31,7 @@ from backend.models import (
 )
 from backend.storage import records
 from backend.tracing import span
+from backend.units import describe, factor
 
 MAX_ROWS = 1_000_000
 MAX_CELLS = 4_000_000
@@ -43,9 +44,11 @@ class Params(BaseModel):
 class Expr(Params):
     op: Literal["column", "literal", "add", "subtract", "multiply", "divide",
                 "eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not",
-                "is_null", "contains", "starts_with", "concat", "coalesce", "case_when"]
+                "is_null", "contains", "starts_with", "concat", "coalesce", "case_when", "convert_unit"]
     column: str | None = None
     value: Any = None
+    from_unit: str | None = Field(default=None, description="只用於 convert_unit：args 目前的單位，例如仟元")
+    to_unit: str | None = Field(default=None, description="只用於 convert_unit：要換成的單位，例如億元")
     args: list["Expr"] = Field(
         default_factory=list,
         max_length=20,
@@ -61,7 +64,7 @@ class Expr(Params):
             raise ValueError("column expression 需要 column 且不可有 args")
         if self.op == "literal" and self.args:
             raise ValueError("literal expression 不可有 args")
-        arity = {"not": 1, "is_null": 1, "contains": 2, "starts_with": 2}
+        arity = {"not": 1, "is_null": 1, "convert_unit": 1, "contains": 2, "starts_with": 2}
         if self.op in arity and len(self.args) != arity[self.op]:
             raise ValueError(f"{self.op} 需要 {arity[self.op]} 個 args")
         if self.op in {"and", "or"} and len(self.args) < 2:
@@ -74,6 +77,12 @@ class Expr(Params):
             raise ValueError("coalesce 至少需要一個 arg")
         if self.op not in {"column", "literal", "coalesce", "case_when", "and", "or", "concat", *arity} and len(self.args) != 2:
             raise ValueError(f"{self.op} 需要兩個 args")
+        if self.op == "convert_unit":
+            if not self.from_unit or not self.to_unit:
+                raise ValueError("convert_unit 需要 from_unit 與 to_unit")
+            factor(self.from_unit, self.to_unit)
+        elif self.from_unit or self.to_unit:
+            raise ValueError("from_unit 與 to_unit 只適用於 convert_unit")
         return self
 
 
@@ -387,7 +396,9 @@ TOOLS_V2 = {
     "cast": (CastParams, ("轉換數值、日期、文字或布林；失敗可報錯或保留空值。日期文字轉日期用 dtype=date，format 填原文字的寫法；"
              "日期欄位要輸出成 YYYY-MM 等文字用 dtype=text，format 填要輸出的寫法（日期型別本身無法只保留年月）。"
              "format 可用 YYYY-MM、YYYY-MM-DD、YYYY/MM/DD、DD/MM/YYYY、MM/DD/YYYY、YYYYQn 或 %d/%m/%Y %H:%M 這類代碼")),
-    "derive": (DeriveParams, "使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數"),
+    "derive": (DeriveParams, ("使用受限公式樹建立欄位；支援四則、比較、布林、文字 contains/starts_with/concat、coalesce；case_when args 為 condition,value,...,else，總數必須是奇數；"
+               "convert_unit 換算單位，一個 args 加 from_unit、to_unit，倍數由程式計算，例如仟元換億元、分鐘換小時，"
+               "也可用於仟元/坪這類單價")),
     "date": (DateV2Params, "日期分桶、擷取年季月、日曆期間位移或計算期間距離"),
     "aggregate": (AggregateParams, "分組彙總；row_count 計算資料列數，若附帶 column 會忽略；count 才計算指定欄位的非空值，兩者明確區分。min/max 也可用於日期（最早／最晚）與文字（依字元順序），其他統計只接受數值"),
     "window": (WindowParams, "依分組與排序計算 lag/lead/diff/growth/累計/固定列數滾動統計；lag/lead 可取任何型別的欄位，其餘只接受數值；growth 直接輸出 (current-previous)/previous*100 的百分點，不可再乘以 100。各組內依 order_by 重新排序，方向由 ascending 決定，預設由小到大，先前的 sort 無效；最高值在前的名次或累計須設 ascending=false"),
@@ -513,6 +524,11 @@ def _expr_columns(expr: Expr) -> set[str]:
     for child in expr.args:
         found |= _expr_columns(child)
     return found
+
+
+def _conversions(expr: Expr) -> list[str]:
+    own = [describe(expr.from_unit or "", expr.to_unit or "")] if expr.op == "convert_unit" else []
+    return own + [note for child in expr.args for note in _conversions(child)]
 
 
 def _expand_null_checks(node: Any) -> Any:
@@ -971,7 +987,7 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "literal":
         return expr.value
     args = [_eval_expr(child, frame) for child in expr.args]
-    arity = {"not": 1, "is_null": 1, "contains": 2, "starts_with": 2}
+    arity = {"not": 1, "is_null": 1, "convert_unit": 1, "contains": 2, "starts_with": 2}
     if expr.op in arity and len(args) != arity[expr.op]:
         raise ValueError(f"{expr.op} 需要 {arity[expr.op]} 個 args")
     if expr.op == "coalesce" and not args:
@@ -988,6 +1004,9 @@ def _eval_expr(expr: Expr, frame: pd.DataFrame):
     if expr.op == "divide":
         right = args[1].replace(0, np.nan) if isinstance(args[1], pd.Series) else np.nan if args[1] == 0 else args[1]
         return args[0] / right
+    if expr.op == "convert_unit":
+        ratio = factor(expr.from_unit or "", expr.to_unit or "")
+        return args[0] * ratio.numerator / ratio.denominator
     if expr.op in ("eq", "ne") and (args[0] is None or args[1] is None):
         other = args[1] if args[0] is None else args[0]
         nulls = pd.isna(other)
@@ -1128,6 +1147,8 @@ def apply_tool(tool: str, inputs: list[pd.DataFrame], parameters: dict, version:
         for name, expr in p.columns.items():
             result = _eval_expr(expr, out)
             out[name] = result.replace([np.inf, -np.inf], np.nan) if isinstance(result, pd.Series) else result
+            notes += _conversions(expr)
+        notes = list(dict.fromkeys(notes))
     elif isinstance(p, DateV2Params):
         out = df.copy()
         for item in p.operations:

@@ -687,6 +687,8 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
         "即使含百分比欄位也應為 false；已由公式乘以100的欄位仍是百分比數值。"
         "bin 只新增分箱欄位並保留來源全部資料列；來源缺值或固定邊界外會得到空分箱。"
         "需求若排除這些資料列，DAG 必須有明確 filter，purpose 或 explanation 的文字不能取代工具步驟。"
+        "convert_unit 的倍數由程式依 from_unit 與 to_unit 計算，不會算錯；只需核對 from_unit 是來源的單位、"
+        "to_unit 是需求要的單位，並確認沒有漏掉換算。"
         "table_schemas 是程式依 DAG 推導的唯讀診斷，不是 Agent 可設定的計畫參數；"
         "若 DAG 計算正確，不得只因 nullable、units 或 lineage 的推導標註疑似不完整而拒絕或要求 Agent 修改 metadata。"
         "只根據摘要作有限審核，不能宣稱看過全部資料。使用繁體中文，reason 簡潔說明具體依據。"

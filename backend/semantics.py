@@ -5,6 +5,7 @@ import pandas as pd
 
 from backend.contracts import ContractError
 from backend.dates import misordered_text
+from backend.units import same_scale
 
 
 def _dtype(series):
@@ -126,6 +127,19 @@ def validate_semantics(workflow, frames, profiles=None):
             child["type"] != "number" for child in children
         ):
             fail("expression_type", f"{operation} 只接受數值運算元")
+        if operation == "convert_unit":
+            if children[0]["type"] != "number":
+                fail("expression_type", "convert_unit 只接受數值運算元")
+            for unit in children[0]["units"]:
+                if not same_scale(unit, expr["from_unit"]):
+                    fail("unit_mismatch", f"來源欄位的單位是「{unit}」，但 convert_unit 的 from_unit 寫成"
+                                          f"「{expr['from_unit']}」")
+            return {**children[0], "origins": list(origins), "units": [expr["to_unit"]]}
+        if operation in {"add", "subtract"} and any(
+            not same_scale(left, right) for left in children[0]["units"] for right in children[1]["units"]
+        ):
+            fail("unit_mismatch", f"{operation} 的兩邊單位不同（{'、'.join(children[0]['units'])} 與 "
+                                  f"{'、'.join(children[1]['units'])}）；請先用 convert_unit 換成同一單位")
         if operation in {"and", "or", "not"} and any(child["type"] != "boolean" for child in children):
             fail("expression_type", f"{operation} 只接受布林運算元")
         if operation in {"contains", "starts_with"} and children[0]["type"] != "text":

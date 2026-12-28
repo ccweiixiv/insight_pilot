@@ -22,6 +22,7 @@ from backend.semantics import validate_semantics
 from backend.sources import load_sources
 from backend.storage import ConflictError, get_dataset, update_run
 from backend.tracing import event, span
+from backend.units import check_written_factors
 from backend.workflow import (
     catalog,
     chart_specs,
@@ -61,6 +62,7 @@ INTENT_RULES = (
     "只有使用者明確指定輸出欄名時才填 output_columns，逐字照抄且不加 source handle；未指定時留空，不可自行命名。"
     "required_columns 只填 data 裡實際存在的欄位。使用者要的輸出欄位若不在來源中（例如名次、合計、百分比），"
     "就是要計算的結果，在 calculation 寫明由哪些欄位怎麼算出來，不可當成來源已有的欄位。"
+    "需要換算單位時，calculation 只寫從哪個單位換成哪個單位，不要寫倍數，倍數由程式計算。"
     "若日期文字或業務期間意義無法由問題與欄位說明唯一決定，使用 clarification_questions 釐清。"
     "使用者未另定缺值政策時，採工具的標準有效觀測語意並在 intent 揭露，不要為不影響答案的選擇澄清。"
     "例如 sum 忽略缺值且全空組保留空值；對 sum 而言，將單筆缺值排除或視為零若結果相同，不需詢問使用者。"
@@ -90,6 +92,8 @@ WORKFLOW_RULES = (
     "型別不符時先用 cast；部分轉換失敗須明列 errors=null/error 政策，全部非空值失敗會由執行器拒絕。"
     "日期歧義不可猜測。YYYYQn 季度文字以 cast 的 format=YYYYQn 轉為 date；YYYY-MM 可直接使用同名 format。"
     "公司財年 YYYYQn 也可轉成日期代理鍵作財年座標的排序與連續性檢查，但不可宣稱為實際自然季度末。"
+    "換算單位（仟元換億元、公斤換公噸、分鐘換小時）一律用 derive 的 convert_unit，填 from_unit 與 to_unit，"
+    "倍數由程式計算，不可自行乘除倍數；intent 若寫了倍數也不要採用。"
     "跨期運算須明列 order、by、period_grain 與 require_consecutive。"
     "window 的 growth 已直接計算 (current-previous)/previous*100 並輸出百分點；"
     "若需求是百分比欄位，直接使用其輸出，不可再用 derive 乘以100。"
@@ -279,6 +283,7 @@ def prepare(state, structured_call, review_workflow, history):
             workflow = expand_null_checks(workflow)
             with span("dag_validation", {"attempt": number}) as trace:
                 validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)
+                check_written_factors(workflow, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
                 workflow = mark_growth_axes(workflow)
                 trimmed = drop_helper_dates(workflow, intent, schemas)
