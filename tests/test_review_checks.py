@@ -35,6 +35,10 @@ def where(column, op, value=None):
     (concern("group_without_match", by=["dept"], conditions=[where("score", "gt", "0")]), True),
     (concern("group_without_match", by=["dept"], conditions=[where("score", "not_null")]), False),
     (concern("group_without_match", by=["dept"], conditions=[where("score", "ne", "5")]), False),
+    # Without groups the question is whether the table has any such row at all.
+    (concern("group_without_match", conditions=[where("dept", "eq", "A")]), False),
+    (concern("group_without_match", conditions=[where("dept", "eq", "C")]), True),
+    (concern("group_without_match", conditions=[where("dept", "eq", "B"), where("score", "gt", "0")]), True),
     (concern("period_gap", column="month", grain="month"), True),
     (concern("period_gap", column="month", grain="month", by=["dept"]), False),
     # Grouping by the period itself would leave no gap to find.
@@ -53,7 +57,9 @@ def test_the_state_is_looked_up_in_the_source(item, expected):
     concern("rows_match", conditions=[where("score", "eq", "abc")]),
     concern("rows_match", conditions=[where("dept", "gt", "A")]),
     concern("rows_match", conditions=[where("score", "eq")]),
-    concern("group_without_match", conditions=[where("score", "gt", "0")]),
+    # Nothing says what to look for, so the review more likely left out the groups it meant.
+    concern("group_without_match", conditions=[where("score", "not_null")]),
+    concern("group_without_match", conditions=[where("score", "ne", "0")]), concern("group_without_match"),
     concern("rows_match", conditions=[where("score", "lt", "0"), where("score", "ge", "101")]),
     concern("rows_match", conditions=[where("note", "is_null"), where("note", "is_blank")]),
     concern("rows_match", conditions=[where("dept", "eq", "C"), where("dept", "eq", "D")]),

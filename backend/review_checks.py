@@ -114,9 +114,12 @@ def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame],
         if concern.kind == "rows_match":
             return bool(_all_match(frame, concern.conditions).any())
         if concern.kind == "group_without_match":
-            if not concern.by:
-                return None
             matched = _all_match(frame, concern.conditions)
+            if not concern.by:
+                # "No TSMC row" is about the whole table. "No valid score" names nothing to look
+                # for, so the review more likely left out the groups it meant.
+                sought = any(item.op in ("eq", "gt", "ge", "lt", "le") for item in concern.conditions)
+                return not matched.any() if sought else None
             return bool((~matched.groupby([frame[name] for name in concern.by], dropna=False).any()).any())
         if concern.kind == "duplicate":
             return bool(frame.duplicated(concern.by).any()) if concern.by else None
