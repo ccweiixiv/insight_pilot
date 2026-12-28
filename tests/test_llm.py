@@ -217,6 +217,32 @@ def test_codex_deterministically_closes_parameters_before_step_purpose() -> None
         provider.close()
 
 
+@pytest.mark.parametrize("missing", [
+    # Two steps with the same slip, then one step that leaves two objects open.
+    ('{"steps":[{"id":"a","parameters":{"columns":{"x":1},"purpose":"p"},'
+     '{"id":"b","parameters":{},"purpose":"q"},'
+     '{"id":"c","parameters":{"columns":{"x":1},"purpose":"p"},{"id":"d","parameters":{},"purpose":"q"}]}'),
+    ('{"steps":[{"id":"a","parameters":{"columns":{"x":1,"purpose":"p"},'
+     '{"id":"b","parameters":{},"purpose":"q"},'
+     '{"id":"c","parameters":{"columns":{"x":1}},"purpose":"p"},{"id":"d","parameters":{},"purpose":"q"}]}'),
+])
+def test_codex_closes_every_open_step_without_asking_the_model_again(missing) -> None:
+    thread = FakeThread(FakeTurn(result(json.dumps({"payload_json": missing}))))
+    provider = llm.CodexProvider(client_factory=lambda: FakeClient(thread))
+    try:
+        generated = provider.generate_structured(DynamicStepsOutput, "Return steps", {})
+        assert generated.parsing_error is None
+        assert generated.parsed == DynamicStepsOutput(steps=[
+            {"id": "a", "parameters": {"columns": {"x": 1}}, "purpose": "p"},
+            {"id": "b", "parameters": {}, "purpose": "q"},
+            {"id": "c", "parameters": {"columns": {"x": 1}}, "purpose": "p"},
+            {"id": "d", "parameters": {}, "purpose": "q"},
+        ])
+        assert len(thread.turn_calls) == 1
+    finally:
+        provider.close()
+
+
 def test_codex_text_output_and_usage() -> None:
     turn = FakeTurn(result("分析完成"))
     provider = llm.CodexProvider(client_factory=lambda: FakeClient(FakeThread(turn)))

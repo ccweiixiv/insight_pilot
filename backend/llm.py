@@ -125,24 +125,26 @@ def _repair_json_object_boundary(encoded: str, error: json.JSONDecodeError) -> s
 
     In a workflow step the model sometimes emits ``...,"purpose":...},{"id":...``
     while the ``parameters`` object is still open.  The parser then encounters the
-    next step object where it expects another property name.  Only accept the
-    repair when inserting one closing brace before the nearest purpose makes the
-    complete payload valid JSON.
+    next step object where it expects another property name.  Steps built alike tend
+    to repeat the slip, so insert one closing brace before the nearest purpose for
+    each such error, and accept the result only when the complete payload is valid JSON.
     """
-    if (error.msg != "Expecting property name enclosed in double quotes"
-            or error.pos >= len(encoded) or encoded[error.pos] != "{"):
-        return None
-    marker = encoded.rfind(',"purpose"', 0, error.pos)
-    step = encoded.rfind('{"id"', 0, error.pos)
-    parameters = encoded.rfind(',"parameters":{', step, error.pos)
-    if marker < 0 or step < 0 or parameters < 0 or not step < parameters < marker:
-        return None
-    candidate = encoded[:marker] + "}" + encoded[marker:]
-    try:
-        json.loads(candidate)
-    except json.JSONDecodeError:
-        return None
-    return candidate
+    candidate = encoded
+    while True:
+        if (error.msg != "Expecting property name enclosed in double quotes"
+                or error.pos >= len(candidate) or candidate[error.pos] != "{"):
+            return None
+        marker = candidate.rfind(',"purpose"', 0, error.pos)
+        step = candidate.rfind('{"id"', 0, error.pos)
+        parameters = candidate.rfind(',"parameters":{', step, error.pos)
+        if marker < 0 or step < 0 or parameters < 0 or not step < parameters < marker:
+            return None
+        candidate = candidate[:marker] + "}" + candidate[marker:]
+        try:
+            json.loads(candidate)
+            return candidate
+        except json.JSONDecodeError as next_error:
+            error = next_error
 
 
 class OpenAIProvider:
