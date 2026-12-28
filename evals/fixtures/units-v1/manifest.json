@@ -1,0 +1,38 @@
+{
+  "generator_version": 1,
+  "synthetic": true,
+  "datasets": {
+    "listed_revenue.csv": {
+      "rows": 5,
+      "sha256": "7d2bbe935fc1731fbe8fe48e9f0ccac715c8bf059ca0ed7fd4f13bd6ef043a1d"
+    },
+    "region_sales.csv": {
+      "rows": 6,
+      "sha256": "7b6cb7ebc5cca182867ef68d1a7d59f6c70ea161884eff342c30d30230df06ed"
+    },
+    "furniture_orders.csv": {
+      "rows": 7,
+      "sha256": "de869718e92a1813127ac8f9e83baa7444c5c1690bda1d894b071ebb8df43040"
+    },
+    "ministry_budget.csv": {
+      "rows": 5,
+      "sha256": "98574f2ac3e4b9efc3b3fd2bf77a37168af70248f48058cc349f56986ad53d35"
+    },
+    "shipments.csv": {
+      "rows": 5,
+      "sha256": "82a53f27bd1463f32a64e12e582b5b9ad4886a6b23b049c67b89ec0ba21802cf"
+    },
+    "machine_runs.csv": {
+      "rows": 5,
+      "sha256": "91d0ce16074343e814d6afe6bce9cbed5ab703b136dd4adf13aee6daf1b04f43"
+    },
+    "overseas_revenue.csv": {
+      "rows": 5,
+      "sha256": "a08efce2d84bb7e4eb7a959e3f9feafad19625abfaa9fd2c3ae6878bfedae4c7"
+    },
+    "city_cases.csv": {
+      "rows": 3,
+      "sha256": "7bb67b4d5977240a411966cd0f7e445830c8c6b10cb63cc30f585101adf7ba67"
+    }
+  }
+}

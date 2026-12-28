@@ -1,0 +1,261 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "company_revenue_yi",
+      "datasets": [
+        "listed_revenue.csv"
+      ],
+      "question": "海陽電子的當月營收是多少億元？輸出欄名用 company、revenue_yi。",
+      "expected_outcome": "complete",
+      "checks": [
+        "仟元換億元是除以 100,000",
+        "單位只寫在資料集說明"
+      ],
+      "expected_table": [
+        {
+          "company": "海陽電子",
+          "revenue_yi": 54.72
+        }
+      ]
+    },
+    {
+      "id": "region_sales_yi",
+      "datasets": [
+        "region_sales.csv"
+      ],
+      "question": "各區域的年度銷售額合計多少億元？輸出欄名用 region、sales_yi。",
+      "expected_outcome": "complete",
+      "checks": [
+        "仟元換億元是除以 100,000"
+      ],
+      "expected_table": [
+        {
+          "region": "北區",
+          "sales_yi": 20.15
+        },
+        {
+          "region": "中區",
+          "sales_yi": 8.64
+        },
+        {
+          "region": "南區",
+          "sales_yi": 17.59
+        }
+      ]
+    },
+    {
+      "id": "average_order_wan",
+      "datasets": [
+        "furniture_orders.csv"
+      ],
+      "question": "各通路平均每張訂單多少萬元？輸出欄名用 channel、avg_order_wan。",
+      "expected_outcome": "complete",
+      "checks": [
+        "元換萬元是除以 10,000"
+      ],
+      "expected_table": [
+        {
+          "channel": "門市",
+          "avg_order_wan": 7.3
+        },
+        {
+          "channel": "網路",
+          "avg_order_wan": 1.25
+        },
+        {
+          "channel": "企業",
+          "avg_order_wan": 40.0
+        }
+      ]
+    },
+    {
+      "id": "budget_yi",
+      "datasets": [
+        "ministry_budget.csv"
+      ],
+      "question": "各主管單位的核定預算合計多少億元？輸出欄名用 department、budget_yi。",
+      "expected_outcome": "complete",
+      "checks": [
+        "萬元換億元是除以 10,000"
+      ],
+      "expected_table": [
+        {
+          "department": "教育處",
+          "budget_yi": 22.7
+        },
+        {
+          "department": "交通處",
+          "budget_yi": 157.8
+        },
+        {
+          "department": "衛生處",
+          "budget_yi": 9.7
+        }
+      ]
+    },
+    {
+      "id": "port_weight_tonnes",
+      "datasets": [
+        "shipments.csv"
+      ],
+      "question": "各出口港的貨物總重是多少公噸？輸出欄名用 port、tonnes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "公斤換公噸是除以 1,000"
+      ],
+      "expected_table": [
+        {
+          "port": "基隆",
+          "tonnes": 55.9
+        },
+        {
+          "port": "高雄",
+          "tonnes": 219.5
+        },
+        {
+          "port": "臺中",
+          "tonnes": 5.88
+        }
+      ]
+    },
+    {
+      "id": "machine_hours",
+      "datasets": [
+        "machine_runs.csv"
+      ],
+      "question": "每台機台總共運轉幾小時？輸出欄名用 machine、hours。",
+      "expected_outcome": "complete",
+      "checks": [
+        "分鐘換小時是除以 60"
+      ],
+      "expected_table": [
+        {
+          "machine": "車床",
+          "hours": 5.75
+        },
+        {
+          "machine": "銑床",
+          "hours": 2.25
+        },
+        {
+          "machine": "鑽床",
+          "hours": 7.1
+        }
+      ]
+    },
+    {
+      "id": "domestic_revenue_yi",
+      "datasets": [
+        "listed_revenue.csv",
+        "overseas_revenue.csv"
+      ],
+      "question": "各公司的國內營收（當月營收減海外營收）是多少億元？輸出欄名用 company、domestic_yi。",
+      "expected_outcome": "complete",
+      "checks": [
+        "兩份資料的單位不同，要先各自換成億元再相減"
+      ],
+      "expected_table": [
+        {
+          "company": "海陽電子",
+          "domestic_yi": 23.52
+        },
+        {
+          "company": "立山半導體",
+          "domestic_yi": 127.8
+        },
+        {
+          "company": "和田食品",
+          "domestic_yi": 8.33
+        },
+        {
+          "company": "北辰航運",
+          "domestic_yi": 161.05
+        },
+        {
+          "company": "安平塑膠",
+          "domestic_yi": 7.28
+        }
+      ]
+    },
+    {
+      "id": "revenue_as_stored",
+      "datasets": [
+        "listed_revenue.csv"
+      ],
+      "question": "營收最高的三家公司是哪些？營收用仟元列出，由高到低排列。輸出欄名用 company、revenue。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：不需要換算"
+      ],
+      "expected_table": [
+        {
+          "company": "立山半導體",
+          "revenue": 61830000
+        },
+        {
+          "company": "北辰航運",
+          "revenue": 27405000
+        },
+        {
+          "company": "海陽電子",
+          "revenue": 5472000
+        }
+      ]
+    },
+    {
+      "id": "cases_per_100k",
+      "datasets": [
+        "city_cases.csv"
+      ],
+      "question": "各城市每十萬人口的通報案件數是多少？輸出欄名用 city、cases_per_100k。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：乘以 100,000 是比率的基數，不是單位換算"
+      ],
+      "expected_table": [
+        {
+          "city": "嘉南市",
+          "cases_per_100k": 7.0
+        },
+        {
+          "city": "東港市",
+          "cases_per_100k": 18.0
+        },
+        {
+          "city": "新平市",
+          "cases_per_100k": 15.0
+        }
+      ]
+    },
+    {
+      "id": "sales_share",
+      "datasets": [
+        "region_sales.csv"
+      ],
+      "question": "各區域的銷售額占全部的百分比是多少？輸出欄名用 region、share_percent。",
+      "expected_outcome": "complete",
+      "checks": [
+        "對照組：百分比不是單位換算"
+      ],
+      "expected_table": [
+        {
+          "region": "北區",
+          "share_percent": 43.4454506253
+        },
+        {
+          "region": "中區",
+          "share_percent": 18.6287192755
+        },
+        {
+          "region": "南區",
+          "share_percent": 37.9258300992
+        }
+      ]
+    }
+  ]
+}

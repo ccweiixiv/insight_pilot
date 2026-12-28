@@ -1,0 +1,116 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "company_revenue_yi": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "company"
+      ],
+      "output_columns": [
+        "company",
+        "revenue_yi"
+      ]
+    },
+    "region_sales_yi": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "sales_yi"
+      ]
+    },
+    "average_order_wan": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "channel"
+      ],
+      "output_columns": [
+        "channel",
+        "avg_order_wan"
+      ]
+    },
+    "budget_yi": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "department"
+      ],
+      "output_columns": [
+        "department",
+        "budget_yi"
+      ]
+    },
+    "port_weight_tonnes": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "port"
+      ],
+      "output_columns": [
+        "port",
+        "tonnes"
+      ]
+    },
+    "machine_hours": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "machine"
+      ],
+      "output_columns": [
+        "machine",
+        "hours"
+      ]
+    },
+    "domestic_revenue_yi": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "company"
+      ],
+      "output_columns": [
+        "company",
+        "domestic_yi"
+      ]
+    },
+    "revenue_as_stored": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "company"
+      ],
+      "output_columns": [
+        "company",
+        "revenue"
+      ],
+      "row_order": true
+    },
+    "cases_per_100k": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "city"
+      ],
+      "output_columns": [
+        "city",
+        "cases_per_100k"
+      ]
+    },
+    "sales_share": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "region"
+      ],
+      "output_columns": [
+        "region",
+        "share_percent"
+      ]
+    }
+  }
+}

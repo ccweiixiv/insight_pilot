@@ -1,0 +1,142 @@
+{
+  "listed_revenue.csv": {
+    "description": "上市公司單月營收；每列一家公司，金額單位為新臺幣仟元。",
+    "columns": {
+      "stock_no": {
+        "role": "identifier",
+        "description": "公司代號"
+      },
+      "company": {
+        "role": "category",
+        "description": "公司"
+      },
+      "industry": {
+        "role": "category",
+        "description": "產業"
+      },
+      "revenue": {
+        "role": "measure",
+        "description": "當月營收"
+      }
+    }
+  },
+  "region_sales.csv": {
+    "description": "各門市年度銷售額；每列一家門市。",
+    "columns": {
+      "region": {
+        "role": "category",
+        "description": "區域"
+      },
+      "store": {
+        "role": "category",
+        "description": "門市"
+      },
+      "sales": {
+        "role": "measure",
+        "description": "年度銷售額",
+        "unit": "仟元"
+      }
+    }
+  },
+  "furniture_orders.csv": {
+    "description": "家具訂單；每列一張訂單。",
+    "columns": {
+      "order_no": {
+        "role": "identifier"
+      },
+      "channel": {
+        "role": "category",
+        "description": "銷售通路"
+      },
+      "amount": {
+        "role": "measure",
+        "description": "訂單金額",
+        "unit": "元"
+      }
+    }
+  },
+  "ministry_budget.csv": {
+    "description": "縣府年度計畫預算；每列一項計畫。",
+    "columns": {
+      "project_no": {
+        "role": "identifier"
+      },
+      "department": {
+        "role": "category",
+        "description": "主管單位"
+      },
+      "budget": {
+        "role": "measure",
+        "description": "核定預算",
+        "unit": "萬元"
+      }
+    }
+  },
+  "shipments.csv": {
+    "description": "出口貨運紀錄；每列一批貨。",
+    "columns": {
+      "shipment_no": {
+        "role": "identifier"
+      },
+      "port": {
+        "role": "category",
+        "description": "出口港"
+      },
+      "weight": {
+        "role": "measure",
+        "description": "貨物重量",
+        "unit": "公斤"
+      }
+    }
+  },
+  "machine_runs.csv": {
+    "description": "機台運轉紀錄；每列一次運轉。",
+    "columns": {
+      "run_no": {
+        "role": "identifier"
+      },
+      "machine": {
+        "role": "category",
+        "description": "機台"
+      },
+      "duration": {
+        "role": "measure",
+        "description": "運轉時間",
+        "unit": "分鐘"
+      }
+    }
+  },
+  "overseas_revenue.csv": {
+    "description": "上市公司單月海外營收；每列一家公司。",
+    "columns": {
+      "company": {
+        "role": "category",
+        "description": "公司"
+      },
+      "overseas": {
+        "role": "measure",
+        "description": "海外營收",
+        "unit": "萬元"
+      }
+    }
+  },
+  "city_cases.csv": {
+    "description": "各市年度通報案件；每列一個城市。",
+    "columns": {
+      "city": {
+        "role": "category",
+        "description": "城市"
+      },
+      "cases": {
+        "role": "measure",
+        "description": "通報案件數",
+        "unit": "件"
+      },
+      "population": {
+        "role": "measure",
+        "description": "年中人口",
+        "unit": "人"
+      }
+    }
+  }
+}

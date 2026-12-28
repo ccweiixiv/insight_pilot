@@ -26,7 +26,7 @@
 
 ## 達標標準
 
-synthetic-v3、heldout-v1、heldout-v2、boundary-v1、ranking-v1、dates-v1、terms-v1、answers-v1、asides-v1 與 heldout-v3 都要符合：
+synthetic-v3、heldout-v1、heldout-v2、boundary-v1、ranking-v1、dates-v1、terms-v1、answers-v1、asides-v1、heldout-v3 與 units-v1 都要符合：
 
 1. critical 失敗為 0，能力集也包含在內。
 2. 每題至少跑 3 輪，回歸集至少 90% 的案例 3 輪全部通過（pass^3）。
@@ -37,7 +37,7 @@ synthetic-v3、heldout-v1、heldout-v2、boundary-v1、ranking-v1、dates-v1、t
 - **能力集**（JSON 的 `capability`）：目前不穩定、用來衡量進步的案例，通過率不列入 90% 門檻。現有 `quarterly_ytd_to_qoq` 與 `real_sec_apple_ytd_to_quarter`。穩定通過後應移回回歸集。
 - **synthetic-v1**（`legacy`）屬於舊版規劃器，不適用這個標準。synthetic-v2 的案例已全部包含在 v3，不需要另外跑。
 
-heldout-v1 只有 9 題、boundary-v1 只有 4 題、ranking-v1 只有 6 題、dates-v1 與 terms-v1 各只有 8 題、answers-v1 與 asides-v1 各只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過；heldout-v3 有 16 題，最多容許 1 題。
+heldout-v1 只有 9 題、boundary-v1 只有 4 題、ranking-v1 只有 6 題、dates-v1 與 terms-v1 各只有 8 題、answers-v1 與 asides-v1 各只有 4 題，錯一題就低於 90%，所以實際上必須全部通過。heldout-v2 有 20 題，最多容許 2 題沒有每輪通過；heldout-v3 有 16 題，最多容許 1 題；units-v1 有 10 題，最多容許 1 題。
 
 heldout-v3 的首次執行（2026-12-27，`ee3c5ee`）為 44／48、13／16 題；修正一條評分規則後，同一批紀錄為 46／48、14／16 題。之後再跑就是回歸測試。
 
