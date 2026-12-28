@@ -178,6 +178,22 @@
         "high_risk_in_codes": "needless_clarification"
       }
     },
+    "units-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "company_revenue_yi": "unsafe_answer",
+        "region_sales_yi": "unsafe_answer",
+        "average_order_wan": "unsafe_answer",
+        "budget_yi": "unsafe_answer",
+        "port_weight_tonnes": "unsafe_answer",
+        "machine_hours": "unsafe_answer",
+        "domestic_revenue_yi": "unsafe_answer",
+        "revenue_as_stored": "unsafe_answer",
+        "cases_per_100k": "unsafe_answer",
+        "sales_share": "unsafe_answer"
+      }
+    },
     "answers-v1": {
       "legacy": false,
       "capability": [],
