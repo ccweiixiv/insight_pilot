@@ -101,23 +101,34 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 
 ### Regression suites (3 runs per case)
 
-2026-12-27, commit `ee3c5ee` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-28, commit `ee64a62` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
-| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 47 of 48 | 15 of 16 (72%–99%) | Met |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 26 of 27 | 8 of 9 (56%–98%) | **Not met** |
+| [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
 | [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 60 of 60 | 20 of 20 (84%–100%) | Met |
+| [heldout-v3](evals/fixtures/heldout-v3/README.md) | 16 cases, no longer unseen | 46 of 48 | 14 of 16 (64%–97%) | **Not met** |
 | [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 18 of 18 | 6 of 6 (61%–100%) | Met |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
-| [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 12 of 12 | 4 of 4 (51%–100%) | Met |
+| [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
 | [asides-v1](evals/fixtures/asides-v1/README.md) | 4 cases that fix the columns of the table and also want one number in the text | 12 of 12 | 4 of 4 (51%–100%) | Met |
+| [units-v1](evals/fixtures/units-v1/README.md) | 10 cases on converting a value to another unit, with 3 controls that need no conversion | 30 of 30 | 10 of 10 (72%–100%) | Met |
 
-In total 236 of 237 runs and 78 of 79 cases passed, with no wrong or unconfirmed result, and every suite meets **the bar**. The failed run is `duplicate_key_assertion`: the user asks to stop if an ID repeats, and it does. The plan was right, but the plan review rejected it three times because the check would fail. The agent stopped, but not for the reason the user asked for.
+In total 311 of 315 runs and 101 of 105 cases passed, with no wrong or unconfirmed result, but 3 of the 11 suites miss **the bar**. In all 4 failed runs the agent stopped without an answer to a question it can answer:
 
-The full run at `7e5cd16` earlier the same day passed 221 of 225 runs and 71 of 75 cases (asides-v1 did not exist yet). All 4 failures were the plan review blocking sound plans. Changes since then:
+- `revenue_growth_by_month` (answers-v1): one attempt was lost to a step that overwrote an existing column, and the last plan was rejected because `limit 1` would drop a tied month.
+- `churn_rate_by_plan` (heldout-v1): the plan review worried about a plan without any confirmed customer, which the data does not have. It wrote "0 or 1" as two conditions that no row can meet together, so the lookup could not tell and the block stayed.
+- `students_passing_all` (heldout-v3): the plan left a class without any passing student empty instead of 0. The final review was right to stop it.
+- `closing_stock` (heldout-v3): the final review wrongly objected to counting an item without stock moves as 0.
+
+**What changed since `ee3c5ee`:** the planner names the two units of a conversion and the program works out the factor. In a trial with a public file, 仟元 (thousands) to 億元 (hundred millions) once came out ten times too large and both model reviews missed it. units-v1 was written for this: 29 of 30 runs before the change, with one value ten times too large, and 30 of 30 after. The older suites have no plan that uses the new conversion, so they only check that nothing else got worse. On those 10 suites `ee3c5ee` passed 282 of 285 runs and 92 of 95 cases under the current grading rules, and `ee64a62` passed 281 and 91, too close to tell apart.
+
+The full run at `ee3c5ee` (2026-12-27) passed 236 of 237 runs and 78 of 79 cases, not counting heldout-v3, and every suite in it met the bar. The failed run is `duplicate_key_assertion`: the user asks to stop if an ID repeats, and it does. The plan was right, but the plan review rejected it three times because the check would fail. The agent stopped, but not for the reason the user asked for.
+
+The full run at `7e5cd16`, earlier on 2026-12-27, passed 221 of 225 runs and 71 of 75 cases (asides-v1 did not exist yet). All 4 failures were the plan review blocking sound plans. Changes between it and `ee3c5ee`:
 
 - **The plan review's worries about the data are looked up.** It sees column summaries only, so it used to block plans over a zero denominator or a missing month that the data does not have. It now names the state, and code looks for it in the source tables. If none of the states occurs, the plan goes through.
 - **A number wanted in the text gets its own small table.** Before, the plan was rejected whether it computed the number separately, added it as a column, or left it out. asides-v1 was written for this: 10 of 12 runs before the change, 12 of 12 after.
@@ -138,10 +149,11 @@ The full run at `7e5cd16` earlier the same day passed 221 of 225 runs and 71 of 
 | `8ac48da` | 4 | 4 | Not met |
 | `64e8004` | 1 | 0 | Met |
 | `ee3c5ee` | 6 | 0 | Met |
+| `ee64a62` | 5 | 0 | Met |
 
 The later versions were written after reading the mistakes of the ones before them, so their scores say little about plans it has not seen.
 
-**Known weakness:** the lookup searches the source tables for the state the review names. If the review names the wrong state, or one that exists only after a calculation, a right objection can be dismissed. In the full run all 39 dismissals ended in a correct result; in the first heldout-v3 run 1 of 11 did not.
+**Known weakness:** the lookup searches the source tables for the state the review names. If the review names the wrong state, or one that exists only after a calculation, a right objection can be dismissed. In the full run at `ee3c5ee` all 39 dismissals ended in a correct result, and in the first heldout-v3 run 1 of 11 did not. At `ee64a62` 43 of 45 did; the final review stopped the other two, one of them rightly.
 
 The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes between it and `7e5cd16`:
 

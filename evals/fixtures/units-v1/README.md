@@ -17,6 +17,10 @@ agent was changed.
 | cases_per_100k | none, 100,000 is the base of a rate (control) |
 | sales_share | none, a percentage (control) |
 
+The first run (2026-12-28, `15b7d03`, before the change, 3 runs per case) passed 29 of 30 runs:
+`company_revenue_yi` was once ten times too large. With the factor worked out by the program
+(`ee64a62`) all 30 passed.
+
 ```bash
 uv run python -m scripts.run_evals --suite evals/fixtures/units-v1 --repeat 3 --output eval-results/units-v1
 ```
