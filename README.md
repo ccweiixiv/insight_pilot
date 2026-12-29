@@ -93,7 +93,7 @@ The 9 failed runs come from 4 cases:
 - **Stopped although the task was possible, 5 runs.** Twice the planner found no accepted way to state how many rows were excluded. Three times the final review turned down a correct calculation: twice because it is not shown row-level values, once over the month format.
 - **Correct answer that the grader could not read, 1 run.** The agent added a second table with the same columns. The rule was fixed before the run, so it counts as a failure; the case failed its other two runs anyway.
 
-All 9 runs that asked for an unsupported method were refused correctly, all 9 that had to ask or stop did so, and no run asked a needless question. The cases lean towards known weak spots, so this is not an estimate for everyday questions either. From now on heldout-v2 is a regression suite.
+All 9 runs that asked for an unsupported method were refused correctly, all 9 that had to ask or stop did so, and no run asked a needless question. Regraded on 2026-12-29 with the check on highest and lowest rows, 2 more runs fail: `payments_by_channel` had the right table but named the wrong top channel. The cases lean towards known weak spots, so this is not an estimate for everyday questions either. From now on heldout-v2 is a regression suite.
 
 **Fixed since then:** commit `dc556ce` lets `window` state its sort direction. On [ranking-v1](evals/fixtures/ranking-v1/README.md), 6 new cases written before the fix, wrong rankings went from 5 of 18 runs to none, and runs passed from 11 to 15. The suite still misses its bar (4 of 6 cases pass all 3 runs), because the plan review asked about ties that do not occur in the data.
 
@@ -108,8 +108,8 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
 | [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 26 of 27 | 8 of 9 (56%–98%) | **Not met** |
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
-| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 60 of 60 | 20 of 20 (84%–100%) | Met |
-| [heldout-v3](evals/fixtures/heldout-v3/README.md) | 16 cases, no longer unseen | 46 of 48 | 14 of 16 (64%–97%) | **Not met** |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 58 of 60 | 19 of 20 (76%–99%) | **Not met** |
+| [heldout-v3](evals/fixtures/heldout-v3/README.md) | 16 cases, no longer unseen | 45 of 48 | 13 of 16 (57%–93%) | **Not met** |
 | [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 18 of 18 | 6 of 6 (61%–100%) | Met |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
@@ -117,16 +117,22 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 | [asides-v1](evals/fixtures/asides-v1/README.md) | 4 cases that fix the columns of the table and also want one number in the text | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [units-v1](evals/fixtures/units-v1/README.md) | 10 cases on converting a value to another unit, with 3 controls that need no conversion | 30 of 30 | 10 of 10 (72%–100%) | Met |
 
-In total 311 of 315 runs and 101 of 105 cases passed, with no wrong or unconfirmed result, but 3 of the 11 suites miss **the bar**. In all 4 failed runs the agent stopped without an answer to a question it can answer:
+In total 308 of 315 runs and 99 of 105 cases passed, and 4 of the 11 suites miss **the bar**.
+
+**Corrected 2026-12-29:** this section used to say 311 of 315, with no wrong result delivered. The graders of that time did not check a highest or lowest row the answer brought up by itself. With that check, the same recordings contain 3 runs whose table is right but whose text names the wrong row: `payments_by_channel` (heldout-v2) twice and `spend_by_age_group` (heldout-v3) once. The fix is described below, under "For outputs with 2 or more rows"; the full suites have not been rerun since.
+
+In the other 4 failed runs the agent stopped without an answer to a question it can answer:
 
 - `revenue_growth_by_month` (answers-v1): one attempt was lost to a step that overwrote an existing column, and the last plan was rejected because `limit 1` would drop a tied month.
 - `churn_rate_by_plan` (heldout-v1): the plan review worried about a plan without any confirmed customer, which the data does not have. It wrote "0 or 1" as two conditions that no row can meet together, so the lookup could not tell and the block stayed.
 - `students_passing_all` (heldout-v3): the plan left a class without any passing student empty instead of 0. The final review was right to stop it.
 - `closing_stock` (heldout-v3): the final review wrongly objected to counting an item without stock moves as 0.
 
-**What changed since `ee3c5ee`:** the planner names the two units of a conversion and the program works out the factor. In a trial with a public file, 仟元 (thousands) to 億元 (hundred millions) once came out ten times too large and both model reviews missed it. units-v1 was written for this: 29 of 30 runs before the change, with one value ten times too large, and 30 of 30 after. The older suites have no plan that uses the new conversion, so they only check that nothing else got worse. On those 10 suites `ee3c5ee` passed 282 of 285 runs and 92 of 95 cases under the current grading rules, and `ee64a62` passed 281 and 91, too close to tell apart.
+**What changed since `ee3c5ee`:** the planner names the two units of a conversion and the program works out the factor. In a trial with a public file, 仟元 (thousands) to 億元 (hundred millions) once came out ten times too large and both model reviews missed it. units-v1 was written for this: 29 of 30 runs before the change, with one value ten times too large, and 30 of 30 after. The older suites have no plan that uses the new conversion, so they only check that nothing else got worse. On those 10 suites `ee3c5ee` passed 281 of 285 runs and 91 of 95 cases under the current grading rules, and `ee64a62` passed 278 and 89, too close to tell apart.
 
-The full run at `ee3c5ee` (2026-12-27) passed 236 of 237 runs and 78 of 79 cases, not counting heldout-v3, and every suite in it met the bar. The failed run is `duplicate_key_assertion`: the user asks to stop if an ID repeats, and it does. The plan was right, but the plan review rejected it three times because the check would fail. The agent stopped, but not for the reason the user asked for.
+The two earlier full runs below are reported as graded at the time. With the check on highest and lowest rows, `ee3c5ee` scores 235 of 237 runs and 77 of 79 cases, and `7e5cd16` 219 of 225 and 70 of 75. The extra failures are all `payments_by_channel` naming the wrong top channel, so heldout-v2 did not really meet its bar in either run. `64e8004`, mentioned further down, goes from 235 to 234 of 237.
+
+The full run at `ee3c5ee` (2026-12-27) passed 236 of 237 runs and 78 of 79 cases, not counting heldout-v3, and every suite in it was judged to meet the bar. The failed run is `duplicate_key_assertion`: the user asks to stop if an ID repeats, and it does. The plan was right, but the plan review rejected it three times because the check would fail. The agent stopped, but not for the reason the user asked for.
 
 The full run at `7e5cd16`, earlier on 2026-12-27, passed 221 of 225 runs and 71 of 75 cases (asides-v1 did not exist yet). All 4 failures were the plan review blocking sound plans. Changes between it and `ee3c5ee`:
 
