@@ -14,7 +14,8 @@
       "output_columns": [
         "region",
         "total_amount"
-      ]
+      ],
+      "row_order": true
     },
     "broadcast_region_share": {
       "workflow_version": 2,
@@ -293,6 +294,7 @@
       "row_keys": [
         "fiscal_period"
       ],
+      "row_order": true,
       "output_columns": [
         "fiscal_period",
         "quarterly_revenue_usd_millions",

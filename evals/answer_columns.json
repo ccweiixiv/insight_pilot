@@ -1,0 +1,58 @@
+{
+  "synthetic-v3": {
+    "broadcast_region_share": {"total_amount": "total_amount|總額|金額|合計(?!占|佔)", "share_percent": "share_percent|占比|佔比|占總|佔總|比例|百分比"},
+    "quarterly_ytd_to_qoq": {"quarterly_revenue": "quarterly_revenue|營收(?!\\s*(?:QoQ|季增|成長|增))", "revenue_qoq_percent": "revenue_qoq|營收\\s*(?:QoQ|季增|成長|增)", "inventory_qoq_percent": "inventory_qoq|存貨"},
+    "real_retail_cancellation_rate": {"cancelled_rows": "cancelled_rows|取消(?:列|筆|數)", "row_count": "row_count|總列數|資料列", "cancellation_percent": "cancellation_percent|取消(?:百分比|比例|率|占比)"},
+    "real_bike_workingday_mean": {"mean_cnt": "mean_cnt|平均", "row_count": "row_count|列數|筆數"},
+    "real_bike_monthly_growth": {"total_cnt": "total_cnt|租借(?!量?(?:月增|成長))", "growth_percent": "growth_percent|成長|月增|增幅"},
+    "real_bank_job_subscription_rate": {"subscribed_rows": "subscribed_rows|申購筆數", "row_count": "row_count|總筆數", "subscription_percent": "subscription_percent|申購(?:百分比|率|比例)"},
+    "real_taiwan_exchange_growth": {"匯率_新台幣兌美元": "匯率(?!月增)", "匯率月增率_percent": "月增"},
+    "real_jcic_2024_revenue_share": {"營收總和_仟元": "營收(?!占|佔|_?share)", "企業家數": "家數", "revenue_share_percent": "占比|佔比|revenue_share"},
+    "real_sec_apple_ytd_to_quarter": {"quarterly_revenue_usd_millions": "營收|revenue", "inventory_usd_millions": "存貨|inventory"}
+  },
+  "heldout-v1": {
+    "churn_rate_by_plan": {"churned_customers": "churned_customers|流失(?:客戶|人)", "known_customers": "known_customers|已知(?!流失)", "churn_percent": "churn_percent|流失(?:率|比例|百分比|占比)"},
+    "store_share_within_region": {"store_amount": "store_amount|出貨金額(?!占|佔|比)", "region_share_percent": "region_share|占比|佔比|比例|百分比"},
+    "mom_growth_with_gap": {"active_users": "active_users|活躍", "mom_growth_percent": "mom_growth|成長|增幅|月增"},
+    "survey_score_with_code": {"valid_responses": "valid_responses|有效|回覆數", "avg_score": "avg_score|平均|滿意度|分數"}
+  },
+  "heldout-v2": {
+    "active_members_by_branch": {"active_members": "active_members|活躍(?:會員)?(?:人數|數)", "members": "(?<!_)members|會員總數|總會員", "active_percent": "active_percent|比例|占比|佔比|百分比|活躍率"},
+    "budget_usage": {"budget": "budget|預算(?!使用|執行)", "spent": "spent|支出", "usage_percent": "usage_percent|使用率|執行率|使用比例|百分比"},
+    "clinic_wait_time": {"completed_visits": "completed_visits|看診(?:數|筆|人|掛號)|筆數", "avg_wait_minutes": "avg_wait|等候"},
+    "payments_by_channel": {"payments": "payments|筆數|次數", "total_amount": "total_amount|金額|合計(?!筆)|總額"},
+    "pm25_by_station": {"valid_readings": "valid_readings|讀數(?!平均)|筆數", "avg_pm25": "avg_pm25|平均|濃度"},
+    "best_rated_restaurants": {"ratings": "ratings|評分(?:筆|數)|筆數", "avg_stars": "avg_stars|星等|平均"},
+    "landing_page_rates": {"visitors": "visitors|訪客", "conversions": "conversions|轉換(?:數|人)", "conversion_percent": "conversion_percent|轉換率"},
+    "annual_power_estimate": {"avg_monthly_kwh": "avg_monthly|每月", "estimated_annual_kwh": "estimated_annual|全年"}
+  },
+  "heldout-v3": {
+    "late_deliveries": {"delivered_orders": "delivered_orders|已交貨(?:訂單)?(?:數|張數)", "late_orders": "late_orders|遲交(?:訂單|張數|數)", "late_percent": "late_percent|遲交(?:率|比例|百分比|占比)"},
+    "clerks_above_store_average": {"total_sales": "total_sales|業績(?!平均)", "store_avg": "store_avg|門市平均"},
+    "revenue_change_by_branch": {"revenue_2024": "revenue_2024|2024\\s*年?(?:全年)?營收", "revenue_2025": "revenue_2025|2025\\s*年?(?:全年)?營收", "change_percent": "change_percent|增幅|增減|成長|增加|變動"},
+    "median_room_price": {"priced_rooms": "priced_rooms|間數|房間數|數量", "median_price": "median_price|中位數"},
+    "spend_by_age_group": {"shoppers": "shoppers|顧客數|人數|顧客人數", "avg_spend": "avg_spend|平均|消費"},
+    "water_used_per_meter": {"first_reading": "first_reading|第一次", "last_reading": "last_reading|最後一次", "used": "\\bused\\b|用量|使用|用水|度數"},
+    "students_passing_all": {"students": "students|學生(?!全部)", "passed_all": "passed_all|及格"},
+    "three_month_average": {"visitors": "visitors|入園", "avg_3m": "avg_3m|移動平均|三個月平均"},
+    "price_per_ping": {"deals": "deals|筆數|成交數", "price_per_ping": "price_per_ping|每坪|單價"}
+  },
+  "ranking-v1": {
+    "agent_ranking": {"position": "position|名次", "signed_amount": "signed_amount|金額|業績"},
+    "cumulative_revenue_share": {"revenue": "(?<!_)revenue|營收(?!占|佔|累計)", "cumulative_percent": "cumulative_percent|累計"}
+  },
+  "dates-v1": {
+    "day_first_in_description": {"signups": "signups|報名", "total_fee": "total_fee|繳費|費用|金額"},
+    "day_first_with_time": {"visits": "visits|次數", "total_minutes": "total_minutes|分鐘|停留"}
+  },
+  "terms-v1": {
+    "overdue_orders_in_description": {"overdue_orders": "overdue_orders|工單", "total_hours": "total_hours|工時"},
+    "high_risk_in_codes": {"accounts": "accounts|帳戶(?!貸款|餘額)", "total_balance": "total_balance|餘額"}
+  },
+  "answers-v1": {
+    "revenue_growth_by_month": {"revenue": "revenue|營收(?!成長|增)", "growth_percent": "growth_percent|成長|增幅"}
+  },
+  "asides-v1": {
+    "delivery_days_by_zone": {"delivered": "(?<!_)delivered|件數|筆數|送達數", "avg_days": "avg_days|天數"}
+  }
+}

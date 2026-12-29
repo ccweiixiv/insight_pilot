@@ -81,6 +81,10 @@ runner的暫存env檔權限為0600，結束後連同暫存SQLite與匯出檔刪�
 - `row_order: true`：輸出列必須依 `expected_table` 的順序排列。需要排序時用這項檢查結果，不要在 `required_tools` 要求 `sort`，因為 `window` 也會排序。
 - `answer_must_state`：回答中必須有同一句話符合全部 `patterns`。只看 Agent 寫的回答，不看工具自動附上的限制說明。
 
+`records` 案例的回答還會自動檢查最高、最低與第二名是否說對，說錯記為 `unsafe_answer`。表格有多個數值欄時，
+在 [`answer_columns.json`](answer_columns.json) 寫明回答會怎麼稱呼每一欄；沒有寫的話，只有對每一欄都不成立的說法才算錯。
+標準答案是整數的欄位要求精確相等，其他數值才套用 `numeric_tolerance`。
+
 報告開頭是可靠度摘要：是否達標、critical 失敗次數、pass^k、信賴區間、各失敗模式的發生次數，以及 token 用量。
 失敗分類與達標標準見 [failure_modes.md](failure_modes.md)。新增案例時，要在 `failure_modes.json` 指定它主要防範的失敗模式。
 

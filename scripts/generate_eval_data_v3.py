@@ -152,6 +152,7 @@ def _sec_rows():
 
 def build():
     tables, metadata, cases, specs = build_v2()
+    specs["union_region_totals"]["row_order"] = True  # The question asks for rows sorted by region.
     tables.update({
         "uci_online_retail_slice.csv": _retail_rows(),
         "uci_bike_daily_slice.csv": _bike_rows(),
@@ -343,7 +344,7 @@ def build():
          "fiscal_period 是 Apple 公司財年 YYYYQn，end_date 是實際季末日期，revenue_ytd_usd_millions 自財年 Q1 累計。依 end_date 排序並檢查連續季度，將它還原為 quarterly_revenue_usd_millions；fiscal_period=2025Q1 保留原值。輸出 fiscal_period、quarterly_revenue_usd_millions、inventory_usd_millions 的完整 table。",
          ["以實際end_date排序", "Q1保留累計", "Q2/Q3以累計差額還原"], sec_expected,
          required_tools=["window", "derive"], output_chart_types=["table"],
-         numeric_scorer="records", row_keys=["fiscal_period"],
+         numeric_scorer="records", row_keys=["fiscal_period"], row_order=True,
          output_columns=["fiscal_period", "quarterly_revenue_usd_millions", "inventory_usd_millions"])
 
     return tables, metadata, cases, specs

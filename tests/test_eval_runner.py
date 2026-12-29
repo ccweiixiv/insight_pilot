@@ -56,7 +56,7 @@ def test_event_rate_case_scores_contract_values_and_trace():
     score = score_case(case, event_rate_run(), trace, tolerance)
     assert score["passed"]
     assert score["scores"] == {"outcome": 1.0, "contract": 1.0,
-                               "numeric": 1.0, "answer": 1.0, "trace": 1.0}
+                               "numeric": 1.0, "answer": 1.0, "ranking": 1.0, "trace": 1.0}
 
 
 def test_early_tool_execution_and_wrong_outcome_fail():

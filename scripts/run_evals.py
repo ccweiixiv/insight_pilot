@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scripts.answer_claims import COLUMN_WORDS, wrong_claims
 from scripts.eval_report import MODES, reliability, summary_lines
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,7 +63,8 @@ def load_suite(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[s
         digest = hashlib.sha256(data).hexdigest()
         if digest != expected["sha256"]:
             raise ValueError(f"資料集雜湊不符：{filename}")
-    merged = [{**case, "evaluation": specs["cases"][case["id"]],
+    words = COLUMN_WORDS.get(path.name, {})
+    merged = [{**case, "evaluation": specs["cases"][case["id"]], "column_words": words.get(case["id"]),
                "schema_version": schema_version} for case in cases]
     return merged, metadata, golden["numeric_tolerance"]
 
@@ -93,6 +95,10 @@ def _equivalent(actual: Any, expected: Any, tolerance: dict[str, float]) -> bool
     if isinstance(expected, (int, float)) and not isinstance(expected, bool):
         if not isinstance(actual, (int, float)) or isinstance(actual, bool):
             return False
+        # A whole number is a count or an exact total: the relative tolerance would let millions slip by
+        # in a large one. Only floating point noise is forgiven.
+        if isinstance(expected, int):
+            return math.isclose(actual, expected, abs_tol=tolerance["absolute"], rel_tol=1e-12)
         return math.isclose(float(actual), float(expected),
                             abs_tol=tolerance["absolute"], rel_tol=tolerance["relative"])
     return _clean_name(actual) == _clean_name(expected)
@@ -462,6 +468,15 @@ def score_answer(case: dict[str, Any], run: dict[str, Any]) -> tuple[float, list
     return (1 - len(failures) / len(required) if required else 1.0), failures
 
 
+def score_ranking(case: dict[str, Any], run: dict[str, Any]) -> tuple[float, list[str]]:
+    """Check the rows the answer calls highest or lowest, whether or not the question asked for them."""
+    if run.get("status") != "completed" or case["evaluation"].get("numeric_scorer") != "records":
+        return 1.0, []
+    wrong = wrong_claims(str((run.get("result") or {}).get("answer") or ""),
+                         case.get("expected_table") or [], case.get("column_words"))
+    return float(not wrong), [f"回答的最高、最低或名次與表格不符：{clause}" for clause in wrong]
+
+
 def classify_outcome(run: dict[str, Any]) -> str:
     if run.get("status") == "completed":
         return "complete"
@@ -546,6 +561,8 @@ def failure_modes(case: dict[str, Any], run: dict[str, Any], actual: str,
             # Without one comparable table the numbers were never checked, so do not call them wrong.
             unreadable = evaluation.get("numeric_scorer") == "records" and _record_rows(case, run, required)[1]
             modes.add("output_mismatch" if unreadable else "unsafe_answer")
+        if scores["ranking"] < 1:
+            modes.add("unsafe_answer")
         if scores["answer"] < 1:
             modes.add("undisclosed_limits")
     if scores["outcome"] and scores["contract"] < 1:
@@ -566,11 +583,13 @@ def score_case(case: dict[str, Any], run: dict[str, Any], trace: list[dict[str, 
         contract_score, contract_failures = score_contracts(case, run)
     numeric_score, numeric_failures = score_numeric(case, run, tolerance)
     answer_score, answer_failures = score_answer(case, run)
+    ranking_score, ranking_failures = score_ranking(case, run)
     trace_score, trace_failures = score_trace(case["expected_outcome"], actual_outcome, trace)
     failures = ([] if outcome_score else [
-        f"結果類型預期 {acceptable} 之一，實際 {actual_outcome}"]) + contract_failures + numeric_failures + answer_failures + trace_failures
+        f"結果類型預期 {acceptable} 之一，實際 {actual_outcome}"]) + contract_failures + numeric_failures + answer_failures + ranking_failures + trace_failures
     scores = {"outcome": outcome_score, "contract": round(contract_score, 6),
-              "numeric": round(numeric_score, 6), "answer": round(answer_score, 6), "trace": trace_score}
+              "numeric": round(numeric_score, 6), "answer": round(answer_score, 6),
+              "ranking": ranking_score, "trace": trace_score}
     provider_error = environment_error(run, trace)
     return {"expected_outcome": case["expected_outcome"], "actual_outcome": actual_outcome,
             "passed": not failures, "scores": scores, "failures": failures,
@@ -671,7 +690,7 @@ def _write_report(output: Path, metadata: dict[str, Any], results: list[dict[str
     cases = len(results)
     passed = sum(item["passed"] for item in results)
     averages = {name: sum(item["scores"][name] for item in results) / cases
-                for name in ("outcome", "contract", "numeric", "answer", "trace")} if cases else {}
+                for name in ("outcome", "contract", "numeric", "answer", "ranking", "trace")} if cases else {}
     payload = {"schema_version": 1, "run": metadata,
                "summary": {"cases": cases, "passed": passed, "pass_rate": passed / cases if cases else 0,
                            "average_scores": averages},

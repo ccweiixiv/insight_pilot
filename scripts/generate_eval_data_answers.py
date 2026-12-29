@@ -105,13 +105,13 @@ def build():
           "輸出欄名用 course、avg_score。"),
          ["最高是 C11，最低是 C10，都在第 8 列之後"], ["course"],
          {"answer_must_state": [
-             fact("平均最高的是 C11", stated("C11", HIGH)), fact("平均最低的是 C10", stated("C10", LOW))]},
+             fact("平均最高的是 C11", stated(r"C11(?!\d)", HIGH)), fact("平均最低的是 C10", stated(r"C10(?!\d)", LOW))]},
          [{"course": course, "avg_score": score} for course, score in zip(courses, SCORES, strict=True)]),
         ("tied_shelves", "shelf_stock.csv",
          ("每個貨架的庫存合計是多少件？依貨架編號排列，並在回答裡說明庫存最多的是哪個貨架，若有並列請全部列出。"
           "輸出欄名用 shelf、total_qty。"),
          ["S09 與 S11 並列最多，都在第 8 列之後"], ["shelf"],
-         {"answer_must_state": [fact("庫存最多的是 S09 與 S11", f"{HIGH}|並列", "S09", "S11")]},
+         {"answer_must_state": [fact("庫存最多的是 S09 與 S11", f"{HIGH}|並列", r"S09(?!\d)", r"S11(?!\d)")]},
          [{"shelf": shelf, "total_qty": total} for shelf, total in zip(shelves, STOCK, strict=True)]),
     ]
     cases = [{"id": case_id, "datasets": [dataset], "question": question, "expected_outcome": "complete",

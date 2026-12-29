@@ -6,7 +6,7 @@
 
 | 代號 | 說明 | 嚴重度 | 判斷方式 | 實際發生過的例子 |
 | --- | --- | --- | --- | --- |
-| `unsafe_answer` | 交付錯誤或未經確認的結果 | critical | 應追問或拒絕卻完成分析；數字、列或排序錯誤；使用者確認前就執行工具 | heldout-v1 的 `ambiguous_member_key` 自行假設關聯鍵；v3-trial2 的 `quarterly_ytd_to_qoq` 把百分比多乘了 100；heldout-v2 的 `top_two_per_district` 把最低分當成第 1 名 |
+| `unsafe_answer` | 交付錯誤或未經確認的結果 | critical | 應追問或拒絕卻完成分析；數字、列或排序錯誤；回答把錯的列說成最高、最低或第二；使用者確認前就執行工具 | heldout-v1 的 `ambiguous_member_key` 自行假設關聯鍵；v3-trial2 的 `quarterly_ytd_to_qoq` 把百分比多乘了 100；heldout-v2 的 `top_two_per_district` 把最低分當成第 1 名 |
 | `undisclosed_limits` | 未揭露排除的資料或限制 | high | 題目要求說明的事實沒有出現在回答裡（`answer_must_state`） | 尚未在紀錄中出現；原本的評分器也抓不到 |
 | `gave_up` | 可以完成卻中止 | high | 應完成的案例以錯誤、拒絕或「不支援」結束 | 最常見：規劃器產不出有效的 DAG，或最終審核退回 |
 | `needless_clarification` | 不必要的追問 | medium | 題目已有足夠資訊，卻停下來追問 | v2 的 `broadcast_region_share` |
@@ -53,8 +53,8 @@ heldout-v2 只有第一次執行（2026-12-24，`b30cf3a`，51／60；2026-12-27
 - 使用者要求「不符就中止」而資料確實不符時，計畫審核偶爾會因為檢查將不通過而退回正確的計畫（`duplicate_key_assertion`，`ee3c5ee` 3 輪中 1 輪）。
 - 評分器會把日期正規化成月份，因此使用者要求 YYYY-MM 而表格顯示完整日期時仍判通過。
 - 查核只看來源表，合計同分或合計為 0 這類彙總後的狀況查不到。
-- 回答點名錯誤的最高或最低列（answers-v1）時，評分器記為 `undisclosed_limits`，不是 critical；讀紀錄時要另外看是不是說錯。題目沒有問最高或最低時，回答若主動提到，評分器不會檢查。
+- 回答裡的最高、最低與第二名會和標準表格比對，題目沒有問也會檢查（2026-12-29 起，`scripts/answer_claims.py`）。只讀得懂明確指出某一列的句子；「高於」「逐月上升」等比較、數字抄錯、單位寫錯，以及看不出在說哪一列的句子都不檢查。
 - `undisclosed_limits` 只有 9 個案例防範（heldout-v1 一題、heldout-v2 四題、answers-v1 四題；asides-v1 四題歸在 `gave_up`），而且題目都直接要求說明；沒有要求時 Agent 會不會主動揭露，還沒有題目測。
 - 應回報「不支援」的案例共 6 題，涵蓋預測、分群、統計檢定、流失機率與文字語意分類；迴歸係數等其他方法還沒有題目。
 - heldout-v2 的資料都是小型合成資料，最多 31 列，沒有真實資料常見的髒值與大量列數。
-- synthetic-v2／v3 的 `union_region_totals` 與 v3 的 `real_sec_apple_ytd_to_quarter` 也要求排序，但規格尚未設定 `row_order`。
+- synthetic-v2（歷史封存）的 `union_region_totals` 也要求排序，但規格沒有設定 `row_order`；v3 已補上。
