@@ -31,6 +31,7 @@ def wrong(suite, case_id, answer):
     ("answers-v1", "tied_shelves", "庫存最多的是 S09，其次為 S11。"),
     ("answers-v1", "score_by_course", "- 平均最高：C12"),
     ("ranking-v1", "running_deposits", "東區以 2025-01 累計最高。"),
+    ("units-v1", "revenue_as_stored", "立山半導體營收最高，其次為海陽電子，再其次為北辰航運。"),
 ])
 def test_a_wrong_claim_is_found(suite, case_id, answer):
     assert wrong(suite, case_id, answer)
@@ -48,6 +49,7 @@ def test_a_wrong_claim_is_found(suite, case_id, answer):
     ("answers-v1", "visitors_by_month", "2025年4月參觀人數最多，2025 年 2 月最少。"),
     ("synthetic-v3", "real_taiwan_exchange_growth", "2025-08 的上升幅度最大。月增率最低為 2026-04 的 -1.0381%。"),
     ("ranking-v1", "best_sellers_per_store", "南港店以布丁最高，士林店以可頌最高。"),
+    ("units-v1", "revenue_as_stored", "立山半導體營收最高，其次為北辰航運，再其次為海陽電子。"),
     # Not a claim about one row, or not clear which.
     ("ranking-v1", "cumulative_revenue_share", "營收最高的燈泡累計占 40%，前兩項累計占 65%。"),
     ("synthetic-v3", "real_bike_monthly_growth", "3 月租借量上升至 7355，較 2 月增加 154.85%，為表中最高。"),

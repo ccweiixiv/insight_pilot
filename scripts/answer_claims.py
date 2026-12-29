@@ -16,7 +16,8 @@ from typing import Any
 COLUMN_WORDS = json.loads(
     (Path(__file__).resolve().parent.parent / "evals" / "answer_columns.json").read_text(encoding="utf-8"))
 
-HIGH, LOW, NEXT = "最高|最多|最大|最長", "最低|最少|最小|最短", "其次|次之|次高|排名?第二|並列第二|居次"
+HIGH, LOW = "最高|最多|最大|最長", "最低|最少|最小|最短"
+NEXT = "(?<!再)(?:其次|次之)|次高|排名?第二|並列第二|居次"  # "再其次" is the third place, not the second.
 CLAIM = re.compile(f"(?P<high>{HIGH})|(?P<low>{LOW})|(?P<next>{NEXT})")
 # "The 3 highest", "the gap between the highest and lowest", "not the highest": not about one row.
 NOT_ONE_ROW = re.compile(
