@@ -654,6 +654,54 @@ def _derive_overwrites(columns: set[str], derived: dict[str, Expr]) -> set[str]:
             and not any(_reads_outside_fill(name, other, expr) for other in derived.values())}
 
 
+def _read_from(column: str, target: str, date_format: str, table: str, steps: dict[str, Any]) -> bool:
+    """Whether `column` is still the date an earlier cast read from `target` in this format.
+
+    Only steps that keep both columns as they are may lie in between.
+    """
+    while table in steps:
+        step = steps[table]
+        p = step.parameters
+        if step.tool == "cast":
+            written = {item["output"]: item for item in p["casts"]}
+            if target in written:
+                return False
+            if column in written:
+                source = written[column]
+                return (source["column"] == target and source["dtype"] == "date"
+                        and source.get("format") == date_format)
+        elif step.tool == "derive":
+            if {column, target} & set(p["columns"]):
+                return False
+        elif step.tool == "project":
+            if {column, target} & {*(p.get("rename") or {}), *(p.get("rename") or {}).values()}:
+                return False
+        elif step.tool not in ("filter", "date", "window", "sort", "limit", "bin", "assert"):
+            return False
+        table = step.inputs[0]
+    return False
+
+
+def _cast_overwrites(casts: list[CastItem], table: str, steps: dict[str, Any]) -> set[str]:
+    """Existing columns this cast may write back, because nothing but the type or spelling changes.
+
+    Either the column is converted itself, or it gets back the date that was read from it, in the
+    same format: month -> month_date to calculate with, then month_date -> month to show. A text
+    format on its own column could drop the day, so that stays an error.
+    """
+    allowed = set()
+    for item in casts:
+        if any(other.column == item.output for other in casts if other is not item):
+            continue  # unclear whether the other item means the old or the new values
+        if item.column == item.output:
+            if item.dtype != "text" or not item.format:
+                allowed.add(item.output)
+        elif item.dtype == "text" and item.format and _read_from(
+                item.column, item.output, item.format, table, steps):
+            allowed.add(item.output)
+    return allowed
+
+
 class WorkflowValidationError(ValueError):
     def __init__(self, message: str, diagnostics: dict):
         self.diagnostics = diagnostics
@@ -791,7 +839,8 @@ def _validate_workflow(workflow: ToolWorkflow, source_columns: list[str] | dict[
             cols = set(names)
         elif isinstance(p, CastParams):
             _require(cols, list(dict.fromkeys(item.column for item in p.casts)))
-            _new(cols, [item.output for item in p.casts])
+            rewritten = _cast_overwrites(p.casts, step.inputs[0], {item.id: item for item in workflow.steps})
+            _new(cols - rewritten, [item.output for item in p.casts])
             cols |= {item.output for item in p.casts}
         elif isinstance(p, DeriveParams):
             _require(cols, list(set().union(*(_expr_columns(expr) for expr in p.columns.values()))))

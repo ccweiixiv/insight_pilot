@@ -881,7 +881,7 @@ def test_an_unused_step_is_named_with_the_way_out():
 
 
 def test_overwriting_a_column_is_named_with_the_way_out():
-    workflow, intent = _single_step("cast", {"casts": [{"column": "hits", "dtype": "text", "output": "hits"}]})
+    workflow, intent = _single_step("cast", {"casts": [{"column": "total", "dtype": "text", "output": "hits"}]})
     with pytest.raises(ValueError, match="覆寫既有欄位：hits.*rename"):
         validate_workflow(workflow, ["team", "hits", "total"], intent)
 
