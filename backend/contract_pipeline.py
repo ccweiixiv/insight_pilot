@@ -181,6 +181,8 @@ def _computed_columns(intent: DagIntent, frames) -> DagIntent:
 def prepare(state, structured_call, review_workflow, history):
     """Understand requirements, plan a v2 DAG, validate it and request confirmation."""
     request = request_context(state["prompt"])
+    if history:  # As a separate "history" the model left it unused; within the request it reads the chat as one.
+        request = {"earlier_in_this_chat": history, **request}
     attempts: list[dict[str, Any]] = []
     feedback: list[dict[str, Any]] = []
     intent_attempts: list[dict[str, Any]] = []
@@ -210,7 +212,7 @@ def prepare(state, structured_call, review_workflow, history):
         try:
             response = _ask(
                 structured_call, DagIntentResponse, INTENT_RULES,
-                {"request": request, "data": summaries, "history": history,
+                {"request": request, "data": summaries, "history": [],
                  "source_handles": [{"handle": ref, "name": item["name"]}
                                     for ref, item in summaries.items()],
                  "previous_intent_attempts": intent_attempts, "feedback": intent_feedback},

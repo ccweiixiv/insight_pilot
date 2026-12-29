@@ -47,4 +47,7 @@ def test_both_reviews_see_the_chat_only_when_there_is_one(monkeypatch, history):
     assert [payload["stage"] for payload in reviews] == ["before_confirmation", "after_workflow"]
     # A first question must not change at all, or every suite would need a new run.
     assert all(payload.get("history", []) == history and ("history" in payload) is bool(history) for payload in reviews)
-    assert next(payload for schema, payload in sent if schema is DagIntentResponse)["history"] == history
+    for schema in (DagIntentResponse, ToolWorkflow):
+        request = next(payload for sent_schema, payload in sent if sent_schema is schema)["request"]
+        assert request == {**({"earlier_in_this_chat": history} if history else {}),
+                           "original": "各組平均是多少？", "revisions": []}
