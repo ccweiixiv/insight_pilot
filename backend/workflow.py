@@ -1514,7 +1514,8 @@ ANSWER_ROWS = 8
 def column_extremes(frame: pd.DataFrame) -> dict[str, Any]:
     """The rows holding each numeric column's highest and lowest value, for the written answer.
 
-    The answer step sees only the first ANSWER_ROWS rows, so without these it can name the wrong ones.
+    The answer step sees only the first ANSWER_ROWS rows, and it misreads even a table it sees whole:
+    with three rows and two numeric columns it has named one row highest in both.
     """
     numeric = [column for column in frame.columns
                if pd.api.types.is_numeric_dtype(frame[column])
@@ -1710,7 +1711,7 @@ def execute_workflow(frame: pd.DataFrame | dict[str, pd.DataFrame], workflow: To
         summary = {"rows": len(data), "source_rows": sum(output_source_rows.values()),
                    "source_row_counts": output_source_rows, "workflow_source": output.source,
                    "percent": output.percent}
-        if len(data) > ANSWER_ROWS:
+        if len(data) > 1:
             summary["extremes"] = column_extremes(data)
         charts.append(ChartResult(id=identifier, title=output.title, figure=json.loads(fig.to_json()),
                                   table=records(data, 200), summary=summary))

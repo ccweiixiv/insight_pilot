@@ -486,8 +486,8 @@ def test_column_extremes_find_rows_outside_the_sample_and_count_ties():
     assert len(many["columns"]) == 10 and many["not_computed"] == ["c9", "c10"]
 
 
-@pytest.mark.parametrize(("rows", "expected"), [(8, False), (9, True)])
-def test_only_outputs_longer_than_the_sample_carry_extremes(monkeypatch, tmp_path, rows, expected):
+@pytest.mark.parametrize(("rows", "expected"), [(1, False), (2, True), (9, True)])
+def test_outputs_with_rows_to_compare_carry_extremes(monkeypatch, tmp_path, rows, expected):
     monkeypatch.setattr("backend.workflow.DATA_DIR", tmp_path)
     workflow = ToolWorkflow.model_validate({
         "workflow_version": 2,

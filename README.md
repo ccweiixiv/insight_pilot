@@ -159,7 +159,7 @@ The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 5
 
 - Tools can take the earliest or latest date and keep one row per text ID.
 - The final review sees the first 8 rows of every output table. It had rejected correct results because it could not see which department has a zero budget.
-- For outputs longer than 8 rows, the written answer gets the rows with each numeric column's highest and lowest value, computed from the full table. Before, an answer about 13 months named the wrong lowest month, which no suite caught; answers-v1 was written for this.
+- For outputs with 2 or more rows, the written answer gets the rows with each numeric column's highest and lowest value, computed from the full table. Before, an answer about 13 months named the wrong lowest month, which no suite caught; answers-v1 was written for this. It used to apply only to tables longer than 8 rows, but answers about 3 rows went wrong too: replaying only the answer step, 20 times each for two cases, wrong rankings fell from 8 of 40 to 0.
 - Before the plan is shown, code sets the percent axis of growth charts and removes helper date columns from tables whose columns the user named. The final review used to reject these after the user had approved.
 - Two grading rules no longer reject correct answers: time series are graded by row order instead of a required `sort` step, and an extra table that repeats rows of the main one is accepted.
 
@@ -230,7 +230,7 @@ With Docker and the Codex backend, mount the host's logged-in `~/.codex` into th
 
 Multi-table analysis needs `DEMO_MODE=false` and a working model. Sources are kept separate and referenced as `data_<dataset_id>::<column>`; rows are never assumed to be aligned by position.
 
-Limits: UTF-8 or Big5 CSV, XLSX and XLS files; 50 MB per file and 200,000 rows per table. It is a single-user, single-machine prototype with no accounts. Full data stays in the local `.data` folder. The model only receives column summaries and the specific results the tools compute, including, for each output table, the first 8 rows and, when it is longer, the rows holding each numeric column's highest and lowest value. These can be original rows when the output is not aggregated. With a cloud LLM, all of this is sent to the configured service, even for an analysis the final review rejects.
+Limits: UTF-8 or Big5 CSV, XLSX and XLS files; 50 MB per file and 200,000 rows per table. It is a single-user, single-machine prototype with no accounts. Full data stays in the local `.data` folder. The model only receives column summaries and the specific results the tools compute, including, for each output table, the first 8 rows and the rows holding each numeric column's highest and lowest value. These can be original rows when the output is not aggregated. With a cloud LLM, all of this is sent to the configured service, even for an analysis the final review rejects.
 
 ## Tests
 
