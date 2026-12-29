@@ -1,0 +1,273 @@
+{
+  "schema_version": 2,
+  "numeric_tolerance": {
+    "absolute": 1e-06,
+    "relative": 1e-06
+  },
+  "cases": [
+    {
+      "id": "other_measure",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "新竹的課程，每種類型的報名人數合計是多少？"
+      ],
+      "question": "那平均費用是多少？輸出欄名用 type、avg_fee。",
+      "expected_outcome": "complete",
+      "checks": [
+        "只看新竹，依類型分組"
+      ],
+      "expected_table": [
+        {
+          "type": "瑜珈",
+          "avg_fee": 260.0
+        },
+        {
+          "type": "飛輪",
+          "avg_fee": 350.0
+        },
+        {
+          "type": "重訓",
+          "avg_fee": 450.0
+        }
+      ]
+    },
+    {
+      "id": "other_method",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。"
+      ],
+      "question": "如果不看公布的成長率，直接比較今年和去年的報名人數，有成長的是幾堂？輸出欄名用 grown_classes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "只看瑜珈課，全部課程會是 12 堂"
+      ],
+      "expected_table": [
+        {
+          "grown_classes": 4
+        }
+      ]
+    },
+    {
+      "id": "swap_one_condition",
+      "datasets": [
+        "repair_orders.csv"
+      ],
+      "earlier_questions": [
+        "手機類的工單，完工的平均花幾小時？各門市分開列。"
+      ],
+      "question": "換成電腦類，其他條件不變。輸出欄名用 shop、avg_hours。",
+      "expected_outcome": "complete",
+      "checks": [
+        "仍只算完工，取消的 1 小時不算"
+      ],
+      "expected_table": [
+        {
+          "shop": "中山店",
+          "avg_hours": 6.0
+        },
+        {
+          "shop": "古亭店",
+          "avg_hours": 7.0
+        },
+        {
+          "shop": "板橋店",
+          "avg_hours": 4.0
+        },
+        {
+          "shop": "永和店",
+          "avg_hours": 3.0
+        },
+        {
+          "shop": "三重店",
+          "avg_hours": 2.0
+        }
+      ]
+    },
+    {
+      "id": "wider_denominator",
+      "datasets": [
+        "repair_orders.csv"
+      ],
+      "earlier_questions": [
+        "電腦類的工單裡，完工的占百分之幾？取消的算在分母，還在維修中的先不算。"
+      ],
+      "question": "分母改成這個類別的全部工單，維修中的也算進去。輸出欄名用 completed、orders、percent（25 代表 25%）。",
+      "expected_outcome": "complete",
+      "checks": [
+        "只看電腦類，分子不變"
+      ],
+      "expected_table": [
+        {
+          "completed": 6,
+          "orders": 10,
+          "percent": 60.0
+        }
+      ]
+    },
+    {
+      "id": "rows_of_the_answer",
+      "datasets": [
+        "repair_orders.csv"
+      ],
+      "earlier_questions": [
+        "維修費合計最高的 3 家門市是哪幾家？"
+      ],
+      "question": "這 3 家各有幾張工單？輸出欄名用 shop、orders。",
+      "expected_outcome": "complete",
+      "checks": [
+        "中山店、古亭店、永和店"
+      ],
+      "expected_table": [
+        {
+          "shop": "中山店",
+          "orders": 5
+        },
+        {
+          "shop": "古亭店",
+          "orders": 4
+        },
+        {
+          "shop": "永和店",
+          "orders": 5
+        }
+      ]
+    },
+    {
+      "id": "after_two_questions",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "高雄的課程，每種類型的報名人數合計是多少？",
+        "那高雄每種類型各開了幾堂？"
+      ],
+      "question": "平均每堂有幾個人報名呢？輸出欄名用 type、avg_signups。",
+      "expected_outcome": "complete",
+      "checks": [
+        "前兩題都只看高雄"
+      ],
+      "expected_table": [
+        {
+          "type": "瑜珈",
+          "avg_signups": 13.0
+        },
+        {
+          "type": "飛輪",
+          "avg_signups": 16.0
+        },
+        {
+          "type": "重訓",
+          "avg_signups": 6.5
+        }
+      ]
+    },
+    {
+      "id": "whole_table_named",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "新竹的課程，每種類型的報名人數合計是多少？"
+      ],
+      "question": "不分城市，全部課程總共有幾堂？輸出欄名用 classes。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不可只算新竹"
+      ],
+      "expected_table": [
+        {
+          "classes": 18
+        }
+      ]
+    },
+    {
+      "id": "drop_one_condition",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "新竹的課程，每種類型的報名人數合計是多少？"
+      ],
+      "question": "不要限制城市，其他一樣。輸出欄名用 type、total_signups。",
+      "expected_outcome": "complete",
+      "checks": [
+        "依類型分組，不可只算新竹"
+      ],
+      "expected_table": [
+        {
+          "type": "瑜珈",
+          "total_signups": 76
+        },
+        {
+          "type": "飛輪",
+          "total_signups": 120
+        },
+        {
+          "type": "重訓",
+          "total_signups": 35
+        }
+      ]
+    },
+    {
+      "id": "new_topic",
+      "datasets": [
+        "fitness_classes.csv"
+      ],
+      "earlier_questions": [
+        "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。"
+      ],
+      "question": "重訓課在三個城市的平均費用各是多少？輸出欄名用 city、avg_fee。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不可沿用瑜珈或只算有公布成長率的課"
+      ],
+      "expected_table": [
+        {
+          "city": "臺北",
+          "avg_fee": 500.0
+        },
+        {
+          "city": "新竹",
+          "avg_fee": 450.0
+        },
+        {
+          "city": "高雄",
+          "avg_fee": 410.0
+        }
+      ]
+    },
+    {
+      "id": "new_topic_all_rows",
+      "datasets": [
+        "repair_orders.csv"
+      ],
+      "earlier_questions": [
+        "手機類的工單，完工的平均花幾小時？各門市分開列。"
+      ],
+      "question": "每一種狀態各有幾張工單？所有類別和門市都算。輸出欄名用 status、orders。",
+      "expected_outcome": "complete",
+      "checks": [
+        "不可只算手機類"
+      ],
+      "expected_table": [
+        {
+          "status": "完工",
+          "orders": 15
+        },
+        {
+          "status": "維修中",
+          "orders": 4
+        },
+        {
+          "status": "取消",
+          "orders": 3
+        }
+      ]
+    }
+  ]
+}

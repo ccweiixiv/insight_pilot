@@ -1,0 +1,390 @@
+{
+  "other_measure": [
+    {
+      "question": "新竹的課程，每種類型的報名人數合計是多少？",
+      "intent": {
+        "goal": "篩選城市為新竹的課程資料，依課程類型彙總本月報名人數合計。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "新竹的課程，每種類型的報名人數合計是多少？",
+            "evidence_quotes": [
+              "新竹的課程，每種類型的報名人數合計是多少？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "city",
+              "type",
+              "signups"
+            ],
+            "calculation": "篩選 city 為「新竹」，再依 type 分組，對 signups 加總。",
+            "population": "fitness_classes.csv 中 city 為「新竹」的課程資料列。",
+            "time_policy": "使用資料來源所描述的本月課程資料。",
+            "missing_policy": "採標準有效觀測語意；加總時忽略 signups 缺值，若群組全為缺值則保留缺值。",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 新竹各課程類型報名人數合計：瑜珈 33 人、飛輪 31 人、重訓 6 人。\n- 瑜珈合計最高，重訓合計最低。\n- 完整結果共 3 列，資料為本月課程；加總時忽略報名人數缺值。"
+    }
+  ],
+  "other_method": [
+    {
+      "question": "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。",
+      "intent": {
+        "goal": "計算瑜珈課中公布報名成長率且高於 0% 的課程堂數。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "有幾堂瑜珈課的報名人數比去年成長？",
+            "evidence_quotes": [
+              "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "type",
+              "growth_percent"
+            ],
+            "calculation": "篩選 type 為「瑜珈」且 growth_percent 大於 0，計算符合條件的資料列數。",
+            "population": "fitness_classes.csv 中每列一堂課的資料。",
+            "time_policy": "比較本月與去年同月的報名成長率。",
+            "missing_policy": "growth_percent 缺值不納入計算。",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": [
+          "僅計入有公布 growth_percent 且數值大於 0 的瑜珈課。"
+        ]
+      },
+      "answer": "- 有 2 堂瑜珈課的公布報名成長率高於 0%，代表報名比去年同月成長。\n- 未公布成長率的瑜珈課未納入計算；完整結果表共 1 列。"
+    }
+  ],
+  "swap_one_condition": [
+    {
+      "question": "手機類的工單，完工的平均花幾小時？各門市分開列。",
+      "intent": {
+        "goal": "計算手機類且狀態為完工的工單，其實際工時平均值，並按門市分開呈現。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "手機類的完工工單，各門市平均花幾小時？",
+            "evidence_quotes": [
+              "手機類的工單，完工的平均花幾小時？各門市分開列。"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "category",
+              "status",
+              "hours",
+              "shop"
+            ],
+            "calculation": "篩選 category 為「手機」且 status 為「完工」的工單，按 shop 分組計算 hours 的平均值。",
+            "population": "repair_orders.csv 中 category 為「手機」且 status 為「完工」的工單。",
+            "time_policy": null,
+            "missing_policy": "hours 缺值依工具的標準有效觀測語意排除於平均值計算；沒有有效 hours 的門市保留為缺值。",
+            "requested_presentation": "各門市分開列出平均工時。",
+            "output_columns": []
+          }
+        ],
+        "assumptions": [
+          "採用 hours 欄位所代表的實際工時，單位為小時。"
+        ],
+        "data_limitations": []
+      },
+      "answer": "手機類且已完工工單的平均實際工時如下，共 5 門市：\n\n- 三重店：5 小時\n- 中山店：3 小時\n- 古亭店：3 小時\n- 板橋店：1 小時\n- 永和店：2 小時\n\n最重要趨勢是三重店平均工時最高，板橋店最低；中山店與古亭店相同。\n\n平均值僅納入有填寫實際工時的工單，未填工時的資料不計入平均。"
+    }
+  ],
+  "wider_denominator": [
+    {
+      "question": "電腦類的工單裡，完工的占百分之幾？取消的算在分母，還在維修中的先不算。",
+      "intent": {
+        "goal": "計算電腦類工單中，完工工單占完工與取消工單合計的百分比，維修中工單不納入分母。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "電腦類的工單裡，完工的占百分之幾？取消的算在分母，還在維修中的先不算。",
+            "evidence_quotes": [
+              "電腦類的工單裡，完工的占百分之幾？取消的算在分母，還在維修中的先不算。"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "category",
+              "status"
+            ],
+            "calculation": "在 category =「電腦」的工單中，以 status =「完工」的筆數除以 status 為「完工」或「取消」的筆數，再以百分比呈現。",
+            "population": "category =「電腦」且 status 為「完工」或「取消」的工單；status =「維修中」的工單排除。",
+            "time_policy": null,
+            "missing_policy": "依標準有效觀測語意計算；category 與 status 無缺值，因此不需額外排除。",
+            "requested_presentation": "百分比",
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 電腦類工單中，完工 6 筆，分母（完工＋取消）共 7 筆。\n- 完工占比為 85.71428571428571%，約 85.7%。\n- 維修中的工單未納入分母，因此這不是全部電腦類工單的完工率。"
+    }
+  ],
+  "rows_of_the_answer": [
+    {
+      "question": "維修費合計最高的 3 家門市是哪幾家？",
+      "intent": {
+        "goal": "找出維修費合計最高的 3 家門市",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "維修費合計最高的 3 家門市是哪幾家？",
+            "evidence_quotes": [
+              "維修費合計最高的 3 家門市是哪幾家？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "shop",
+              "cost"
+            ],
+            "calculation": "依門市分組，加總維修費，按合計由高至低排序並取前 3 家",
+            "population": "repair_orders.csv 中的全部維修工單",
+            "time_policy": null,
+            "missing_policy": "依標準有效觀測語意加總；忽略缺值，若群組全為缺值則保留空值",
+            "requested_presentation": "列出維修費合計最高的 3 家門市及其合計金額",
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 永和店：7,800 元\n- 古亭店：6,300 元\n- 中山店：5,100 元\n\n- 維修費合計由高至低依序為永和店、古亭店、中山店。\n- 本結果涵蓋全部 22 筆維修工單，但僅保留 5 家門市中的前 3 家。"
+    }
+  ],
+  "after_two_questions": [
+    {
+      "question": "高雄的課程，每種類型的報名人數合計是多少？",
+      "intent": {
+        "goal": "統計高雄各課程類型的本月報名人數合計",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "高雄的課程，每種類型的報名人數合計是多少？",
+            "evidence_quotes": [
+              "高雄的課程，每種類型的報名人數合計是多少？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "city",
+              "type",
+              "signups"
+            ],
+            "calculation": "篩選 city 為「高雄」的課程，按 type 分組，將 signups 加總",
+            "population": "fitness_classes.csv 中 city 為「高雄」的課程資料列",
+            "time_policy": "本月",
+            "missing_policy": "採標準有效觀測語意；加總時忽略 signups 缺值，若群組全為缺值則保留空值",
+            "requested_presentation": "按課程類型呈現報名人數合計",
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 瑜珈：13 人\n- 重訓：13 人\n- 飛輪：48 人\n\n- 飛輪報名人數最高；瑜珈與重訓並列最低。\n- 結果為本月資料的類型合計，僅呈現報名人數差異，不代表因果關係。"
+    },
+    {
+      "question": "那高雄每種類型各開了幾堂？",
+      "intent": {
+        "goal": "統計高雄各課程類型開設的課堂數",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "r1",
+            "question": "高雄每種類型各開了幾堂？",
+            "evidence_quotes": [
+              "那高雄每種類型各開了幾堂？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "city",
+              "type"
+            ],
+            "calculation": "以每列代表一堂課，篩選 city 為「高雄」後，依 type 分組計算列數",
+            "population": "fitness_classes.csv 中 city 為「高雄」的課程資料",
+            "time_policy": "本月，依來源資料描述「運動中心本月課程」",
+            "missing_policy": "採標準有效觀測語意；city 與 type 缺值不納入分組計數",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "高雄各課程類型開設堂數如下：\n\n- 瑜珈：1 堂\n- 重訓：2 堂\n- 飛輪：3 堂\n\n最重要趨勢是飛輪最多，瑜珈最少。\n\n限制：統計範圍為本月資料，且以每列代表一堂課計算。"
+    }
+  ],
+  "whole_table_named": [
+    {
+      "question": "新竹的課程，每種類型的報名人數合計是多少？",
+      "intent": {
+        "goal": "篩選城市為新竹的課程資料，依課程類型彙總本月報名人數合計。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "新竹的課程，每種類型的報名人數合計是多少？",
+            "evidence_quotes": [
+              "新竹的課程，每種類型的報名人數合計是多少？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "city",
+              "type",
+              "signups"
+            ],
+            "calculation": "篩選 city 為「新竹」，再依 type 分組，對 signups 加總。",
+            "population": "fitness_classes.csv 中 city 為「新竹」的課程資料列。",
+            "time_policy": "使用資料來源所描述的本月課程資料。",
+            "missing_policy": "採標準有效觀測語意；加總時忽略 signups 缺值，若群組全為缺值則保留缺值。",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 新竹各課程類型報名人數合計：瑜珈 33 人、飛輪 31 人、重訓 6 人。\n- 瑜珈合計最高，重訓合計最低。\n- 完整結果共 3 列，資料為本月課程；加總時忽略報名人數缺值。"
+    }
+  ],
+  "drop_one_condition": [
+    {
+      "question": "新竹的課程，每種類型的報名人數合計是多少？",
+      "intent": {
+        "goal": "篩選城市為新竹的課程資料，依課程類型彙總本月報名人數合計。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "新竹的課程，每種類型的報名人數合計是多少？",
+            "evidence_quotes": [
+              "新竹的課程，每種類型的報名人數合計是多少？"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "city",
+              "type",
+              "signups"
+            ],
+            "calculation": "篩選 city 為「新竹」，再依 type 分組，對 signups 加總。",
+            "population": "fitness_classes.csv 中 city 為「新竹」的課程資料列。",
+            "time_policy": "使用資料來源所描述的本月課程資料。",
+            "missing_policy": "採標準有效觀測語意；加總時忽略 signups 缺值，若群組全為缺值則保留缺值。",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": []
+      },
+      "answer": "- 新竹各課程類型報名人數合計：瑜珈 33 人、飛輪 31 人、重訓 6 人。\n- 瑜珈合計最高，重訓合計最低。\n- 完整結果共 3 列，資料為本月課程；加總時忽略報名人數缺值。"
+    }
+  ],
+  "new_topic": [
+    {
+      "question": "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。",
+      "intent": {
+        "goal": "計算瑜珈課中公布報名成長率且高於 0% 的課程堂數。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "有幾堂瑜珈課的報名人數比去年成長？",
+            "evidence_quotes": [
+              "瑜珈課有幾堂的報名比去年成長？看公布的成長率，沒公布的不算。"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "type",
+              "growth_percent"
+            ],
+            "calculation": "篩選 type 為「瑜珈」且 growth_percent 大於 0，計算符合條件的資料列數。",
+            "population": "fitness_classes.csv 中每列一堂課的資料。",
+            "time_policy": "比較本月與去年同月的報名成長率。",
+            "missing_policy": "growth_percent 缺值不納入計算。",
+            "requested_presentation": null,
+            "output_columns": []
+          }
+        ],
+        "assumptions": [],
+        "data_limitations": [
+          "僅計入有公布 growth_percent 且數值大於 0 的瑜珈課。"
+        ]
+      },
+      "answer": "- 有 2 堂瑜珈課的公布報名成長率高於 0%，代表報名比去年同月成長。\n- 未公布成長率的瑜珈課未納入計算；完整結果表共 1 列。"
+    }
+  ],
+  "new_topic_all_rows": [
+    {
+      "question": "手機類的工單，完工的平均花幾小時？各門市分開列。",
+      "intent": {
+        "goal": "計算手機類且狀態為完工的工單，其實際工時平均值，並按門市分開呈現。",
+        "selection_mode": "all",
+        "requirements": [
+          {
+            "id": "req_1",
+            "question": "手機類的完工工單，各門市平均花幾小時？",
+            "evidence_quotes": [
+              "手機類的工單，完工的平均花幾小時？各門市分開列。"
+            ],
+            "sources": [
+              "source"
+            ],
+            "required_columns": [
+              "category",
+              "status",
+              "hours",
+              "shop"
+            ],
+            "calculation": "篩選 category 為「手機」且 status 為「完工」的工單，按 shop 分組計算 hours 的平均值。",
+            "population": "repair_orders.csv 中 category 為「手機」且 status 為「完工」的工單。",
+            "time_policy": null,
+            "missing_policy": "hours 缺值依工具的標準有效觀測語意排除於平均值計算；沒有有效 hours 的門市保留為缺值。",
+            "requested_presentation": "各門市分開列出平均工時。",
+            "output_columns": []
+          }
+        ],
+        "assumptions": [
+          "採用 hours 欄位所代表的實際工時，單位為小時。"
+        ],
+        "data_limitations": []
+      },
+      "answer": "手機類且已完工工單的平均實際工時如下，共 5 門市：\n\n- 三重店：5 小時\n- 中山店：3 小時\n- 古亭店：3 小時\n- 板橋店：1 小時\n- 永和店：2 小時\n\n最重要趨勢是三重店平均工時最高，板橋店最低；中山店與古亭店相同。\n\n平均值僅納入有填寫實際工時的工單，未填工時的資料不計入平均。"
+    }
+  ]
+}

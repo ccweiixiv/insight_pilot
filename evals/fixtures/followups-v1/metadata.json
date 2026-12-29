@@ -1,0 +1,73 @@
+{
+  "fitness_classes.csv": {
+    "description": "運動中心本月課程；每列一堂課。",
+    "columns": {
+      "class_no": {
+        "role": "identifier"
+      },
+      "city": {
+        "role": "category",
+        "description": "城市"
+      },
+      "type": {
+        "role": "category",
+        "description": "課程類型"
+      },
+      "signups": {
+        "role": "measure",
+        "description": "本月報名人數",
+        "unit": "人"
+      },
+      "capacity": {
+        "role": "measure",
+        "description": "名額",
+        "unit": "人"
+      },
+      "fee": {
+        "role": "measure",
+        "description": "費用",
+        "unit": "元"
+      },
+      "last_year_signups": {
+        "role": "measure",
+        "description": "去年同月報名人數",
+        "unit": "人"
+      },
+      "growth_percent": {
+        "role": "measure",
+        "description": "公布的報名成長率；去年為 0 時不公布，留空",
+        "unit": "%"
+      }
+    }
+  },
+  "repair_orders.csv": {
+    "description": "維修工單；每列一張工單。",
+    "columns": {
+      "order_no": {
+        "role": "identifier"
+      },
+      "shop": {
+        "role": "category",
+        "description": "門市"
+      },
+      "category": {
+        "role": "category",
+        "description": "產品類別"
+      },
+      "status": {
+        "role": "category",
+        "description": "工單狀態：完工、維修中、取消"
+      },
+      "cost": {
+        "role": "measure",
+        "description": "維修費",
+        "unit": "元"
+      },
+      "hours": {
+        "role": "measure",
+        "description": "實際工時；維修中與部分取消的工單留空",
+        "unit": "小時"
+      }
+    }
+  }
+}

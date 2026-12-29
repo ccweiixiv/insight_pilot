@@ -64,7 +64,12 @@ def load_suite(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[s
         if digest != expected["sha256"]:
             raise ValueError(f"資料集雜湊不符：{filename}")
     words = COLUMN_WORDS.get(path.name, {})
-    merged = [{**case, "evaluation": specs["cases"][case["id"]], "column_words": words.get(case["id"]),
+    earlier = _json(path / "earlier_runs.json") if (path / "earlier_runs.json").exists() else {}
+    for case in cases:
+        recorded = [run["question"] for run in earlier.get(case["id"], [])]
+        if recorded != case.get("earlier_questions", []):
+            raise ValueError(f"earlier_runs.json 與案例的前文不一致：{case['id']}")
+    merged = [{**case, "earlier_runs": earlier.get(case["id"], []), "evaluation": specs["cases"][case["id"]], "column_words": words.get(case["id"]),
                "schema_version": schema_version} for case in cases]
     return merged, metadata, golden["numeric_tolerance"]
 
@@ -616,6 +621,13 @@ def _persist_planning(storage, run_id: str, state: dict[str, Any]) -> dict[str, 
 
 def _execute_case(case, dataset_ids, agent, storage, tracing):
     session_id = storage.create_session([dataset_ids[name] for name in case["datasets"]])
+    # The chat so far: recorded once, so that every version of the agent answers after the same runs.
+    for run in case.get("earlier_runs", []):
+        earlier_id = storage.create_run(session_id, run["question"], allow_multiple=True)
+        # Only what a later question may be told is recorded; the rest of the plan is a placeholder.
+        storage.update_run(earlier_id, status="completed", result={"answer": run["answer"], "charts": []}, plan={
+            "goal": run["intent"]["goal"], "dataset_version": 1, "steps": [], "intent": run["intent"],
+            "charts": [{"title": run["question"], "chart_type": "table", "x": ""}]})
     prompt = case["question"]
     run_ids = []
     run_id = storage.create_run(session_id, prompt, allow_multiple=True)

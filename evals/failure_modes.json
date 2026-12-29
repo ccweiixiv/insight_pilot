@@ -235,6 +235,22 @@
         "bargain_deals": "unsafe_answer",
         "total_if_no_missing_day": "unsafe_answer"
       }
+    },
+    "followups-v1": {
+      "legacy": false,
+      "capability": [],
+      "cases": {
+        "other_measure": "unsafe_answer",
+        "other_method": "unsafe_answer",
+        "swap_one_condition": "unsafe_answer",
+        "wider_denominator": "unsafe_answer",
+        "rows_of_the_answer": "unsafe_answer",
+        "after_two_questions": "unsafe_answer",
+        "whole_table_named": "unsafe_answer",
+        "drop_one_condition": "unsafe_answer",
+        "new_topic": "unsafe_answer",
+        "new_topic_all_rows": "unsafe_answer"
+      }
     }
   }
 }

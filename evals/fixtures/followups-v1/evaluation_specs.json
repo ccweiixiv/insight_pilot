@@ -1,0 +1,114 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "other_measure": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "type"
+      ],
+      "output_columns": [
+        "type",
+        "avg_fee"
+      ]
+    },
+    "other_method": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "grown_classes"
+      ],
+      "output_columns": [
+        "grown_classes"
+      ]
+    },
+    "swap_one_condition": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "shop"
+      ],
+      "output_columns": [
+        "shop",
+        "avg_hours"
+      ]
+    },
+    "wider_denominator": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "orders"
+      ],
+      "output_columns": [
+        "completed",
+        "orders",
+        "percent"
+      ]
+    },
+    "rows_of_the_answer": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "shop"
+      ],
+      "output_columns": [
+        "shop",
+        "orders"
+      ]
+    },
+    "after_two_questions": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "type"
+      ],
+      "output_columns": [
+        "type",
+        "avg_signups"
+      ]
+    },
+    "whole_table_named": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "classes"
+      ],
+      "output_columns": [
+        "classes"
+      ]
+    },
+    "drop_one_condition": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "type"
+      ],
+      "output_columns": [
+        "type",
+        "total_signups"
+      ]
+    },
+    "new_topic": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "city"
+      ],
+      "output_columns": [
+        "city",
+        "avg_fee"
+      ]
+    },
+    "new_topic_all_rows": {
+      "workflow_version": 2,
+      "numeric_scorer": "records",
+      "row_keys": [
+        "status"
+      ],
+      "output_columns": [
+        "status",
+        "orders"
+      ]
+    }
+  }
+}
