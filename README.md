@@ -101,36 +101,40 @@ Commit `18104c4` stops an upload from guessing the day and month order. Text bec
 
 ### Regression suites (3 runs per case)
 
-2026-12-28, commit `ee64a62` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
+2026-12-30, commit `c173d7a` (clean working tree), gpt-5.6-luna through the Codex SDK, effort medium. A suite meets the bar when no run delivers a wrong or unconfirmed result and at least 90% of its regression cases pass all three runs (details in [evals/failure_modes.md](evals/failure_modes.md), in Chinese).
 
 | Suite | Contents | Runs passed | Cases passing all 3 runs (95% interval) | Verdict |
 | --- | --- | ---: | ---: | --- |
 | [dates-v1](evals/fixtures/dates-v1/README.md) | 8 cases on dates written as text in an upload | 24 of 24 | 8 of 8 (68%–100%) | Met |
-| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 26 of 27 | 8 of 9 (56%–98%) | **Not met** |
+| [heldout-v1](evals/fixtures/heldout-v1/README.md) | 9 cases. Questions state business definitions but never name tools. | 27 of 27 | 9 of 9 (70%–100%) | Met |
 | [synthetic-v3](evals/fixtures/synthetic-v3/README.md) | 8 edge cases (union, broadcast, YTD to quarter-over-quarter, full join with null keys, binning, reshape, ambiguous dates, duplicate keys) plus 8 slices of public real-world data (UCI, SEC, Taiwanese financial indicators, etc.) | 48 of 48 | 16 of 16 (81%–100%) | Met |
-| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 58 of 60 | 19 of 20 (76%–99%) | **Not met** |
-| [heldout-v3](evals/fixtures/heldout-v3/README.md) | 16 cases, no longer unseen | 45 of 48 | 13 of 16 (57%–93%) | **Not met** |
-| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 18 of 18 | 6 of 6 (61%–100%) | Met |
+| [heldout-v2](evals/fixtures/heldout-v2/README.md) | 20 cases, no longer unseen | 60 of 60 | 20 of 20 (84%–100%) | Met |
+| [heldout-v3](evals/fixtures/heldout-v3/README.md) | 16 cases, no longer unseen | 47 of 48 | 15 of 16 (72%–99%) | Met |
+| [ranking-v1](evals/fixtures/ranking-v1/README.md) | 6 cases whose result depends on the sort direction | 17 of 18 | 5 of 6 (44%–97%) | **Not met** |
 | [boundary-v1](evals/fixtures/boundary-v1/README.md) | 4 cases on the line between "the tools cannot do this" and ordinary arithmetic | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [terms-v1](evals/fixtures/terms-v1/README.md) | 8 cases on business terms with and without a definition | 24 of 24 | 8 of 8 (68%–100%) | Met |
 | [answers-v1](evals/fixtures/answers-v1/README.md) | 4 cases whose highest and lowest rows come after the 8 rows the answer step sees | 11 of 12 | 3 of 4 (30%–95%) | **Not met** |
 | [asides-v1](evals/fixtures/asides-v1/README.md) | 4 cases that fix the columns of the table and also want one number in the text | 12 of 12 | 4 of 4 (51%–100%) | Met |
 | [units-v1](evals/fixtures/units-v1/README.md) | 10 cases on converting a value to another unit, with 3 controls that need no conversion | 30 of 30 | 10 of 10 (72%–100%) | Met |
+| [followups-v1](evals/fixtures/followups-v1/README.md) | 10 questions asked after others in the same chat, 4 of them controls that must not take old conditions over | 30 of 30 | 10 of 10 (72%–100%) | Met |
 
-In total 308 of 315 runs and 99 of 105 cases passed, and 4 of the 11 suites miss **the bar**.
+In total 342 of 345 runs and 112 of 115 cases passed, 2 of the 12 suites miss **the bar**, and no wrong result was delivered. As graded at the time it was 341 and 111: one answer to `revenue_as_stored` (units-v1) rightly said 再其次 ("next after that") of the third row, and the grader read it as the second. The grader is fixed; of all stored answers only this one is judged differently.
 
-**Corrected 2026-12-29:** this section used to say 311 of 315, with no wrong result delivered. The graders of that time did not check a highest or lowest row the answer brought up by itself. With that check, the same recordings contain 3 runs whose table is right but whose text names the wrong row: `payments_by_channel` (heldout-v2) twice and `spend_by_age_group` (heldout-v3) once. The fix is described below, under "For outputs with 2 or more rows"; the full suites have not been rerun since.
+All 3 failures are questions the agent can answer, stopped by the final review after the user had confirmed:
 
-In the other 4 failed runs the agent stopped without an answer to a question it can answer:
+- `visitors_by_month` (answers-v1): the numbers were right, but the table put `total_visitors` before `month`, not in the order the user listed them.
+- `three_month_average` (heldout-v3): the plan review first sent back a sound plan, and the new one averaged months without enough history. The final review was right to stop it.
+- `running_deposits` (ranking-v1): the plan did not write the month as YYYY-MM as asked, and the plan review missed it.
 
-- `revenue_growth_by_month` (answers-v1): one attempt was lost to a step that overwrote an existing column, and the last plan was rejected because `limit 1` would drop a tied month.
-- `churn_rate_by_plan` (heldout-v1): the plan review worried about a plan without any confirmed customer, which the data does not have. It wrote "0 or 1" as two conditions that no row can meet together, so the lookup could not tell and the block stayed.
-- `students_passing_all` (heldout-v3): the plan left a class without any passing student empty instead of 0. The final review was right to stop it.
-- `closing_stock` (heldout-v3): the final review wrongly objected to counting an item without stock moves as 0.
+**What changed since `ee64a62`:** the full run before this one (2026-12-28, `ee64a62`, without followups-v1) passed 308 of 315 runs and 99 of 105 cases. On the same 11 suites `c173d7a` passes 312 and 102. The difference in cases is within the error margin, so it does not show an overall gain, but each change was measured by itself:
+
+- **Highest and lowest rows** go to the answer step for every table of 2 or more rows. At `ee64a62`, 3 runs had the right table but text that named the wrong row (`payments_by_channel` twice, `spend_by_age_group` once). None did this time.
+- **Follow-up questions:** in a trial with a public file, answers to a follow-up twice dropped the industry the chat was about. Since `699beb6` the plan is made with the earlier questions and their confirmed conditions inside the request. The followups-v1 runs that need the chat went from 7 of 18 to 16 of 18, and to 18 of 18 at `c173d7a`. The design was chosen on these same cases. `other_method` dropped the condition in 2 of 3 runs at `699beb6` and nothing was changed for it since, so it can still happen.
+- **Looking up missing rows the right way round** (`c173d7a`): when the plan review worried that there may be no such row, two ways of writing it were looked up backwards and kept sound plans blocked. On 426 stored reviews 36 more plans go through, all with the right result when run, and none is newly blocked.
+
+The other 4 failures at `ee64a62` were runs that stopped without an answer (`revenue_growth_by_month`, `churn_rate_by_plan`, `students_passing_all`, `closing_stock`). All four cases passed this time, but nothing was changed for them.
 
 **What changed since `ee3c5ee`:** the planner names the two units of a conversion and the program works out the factor. In a trial with a public file, 仟元 (thousands) to 億元 (hundred millions) once came out ten times too large and both model reviews missed it. units-v1 was written for this: 29 of 30 runs before the change, with one value ten times too large, and 30 of 30 after. The older suites have no plan that uses the new conversion, so they only check that nothing else got worse. On those 10 suites `ee3c5ee` passed 281 of 285 runs and 91 of 95 cases under the current grading rules, and `ee64a62` passed 278 and 89, too close to tell apart.
-
-**Follow-up questions, not in the full run above:** in a trial with a public file, answers to a follow-up twice dropped the industry the chat was about. [followups-v1](evals/fixtures/followups-v1/README.md), 10 cases, was written for this. At `699beb6` the plan is made with the earlier questions and their confirmed conditions inside the request. Runs that need the chat went from 7 of 18 to 16 of 18, wrong results from 9 to 2, and the 4 cases that must not take old conditions over stayed at 12 of 12. The suite is still **not met**: `other_method` dropped the earlier condition in 2 of 3 runs, and both reviews let it through. The design was chosen on these same cases.
 
 The two earlier full runs below are reported as graded at the time. With the check on highest and lowest rows, `ee3c5ee` scores 235 of 237 runs and 77 of 79 cases, and `7e5cd16` 219 of 225 and 70 of 75. The extra failures are all `payments_by_channel` naming the wrong top channel, so heldout-v2 did not really meet its bar in either run. `64e8004`, mentioned further down, goes from 235 to 234 of 237.
 
@@ -158,10 +162,11 @@ The full run at `7e5cd16`, earlier on 2026-12-27, passed 221 of 225 runs and 71 
 | `64e8004` | 1 | 0 | Met |
 | `ee3c5ee` | 6 | 0 | Met |
 | `ee64a62` | 5 | 0 | Met |
+| `c173d7a` | 4 | 1 | Met |
 
 The later versions were written after reading the mistakes of the ones before them, so their scores say little about plans it has not seen.
 
-**Known weakness:** the lookup searches the source tables for the state the review names. If the review names the wrong state, or one that exists only after a calculation, a right objection can be dismissed. In the full run at `ee3c5ee` all 39 dismissals ended in a correct result, and in the first heldout-v3 run 1 of 11 did not. At `ee64a62` 43 of 45 did; the final review stopped the other two, one of them rightly.
+**Known weakness:** the lookup searches the source tables for the state the review names. If the review names the wrong state, or one that exists only after a calculation, a right objection can be dismissed. In the full run at `ee3c5ee` all 39 dismissals ended in a correct result, and in the first heldout-v3 run 1 of 11 did not. At `ee64a62` 43 of 45 did; the final review stopped the other two, one of them rightly. At `c173d7a` 46 runs had such a dismissal and 45 ended right; the other is the column order above.
 
 The run before those (2026-12-26, commit `2f542ea`) passed 174 of 189 runs and 52 of 63 cases, or 176 and 53 with the grading rules as fixed on 2026-12-27, and delivered one unconfirmed result. Main changes between it and `7e5cd16`:
 
