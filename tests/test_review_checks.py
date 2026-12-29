@@ -140,3 +140,82 @@ def test_clearing_the_data_worry_does_not_clear_another_problem(problem, approve
 def test_an_approval_is_left_alone():
     review = AgentReview(approved=True, reason="符合")
     assert settle_review(review, FRAMES) is review
+
+
+@pytest.mark.parametrize(("item", "expected"), [
+    # Department A is there; that B is not A says nothing.
+    (concern("group_without_match", by=["dept"], conditions=[where("dept", "eq", "A")]), False),
+    (concern("group_without_match", by=["dept"], conditions=[where("dept", "eq", "C")]), True),
+    (concern("group_without_match", by=["dept"], conditions=[where("dept", "eq", "A"), where("score", "gt", "0")]), False),
+    (concern("group_without_match", by=["dept"], conditions=[where("dept", "eq", "B"), where("score", "gt", "0")]), True),
+    # The other groups still count, within the fixed one.
+    (concern("group_without_match", by=["dept", "month"],
+             conditions=[where("dept", "eq", "A"), where("score", "not_null")]), False),
+    (concern("group_without_match", by=["dept", "month"],
+             conditions=[where("dept", "eq", "B"), where("score", "not_null")]), True),
+    (concern("group_without_match", by=["dept", "month"],
+             conditions=[where("dept", "eq", "C"), where("score", "not_null")]), True),
+])
+def test_a_group_the_conditions_fix_is_the_only_one_looked_at(item, expected):
+    assert occurs(item, FRAMES) is expected
+
+
+def column(name):
+    return {"op": "column", "column": name}
+
+
+def is_(name, value, op="eq"):
+    return {"op": op, "args": [column(name), {"op": "literal", "value": value}]}
+
+
+VALID = {"op": "not", "args": [{"op": "is_null", "args": [column("score")]}]}
+
+
+def step(name, tool, source, **parameters):
+    return {"id": name, "tool": tool, "inputs": [source], "parameters": parameters, "purpose": "步驟"}
+
+
+def plan(*steps, outputs=None):
+    return ToolWorkflow.model_validate({"workflow_version": 2, "explanation": "說明", "steps": list(steps), "outputs": [
+        {"source": name, "requirement_ids": ["r1"], "title": "表", "chart_type": "table", "x": "dept"}
+        for name in outputs or [steps[-1]["id"]]]})
+
+
+def count(name, source):
+    return step(name, "aggregate", source, by=[], metrics=[{"operation": "row_count", "output": "n"}])
+
+
+ONLY_VALID_A = plan(step("keep", "filter", "source", condition={"op": "and", "args": [is_("dept", "A"), VALID]}),
+                    count("total", "keep"))
+
+
+@pytest.mark.parametrize(("workflow", "conditions", "expected"), [
+    # The plan is made for these rows, so the worry can only be that there are none.
+    (ONLY_VALID_A, [where("dept", "eq", "A"), where("score", "not_null")], False),
+    (ONLY_VALID_A, [where("dept", "eq", "A")], False),
+    (plan(step("keep", "filter", "source", condition=is_("dept", "C")), count("total", "keep")),
+     [where("dept", "eq", "C")], True),
+    # The same split over two filters, with a step between that leaves every row in place.
+    (plan(step("dept_a", "filter", "source", condition=is_("dept", "A")),
+          step("flag", "derive", "dept_a", columns={"high": is_("score", 1, "gt")}),
+          step("keep", "filter", "flag", condition=VALID), count("total", "keep")),
+     [where("dept", "eq", "A"), where("score", "not_null")], False),
+    # Not what the plan filters for: the rows themselves are the worry, as before.
+    (ONLY_VALID_A, [where("score", "eq", "0")], True),
+    (ONLY_VALID_A, [where("dept", "eq", "A"), where("score", "eq", "0")], True),
+    (plan(count("total", "source")), [where("dept", "eq", "A")], True),
+    # Another path uses all rows.
+    (plan(step("keep", "filter", "source", condition=is_("dept", "A")), count("part", "keep"),
+          count("total", "source"), outputs=["part", "total"]), [where("dept", "eq", "A")], True),
+    # Either department passes this filter.
+    (plan(step("keep", "filter", "source", condition={"op": "or", "args": [is_("dept", "A"), is_("dept", "B")]}),
+          count("total", "keep")), [where("dept", "eq", "A")], True),
+    # The filter is about a column the plan wrote over, or comes after the rows were combined.
+    (plan(step("rewrite", "derive", "source", columns={"dept": {"op": "literal", "value": "A"}}),
+          step("keep", "filter", "rewrite", condition=is_("dept", "A")), count("total", "keep")),
+     [where("dept", "eq", "A")], True),
+    (plan(step("groups", "aggregate", "source", by=["dept"], metrics=[{"operation": "row_count", "output": "n"}]),
+          step("keep", "filter", "groups", condition=is_("dept", "A"))), [where("dept", "eq", "A")], True),
+])
+def test_rows_the_whole_plan_is_made_for_are_a_worry_only_when_missing(workflow, conditions, expected):
+    assert occurs(concern("rows_match", conditions=conditions), FRAMES, workflow) is expected

@@ -106,21 +106,91 @@ def _resolve(concern: DataConcern, frames: dict[str, pd.DataFrame]) -> tuple[pd.
         "conditions": [item.model_copy(update={"column": column(item.column)}) for item in concern.conditions]})
 
 
+# Tools that pass on every row they get, so a filter after them still decides which source rows are used.
+ROW_BY_ROW = {"project", "cast", "derive", "date", "sort"}
+
+
+def _new_columns(tool: str, parameters: dict) -> set[str]:
+    """Columns a row-by-row step writes; a later filter on one is not about the source column."""
+    items = parameters.get({"cast": "casts", "date": "operations"}.get(tool, ""), [])
+    return {*parameters.get("rename", {}).values(), *(item["output"] for item in items),
+            *(parameters.get("columns", {}) if tool == "derive" else ())}
+
+
+def _required(expression: dict) -> set[tuple]:
+    """The plain conditions on one column that every row passing a filter meets."""
+    op, args = expression.get("op"), expression.get("args") or []
+    if op == "and":
+        return set().union(*map(_required, args))
+    if op == "not" and args and args[0].get("op") == "is_null":
+        op, args = "not_null", args[0].get("args") or []
+    if not args or args[0].get("op") != "column" or any(item.get("op") != "literal" for item in args[1:]):
+        return set()
+    values = [item.get("value") for item in args[1:]]
+    return {(args[0]["column"], op, *(
+        float(value) if isinstance(value, int | float) and not isinstance(value, bool) else str(value).lower()
+        for value in values))}
+
+
+def _only_uses(workflow: ToolWorkflow, table: str, wanted: set[tuple]) -> bool:
+    """Whether every path out of a table filters for these conditions before it does anything else."""
+    if not wanted:
+        return True
+    steps = [step for step in workflow.steps if table in step.inputs]
+    if not steps or any(output.source == table for output in workflow.outputs):
+        return False
+    for step in steps:
+        left = wanted
+        if step.tool == "filter":
+            left = wanted - _required(step.parameters.get("condition") or {})
+        elif step.tool not in ROW_BY_ROW or {item[0] for item in wanted} & _new_columns(step.tool, step.parameters):
+            return False
+        if not _only_uses(workflow, step.id, left):
+            return False
+    return True
+
+
+def _asked_for(concern: DataConcern, frame: pd.DataFrame, workflow: ToolWorkflow, table: str) -> bool:
+    """Whether the rows a review worries about are the very rows the plan is made for.
+
+    Their presence cannot then be what makes the plan wrong. The review means that there may be none,
+    such as a zero denominator, and wrote it the wrong way round.
+    """
+    def written(item: RowCondition) -> tuple:
+        if item.value is None:
+            return item.column, item.op
+        column = frame[item.column]
+        number = pd.api.types.is_numeric_dtype(column) and not pd.api.types.is_bool_dtype(column)
+        return item.column, item.op, float(item.value) if number else item.value.lower()
+
+    return bool(concern.conditions) and _only_uses(workflow, table, set(map(written, concern.conditions)))
+
+
 def occurs(concern: DataConcern, frames: dict[str, pd.DataFrame],
            workflow: ToolWorkflow | None = None) -> bool | None:
     """Whether the source data is in the state the review worries about; None if that cannot be told."""
     try:
         frame, concern = _resolve(concern, frames)
         if concern.kind == "rows_match":
-            return bool(_all_match(frame, concern.conditions).any())
+            found = bool(_all_match(frame, concern.conditions).any())
+            table = next(name for name, item in frames.items() if item is frame)
+            return not found if workflow and _asked_for(concern, frame, workflow, table) else found
         if concern.kind == "group_without_match":
             matched = _all_match(frame, concern.conditions)
-            if not concern.by:
+            # "By size, size = S" asks about size S alone; every other size has no S and says nothing.
+            fixed = [item for item in concern.conditions if item.op == "eq" and item.column in concern.by]
+            by = [name for name in concern.by if name not in {item.column for item in fixed}]
+            if fixed:
+                group = _all_match(frame, fixed)
+                frame, matched = frame[group], matched[group]
+                if not by or frame.empty:
+                    return not matched.any()
+            if not by:
                 # "No TSMC row" is about the whole table. "No valid score" names nothing to look
                 # for, so the review more likely left out the groups it meant.
                 sought = any(item.op in ("eq", "gt", "ge", "lt", "le") for item in concern.conditions)
                 return not matched.any() if sought else None
-            return bool((~matched.groupby([frame[name] for name in concern.by], dropna=False).any()).any())
+            return bool((~matched.groupby([frame[name] for name in by], dropna=False).any()).any())
         if concern.kind == "duplicate":
             return bool(frame.duplicated(concern.by).any()) if concern.by else None
         if concern.column is None or concern.grain is None:
