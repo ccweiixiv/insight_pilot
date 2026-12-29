@@ -101,6 +101,7 @@ class AnalysisState(TypedDict, total=False):
     contract_attempts: list[dict[str, Any]]
     intent_attempts: list[dict[str, Any]]
     request_context: dict[str, Any]
+    history: list[dict[str, Any]]
     table_schemas: dict[str, Any]
 
 
@@ -382,11 +383,21 @@ def _correlation_plan(prompt: str, profile: DatasetProfile) -> AnalysisPlan:
                         charts=[chart_for_requirement(requirement, "heatmap")])
 
 
+SETTLED = ("question", "calculation", "population", "time_policy", "missing_policy")
+
+
 def _history(session_id: str) -> list[dict[str, Any]]:
-    runs = get_session(session_id)["runs"][-4:]
+    """Earlier questions with what the user confirmed for each.
+
+    The answer alone does not say which rows it covers, so a follow-up lost the earlier filter.
+    """
+    # A replaced or failed plan settled nothing and must not push a finished question out.
+    runs = [r for r in get_session(session_id)["runs"] if r["status"] == "completed"][-4:]
     return [{"question": r["prompt"], "answer": (r["result"] or {}).get("answer", "")[:600],
+             "settled": [{key: requirement[key] for key in SETTLED if requirement.get(key)}
+                         for requirement in ((r["plan"] or {}).get("intent") or {}).get("requirements", [])],
              "sources": [{"id": s["id"], "name": s["name"], "version": s["version"]} for s in r.get("sources") or []]}
-            for r in runs if r["status"] == "completed"]
+            for r in runs]
 
 
 def _structured_call(schema: type[BaseModel], instruction: str, payload: dict, metric: str) -> BaseModel:
@@ -509,7 +520,9 @@ def intent_node(state: AnalysisState) -> dict[str, Any]:
     # Every new real analysis uses the same agent-planned v2 DAG.  No feature
     # switch selects a fixed compiler or a separate multi-source planner.
     if not DEMO_MODE:
-        return prepare_contracts(state, _structured_call, _review_workflow, _history(state["session_id"]))
+        history = _history(state["session_id"])
+        return {**prepare_contracts({**state, "history": history}, _structured_call, _review_workflow, history),
+                "history": history}
     if len(state.get("sources", [])) > 1:
         raise ValueError("示範模式不支援多表分析")
     frame, profile = _load_dataset(state)
@@ -756,6 +769,8 @@ def _review_workflow(state: AnalysisState, workflow: ToolWorkflow, **extra) -> A
     else:
         raise ValueError("未知的工作流審核階段")
     intent_data = state.get("intent")
+    if state.get("history"):  # Without it, a review cannot tell that a follow-up lost its context.
+        extra["history"] = state["history"]
     return _structured_call(AgentReview, common + scope,
         {"question": state["prompt"], "intent": intent_data,
          "workflow": workflow.model_dump(), "sources": [{k: v for k, v in source.items() if k != "preview"}
