@@ -592,40 +592,93 @@ def mark_growth_axes(workflow: ToolWorkflow) -> ToolWorkflow:
     return workflow.model_copy(update={"outputs": outputs})
 
 
-def drop_helper_dates(workflow: ToolWorkflow, intent, schemas: dict[str, Any]) -> ToolWorkflow:
-    """Remove date copies of a column the user named from the tables that show it.
+def _month_notation(column: str, table: str, steps: dict[str, ToolStep]) -> str | None:
+    """How to write a date column whose days nobody recorded, because it was read or bucketed as months.
 
-    Plans parse `month` into `month_date` to sort by, then sometimes leave it in the output, and
-    the final review rejects the extra column after the user approved. Any other extra column stays:
-    the answer may rely on it.
+    None when it may hold real days, or when that cannot be followed back to one step.
+    """
+    while table in steps:
+        step = steps[table]
+        p = step.parameters
+        table = step.inputs[0]
+        if step.tool == "cast":
+            if item := next((item for item in p["casts"] if item["output"] == column), None):
+                notation = item.get("format") or ""
+                spelled = DATE_FORMATS.get(notation, notation)
+                monthly = "%m" in spelled and not re.search("%-?[dejcxDFsuwaA]", spelled)
+                return notation if item["dtype"] == "date" and (monthly or notation in QUARTER_FORMATS) else None
+        elif step.tool == "date":
+            if item := next((item for item in p["operations"] if item["output"] == column), None):
+                return "YYYY-MM" if item["operation"] == "bucket" and item.get("grain") == "month" else None
+        elif step.tool == "project":
+            column = {new: old for old, new in (p.get("rename") or {}).items()}.get(column, column)
+        elif step.tool == "aggregate":
+            if column not in p["by"]:
+                return None
+        elif step.tool == "derive":
+            if column in p["columns"]:
+                return None
+        elif step.tool in ("window", "bin"):
+            if column == p["output"]:
+                return None
+        elif step.tool not in ("filter", "sort", "limit", "assert"):
+            return None
+    return None
+
+
+def tidy_tables(workflow: ToolWorkflow, intent, schemas: dict[str, Any]) -> ToolWorkflow:
+    """Show tables the way the user asked, which the final review would otherwise reject after the approval.
+
+    - Date copies of a named column go: plans parse `month` into `month_date` to sort by, then sometimes
+      leave it in. Any other extra column stays, as the answer may rely on it.
+    - Named columns come in the order the user listed them.
+    - A date that only knows its month is written like one, not as midnight on the first.
     """
     named = {item.id: item.output_columns for item in intent.requirements}
-    steps, outputs, projected = list(workflow.steps), [], {}
-    taken = {step.id for step in steps} | set(schemas)
+    steps, outputs, tidied = list(workflow.steps), [], {}
+    by_id = {step.id: step for step in steps}
+    taken = {*by_id, *schemas}
+
+    def add(tool: str, source: str, parameters: dict[str, Any], purpose: str) -> str:
+        identifier = next(name for name in (f"named_columns_{number}" for number in range(1, 100)) if name not in taken)
+        taken.add(identifier)
+        steps.append(ToolStep(id=identifier, tool=tool, inputs=[source], parameters=parameters, purpose=purpose))
+        return identifier
+
     for output in workflow.outputs:
-        wanted = [named.get(item) or [] for item in output.requirement_ids]
         fields = schemas[output.source]["fields"]
-        names = {name for columns in wanted for name in columns if name in fields}
+        wanted = [named.get(item) or [] for item in output.requirement_ids]
+        order = [name for name in dict.fromkeys(name for columns in wanted for name in columns) if name in fields]
         used = {output.x, output.y, output.series, output.facet}
         helpers = {name for name, field in fields.items()
-                   if name not in names | used and field["type"] == "date" and field["origins"]
-                   and any(set(fields[other]["origins"]) == set(field["origins"]) for other in names)}
-        if output.chart_type != "table" or not wanted or not all(wanted) or not helpers:
+                   if wanted and all(wanted) and name not in {*order, *used}
+                   and field["type"] == "date" and field["origins"]
+                   and any(set(fields[other]["origins"]) == set(field["origins"]) for other in order)}
+        columns = [name for name in fields if name not in helpers]
+        notes = [f"移除未指定的輔助日期欄位：{'、'.join(sorted(helpers))}"] if helpers else []
+        if [name for name in columns if name in order] != order:
+            columns = order + [name for name in columns if name not in order]
+            notes.append("依指定的順序排列欄位")
+        months = {name: notation for name in columns if fields[name]["type"] == "date"
+                  and (notation := _month_notation(name, output.source, by_id))}
+        if months:
+            notes.append(f"只到月份或季度的日期不顯示日：{'、'.join(months)}")
+        key = (output.source, tuple(columns))
+        if output.chart_type != "table" or not notes or (key not in tidied and len(steps) > 46):
             outputs.append(output)
             continue
-        key = (output.source, frozenset(helpers))
-        if key not in projected:
-            if len(steps) >= 48:
-                outputs.append(output)
-                continue
-            identifier = next(name for name in (f"named_columns_{number}" for number in range(1, 100))
-                              if name not in taken)
-            taken.add(identifier)
-            projected[key] = identifier
-            steps.append(ToolStep(id=identifier, tool="project", inputs=[output.source],
-                                  parameters={"columns": [name for name in fields if name not in helpers]},
-                                  purpose=f"移除未指定的輔助日期欄位：{'、'.join(sorted(helpers))}"))
-        outputs.append(output.model_copy(update={"source": projected[key]}))
+        if key not in tidied:
+            source, purpose = output.source, "；".join(notes)
+            texts = {name: next(text for text in (f"{name}_text{end}" for end in ("", *range(1, 100)))
+                                if text not in fields) for name in months}
+            if months:
+                source = add("cast", source, {"casts": [
+                    {"column": name, "dtype": "text", "output": texts[name], "format": notation, "errors": "error"}
+                    for name, notation in months.items()]}, purpose)
+            tidied[key] = add("project", source, {
+                "columns": [texts.get(name, name) for name in columns],
+                "rename": {text: name for name, text in texts.items()}}, purpose)
+        outputs.append(output.model_copy(update={"source": tidied[key]}))
     return workflow.model_copy(update={"steps": steps, "outputs": outputs})
 
 

@@ -26,9 +26,9 @@ from backend.units import check_written_factors
 from backend.workflow import (
     catalog,
     chart_specs,
-    drop_helper_dates,
     expand_null_checks,
     mark_growth_axes,
+    tidy_tables,
     validate_workflow,
 )
 
@@ -288,7 +288,7 @@ def prepare(state, structured_call, review_workflow, history):
                 check_written_factors(workflow, intent)
                 schemas = validate_semantics(workflow, frames, profiles)
                 workflow = mark_growth_axes(workflow)
-                trimmed = drop_helper_dates(workflow, intent, schemas)
+                trimmed = tidy_tables(workflow, intent, schemas)
                 if trimmed != workflow:
                     workflow = trimmed
                     validate_workflow(workflow, {key: list(frame.columns) for key, frame in frames.items()}, intent)

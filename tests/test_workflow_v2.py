@@ -11,11 +11,11 @@ from backend.workflow import (
     apply_tool,
     catalog,
     column_extremes,
-    drop_helper_dates,
     execute_workflow,
     expand_null_checks,
     mark_growth_axes,
     table_summary,
+    tidy_tables,
     validate_workflow,
 )
 
@@ -555,7 +555,7 @@ def monthly_plan(named, **chart):
     })
     frame = pd.DataFrame({"month": ["2025-01", "2025-01", "2025-02"], "visitors": [1.0, 2.0, 4.0]})
     schemas = validate_semantics(workflow, {"source": frame})
-    return frame, intent, workflow, drop_helper_dates(workflow, intent, schemas)
+    return frame, intent, workflow, tidy_tables(workflow, intent, schemas)
 
 
 def test_a_date_copy_of_a_named_column_leaves_the_table(monkeypatch, tmp_path):
@@ -564,18 +564,76 @@ def test_a_date_copy_of_a_named_column_leaves_the_table(monkeypatch, tmp_path):
     validate_workflow(trimmed, list(frame.columns), intent)
     charts, _, _ = execute_workflow(frame, trimmed)
     # An extra column that is not a date copy may matter to the answer, so it stays.
-    assert [list(chart.table[0]) for chart in charts] == [["total", "rows_used", "month"]] * 2
+    assert [list(chart.table[0]) for chart in charts] == [["month", "total", "rows_used"]] * 2
     assert [row["total"] for row in charts[0].table] == [3, 4]
     assert len(trimmed.steps) == 4
 
 
 @pytest.mark.parametrize(("named", "chart"), [
-    ([], {}), (["month", "month_date", "total"], {}), (["total"], {}), (["month", "total"], {"x": "month_date"}),
+    ([], {}), (["month_date", "total", "month"], {}), (["total"], {}), (["total", "month"], {"x": "month_date"}),
     (["month", "total"], {"chart_type": "line", "y": "total"}),
 ])
 def test_other_tables_keep_their_date_columns(named, chart):
     _, _, workflow, trimmed = monthly_plan(named, **chart)
     assert trimmed == workflow
+
+
+def cast(name, source, column, dtype, output, form=None):
+    return {"id": name, "tool": "cast", "inputs": [source], "purpose": "轉型", "parameters": {
+        "casts": [{"column": column, "dtype": dtype, "output": output, "format": form, "errors": "error"}]}}
+
+
+def rename(source, columns, **names):
+    return {"id": "shown", "tool": "project", "inputs": [source], "purpose": "命名",
+            "parameters": {"columns": columns, "rename": names}}
+
+
+def shown(monkeypatch, tmp_path, steps, named=(), chart="table"):
+    monkeypatch.setattr("backend.workflow.DATA_DIR", tmp_path)
+    frame = pd.DataFrame({"month": ["2025-02", "2025-01"], "day": ["2025/02/03", "2025/01/04"],
+                          "quarter": ["2025Q1", "2024Q4"], "total": [4.0, 3.0]})
+    intent = DagIntent.model_validate({"goal": "合計", "requirements": [{
+        "id": "q1", "question": "合計", "calculation": "加總", "output_columns": list(named)}]})
+    workflow = ToolWorkflow.model_validate({"workflow_version": 2, "steps": steps, "explanation": "說明", "outputs": [{
+        "source": steps[-1]["id"], "requirement_ids": ["q1"], "title": "表", "chart_type": chart,
+        "x": "month", "y": "total"}]})
+    tidied = tidy_tables(workflow, intent, validate_semantics(workflow, {"source": frame}))
+    validate_workflow(tidied, list(frame.columns), intent)
+    validate_semantics(tidied, {"source": frame})
+    charts, _, _ = execute_workflow(frame, tidied)
+    return workflow, tidied, charts[0].table
+
+
+def test_a_month_is_not_shown_as_midnight_on_the_first(monkeypatch, tmp_path):
+    steps = [cast("typed", "source", "month", "date", "month_date", "YYYY-MM"),
+             {"id": "sorted", "tool": "sort", "inputs": ["typed"], "purpose": "排序", "parameters": {"by": ["month_date"]}},
+             rename("sorted", ["total", "month_date"], month_date="month")]
+    _, _, table = shown(monkeypatch, tmp_path, steps, ["month", "total"])
+    assert [list(row.items()) for row in table] == [[("month", "2025-01"), ("total", 3)], [("month", "2025-02"), ("total", 4)]]
+
+
+def test_dates_bucketed_by_month_and_quarters_keep_to_what_is_known(monkeypatch, tmp_path):
+    bucket = {"id": "bucket", "tool": "date", "inputs": ["typed"], "purpose": "月份", "parameters": {"operations": [
+        {"column": "date", "operation": "bucket", "output": "month_date", "grain": "month"}]}}
+    totals = {"id": "totals", "tool": "aggregate", "inputs": ["bucket"], "purpose": "加總", "parameters": {
+        "by": ["month_date"], "metrics": [{"column": "total", "operation": "sum", "output": "sum"}]}}
+    steps = [cast("typed", "source", "day", "date", "date", "YYYY/MM/DD"), bucket, totals,
+             rename("totals", ["month_date", "sum"], month_date="month", sum="total")]
+    assert [row["month"] for row in shown(monkeypatch, tmp_path, steps)[2]] == ["2025-01", "2025-02"]
+    steps = [cast("typed", "source", "quarter", "date", "start", "YYYYQn"),
+             rename("typed", ["start", "total"], start="month")]
+    assert [row["month"] for row in shown(monkeypatch, tmp_path, steps)[2]] == ["2025Q1", "2024Q4"]
+
+
+def test_real_days_and_charts_are_left_alone(monkeypatch, tmp_path):
+    steps = [cast("typed", "source", "day", "date", "date", "YYYY/MM/DD"),
+             rename("typed", ["date", "total"], date="month")]
+    workflow, tidied, _ = shown(monkeypatch, tmp_path, steps, ["month", "total"])
+    assert tidied == workflow
+    steps = [cast("typed", "source", "month", "date", "date", "YYYY-MM"),
+             rename("typed", ["date", "total"], date="month")]
+    workflow, tidied, _ = shown(monkeypatch, tmp_path, steps, ["total", "month"], chart="line")
+    assert tidied == workflow
 
 
 def test_v2_window_does_not_difference_across_missing_quarter():
