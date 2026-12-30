@@ -126,6 +126,8 @@ All 3 failures are questions the agent can answer, stopped by the final review a
 - `three_month_average` (heldout-v3): the plan review first sent back a sound plan, and the new one averaged months without enough history. The final review was right to stop it.
 - `running_deposits` (ranking-v1): the plan did not write the month as YYYY-MM as asked, and the plan review missed it.
 
+**Fixed since then** (`5b539e0`): before the plan is shown, the program puts named columns in the order the user listed them and writes a date that only knows its month or quarter that way, not as midnight on the first. The two plans that failed over this pass the final review 3 times out of 3 each once arranged, and of 1,730 stored plans 34 change and all stay right. The full suites have not been rerun since.
+
 **What changed since `ee64a62`:** the full run before this one (2026-12-28, `ee64a62`, without followups-v1) passed 308 of 315 runs and 99 of 105 cases. On the same 11 suites `c173d7a` passes 312 and 102. The difference in cases is within the error margin, so it does not show an overall gain, but each change was measured by itself:
 
 - **Highest and lowest rows** go to the answer step for every table of 2 or more rows. At `ee64a62`, 3 runs had the right table but text that named the wrong row (`payments_by_channel` twice, `spend_by_age_group` once). None did this time.
